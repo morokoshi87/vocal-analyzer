@@ -124,4 +124,4 @@ if(require.main===module){
   console.log(JSON.stringify(diagnose(x,sr,app,ref,kind),null,2));
  }catch(e){console.error(e.message);process.exitCode=1;}
 }
-module.exports={warpedCandidates,anchors,selectCandidate,candidateOptions,diagnose};
+module.exports={warpedCandidates,anchors,selectCandidate,candidateOptions,diagnose,readWav};

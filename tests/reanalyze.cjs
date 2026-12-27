@@ -6,14 +6,14 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const start = html.indexOf('function centeredCandidates');
 const end = html.indexOf('function renderPitchSummary');
 if (start < 0 || end <= start) throw Error('Offline algorithm not found in index.html');
-const { offlineFrame, trackOffline, spectralRefine, detectTechniques, summarizePitch, detectPeriodicMotion } =
+const { offlineFrame, trackOffline, spectralRefine, detectTechniques, summarizePitch, detectPeriodicMotion, recoverRapidPitchGaps } =
   new Function(html.slice(start, end) +
-    ';return {offlineFrame,trackOffline,spectralRefine,detectTechniques,summarizePitch,detectPeriodicMotion}')();
+    ';return {offlineFrame,trackOffline,spectralRefine,detectTechniques,summarizePitch,detectPeriodicMotion,recoverRapidPitchGaps}')();
 
 const algorithmMatch = html.match(/offlineResult=\{algorithm:'([^']+)'/);
 if (!algorithmMatch) throw Error('Offline algorithm identifier not found in index.html');
 
-function analyzePCM(source, sourceRate, sensitivity = .005) {
+function analyzePCM(source, sourceRate, sensitivity = .005, includeRapidRecovery = true) {
   if (!(source instanceof Float32Array) || !Number.isInteger(sourceRate) || sourceRate < 8000 || sourceRate > 192000 ||
       !Number.isFinite(sensitivity) || sensitivity <= 0) throw Error('Invalid PCM, sample rate or sensitivity');
   if (source.length < 1) throw Error('Empty audio');
@@ -31,8 +31,10 @@ function analyzePCM(source, sourceRate, sensitivity = .005) {
   for (let i=0;i<x.length;i+=hop) frames.push(offlineFrame(x,sr,i,sensitivity));
   trackOffline(frames);
   for (const frame of frames) spectralRefine(x,sr,frame);
+  const gapRecoveryCount=includeRapidRecovery?recoverRapidPitchGaps(x,sr,frames,sensitivity):0;
   return {
-    algorithm: algorithmMatch[1], sampleRate:sr, hopSamples:hop, sensitivity,
+    algorithm: includeRapidRecovery?algorithmMatch[1]:"centered-yin-v6-harmonic-evidence",
+    ...(includeRapidRecovery?{gapRecoveryAlgorithm:"rapid-gap-warp-v1",gapRecoveryCount}:{}), sampleRate:sr, hopSamples:hop, sensitivity,
     duration:source.length/sourceRate,
     timeReference:'decoded first audio stream, channel 0; decoder timing may differ from browser',
     frames,pitchSummary:summarizePitch(frames),techniques:detectTechniques(frames),
@@ -40,7 +42,7 @@ function analyzePCM(source, sourceRate, sensitivity = .005) {
   };
 }
 
-function analyzeFile(input, {seconds, sensitivity = .005} = {}) {
+function analyzeFile(input, {seconds, sensitivity = .005, includeRapidRecovery = true} = {}) {
   // Local audio files only; a path beginning with a protocol is not forwarded to FFmpeg.
   const file = path.resolve(input);
   if (!fs.statSync(file).isFile()) throw Error('Input must be a local file');
@@ -60,16 +62,16 @@ function analyzeFile(input, {seconds, sensitivity = .005} = {}) {
   if (bytes.length%4) throw Error('Truncated float PCM');
   const source = new Float32Array(bytes.length/4);
   for (let i=0;i<source.length;i++) source[i]=bytes.readFloatLE(i*4);
-  return analyzePCM(source,rate,sensitivity);
+  return analyzePCM(source,rate,sensitivity,includeRapidRecovery);
 }
 
 if(require.main===module){
   try{
     const [input,...args]=process.argv.slice(2);
-    if(!input)throw Error('Usage: node tests/reanalyze.cjs input.wav [--seconds 15] [--sensitivity 0.005]');
+    if(!input)throw Error('Usage: node tests/reanalyze.cjs input.wav [--seconds 15] [--sensitivity 0.005] [--baseline]');
     const options={};
     while(args.length){
-      const flag=args.shift(),value=args.shift();
+      const flag=args.shift();if(flag==="--baseline"){options.includeRapidRecovery=false;continue;}const value=args.shift();
       if(!['--seconds','--sensitivity'].includes(flag)||value===undefined)throw Error('Invalid option');
       options[flag.slice(2)]=Number(value);
     }

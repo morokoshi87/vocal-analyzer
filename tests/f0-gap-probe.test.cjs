@@ -51,7 +51,7 @@ let missing=0,shortOK=0,warpedOK=0;
 for(const base of [95,130,180,250])for(const width of [200,350,500])for(const rate of [4.5,6,8]){
  let phase=0;const F=t=>base*2**(width/2*Math.sin(2*Math.PI*rate*t+.4)/1200);
  const x=Float32Array.from({length:sr*1.4},(_,i)=>{phase+=2*Math.PI*F(i/sr)/sr;return .10*Math.sin(phase)+.15*Math.sin(2*phase+.2)+.10*Math.sin(3*phase+.4)+.07*Math.sin(5*phase+.17);});
- const a=analyzePCM(x,sr);
+ const a=analyzePCM(x,sr,.005,false);
  const ref=a.frames.map(p=>({t:p.t,f:p.t<.05||p.t>1.35?null:F(p.t)}));
  const d=diagnose(x,sr,a,ref,'known');
  missing+=d.missing;shortOK+=d.anchored.shortNear50;warpedOK+=d.anchored.warpedNear50;

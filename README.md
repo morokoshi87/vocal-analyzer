@@ -101,3 +101,6 @@ node tests/periodic-motion-probe.cjs /private/path/offline.json
 ```
 
 検証CLIは公開アプリ内の同じ関数を読み、ローカルF0系列から再計測できる。実録音での検証の範囲・制約は [検証記録](docs/VALIDATION_DATASETS.md) を参照。保護音源・個人データを公開しない。
+
+### 急変時の音程欠測補正（Ver.0.3.9）
+高密度再解析のF0に、前後の音程から推定した急変の向き・元波形の周期根拠・倍音確認・二窓の一致を満たす短い欠測区間だけを補正する処理を追加。既存の有声推定を変更せず、ライブ経路にも反映しない。グラフの黄点は欠測から推定したフレームであり、未補正の測定点とは区別する。新処理の識別子・件数・補正フレーム情報はJSONに保存。旧版との比較には `node tests/reanalyze.cjs /private/path/recording.webm --baseline` を使用する。検証済みの範囲・限界は[検証資料](docs/VALIDATION_DATASETS.md)参照。
