@@ -198,3 +198,13 @@ node tests/periodic-center-probe.cjs /private/app.json /private/reference.csv
 node tests/periodic-center-probe.test.cjs
 ```
 既存周期候補の同じ窓と周期率で定数＋傾き＋正弦/余弦を独立最小二乗適合させ、アプリと参照推定器のモデル中心を比較する。高い適合は一つの意図した音、安定した音程やビブラートを保証しない。既存の音程中心・F0・履歴を変えない。詳細は[検証記録](docs/VALIDATION_DATASETS.md)。
+
+
+### 2音の音程間隔を練習（Ver.0.3.17）
+上部の「2音の間隔を練習する」から2つの目標音を入力し、必要に応じて各参考純音を聞く。順に2音を録音して高密度再解析後、2つの単音区間を時間順に指定する（音程中心の参考区間を選んで設定することも可能、目標音は自動変更しない）。「2音を比較」で各音の元F0の時間重み付き中央値・目標からの偏差・中央90%幅・検出率と、目標の音程間隔/観測間隔/その差を確認する。全区間と中央50%の両方の値で区間選択の影響が分かる。2音とも同方向に大きくずれても間隔が合うことがある。周期変動・別周期・追跡の注意は品質評価ではない。発声/音符境界や滑走時間を推定せず、単音履歴には自動保存しない。個別再解析JSONの `targetIntervalPractice` へ保存。
+```sh
+node tests/interval-practice-probe.cjs /private/app.json A3 0.3 1.2 C4 1.7 2.5 whole
+node tests/interval-practice-probe.test.cjs
+node tests/interval-practice-integration.test.cjs
+```
+各音の目標は録音後も変更でき、事前目標の固定記録はこの版では単音のみ。[検証詳細](docs/VALIDATION_DATASETS.md)

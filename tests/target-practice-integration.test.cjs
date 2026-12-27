@@ -9,7 +9,7 @@ const elements=Object.fromEntries(ids.map(id=>[id,{value:'',disabled:false,textC
 elements.targetHoldTolerance.value='50';elements.targetHoldDuration.value='0.2';elements.motionLayer.value='legacy';
 const a=html.indexOf('// BEGIN TARGET PRACTICE UI'),b=html.indexOf('// END TARGET PRACTICE UI');
 const harness=new Function('$','measureTargetPractice','parseNote','measureTargetHold',html.slice(a,b)+`
-let offlineResult=null,detailSpan=0,detailStart=0,running=false,lastSeek=null;function seekAnalysisEvent(e,layer){lastSeek={e,layer}}function refreshHistorySave(){} function formatOctaveNotice(){return ''}
+let offlineResult=null,detailSpan=0,detailStart=0,running=false,lastSeek=null;function seekAnalysisEvent(e,layer){lastSeek={e,layer}}function refreshHistorySave(){} function resetIntervalPracticeUI(){} function formatOctaveNotice(){return ''}
 return {reset(x){offlineResult=x;resetTargetPracticeUI()},view(start,span){detailStart=start;detailSpan=span},result(){return offlineResult?.targetPractice},hold(){return offlineResult?.targetHold},seek(){return lastSeek}};
 `)(id=>elements[id],measureTargetPractice,parseNote,measureTargetHold);
 harness.reset(null);assert.equal(elements.targetAnalyze.disabled,true);assert.equal(elements.targetHoldDuration.disabled,true);assert.equal(elements.targetHoldSeek.disabled,true);

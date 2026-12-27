@@ -37,6 +37,8 @@ jobs:
       - run: node tests/periodic-center-probe.test.cjs
       - run: node tests/target-practice-probe.test.cjs
       - run: node tests/target-practice-integration.test.cjs
+      - run: node tests/interval-practice-probe.test.cjs
+      - run: node tests/interval-practice-integration.test.cjs
       - run: node tests/target-hold-probe.test.cjs
       - run: node tests/practice-repeat-probe.test.cjs
       - run: node tests/practice-plan-integration.test.cjs
