@@ -453,3 +453,9 @@ node tests/sustained-range.test.cjs
 python tests/sustained-range-compare.py /private/vqs-low /private/vocalset-exercises
 python tests/sustained-range-egg-compare.py /private/test_Voice_EGG.wav
 ```
+
+同じ録音を模擬的に変換して持続音程帯の変化を検証する（実際のスマホ機種差とは別）。
+
+```sh
+python tests/sustained-range-recording-robustness.py /private/vqs-low
+```
