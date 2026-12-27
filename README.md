@@ -208,3 +208,16 @@ node tests/interval-practice-probe.test.cjs
 node tests/interval-practice-integration.test.cjs
 ```
 各音の目標は録音後も変更でき、事前目標の固定記録はこの版では単音のみ。[検証詳細](docs/VALIDATION_DATASETS.md)
+
+### 2音の事前目標と反復履歴（Ver.0.3.18）
+- 2音の目標を次の録音に記録することができます。録音後に区間と目標を指定して比較し、録音前の2音目標と一致する試行と、事後指定・変更した試行は別グループにします。
+- 比較後に条件名を付けて履歴へ保存します。対象音の順番・比較範囲（全区間/中央50%）・解析設定・事前目標との一致・条件名が同じ試行だけを集計。各音と音程間隔の符号付き平均・絶対偏差平均・試行間SDは別々に表示し、各音の測定件数と両音測定件数を区別します。注意表示なしの参考部分集合も、全件集計を残したまま表示します。
+- 単音履歴と独立した `interval-practice-history-v1`（最大1000件、端末内のみ）。別々の履歴JSON保存/追加復元に対応。同一録音で選んだ区間が重複する試行は二重保存できません。録音やF0系列は含めません。条件・試行数・測定上の注意・区間長の影響を考慮し、歌唱力の採点や自動的な成長判定はしません。
+
+```sh
+node tests/interval-history-integration.test.cjs
+# 任意のローカル単音連結課題で参照推定器と反復集計を比較
+node tests/interval-repeat-compare.cjs /local/manifest.json /path/to/python3
+```
+
+診断のmanifestは `[{group:0,id:"trial1",a:"A3",b:"B3",first_end:1.0,second_start:1.2,end:2.2,path:"pair.wav"}]` 形式のJSON（実際のPCM長に合わせる）。第一音の開始は0秒。個別の合法な単音練習を連結したファイル等のみ対象とし、同一の固定区間を両推定器で比較します。Praat AC（floor 60/40Hz）との一致は人間の正解注釈とは異なります。
