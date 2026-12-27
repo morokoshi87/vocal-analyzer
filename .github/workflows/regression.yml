@@ -28,3 +28,4 @@ jobs:
       - run: node tests/pitch-compare.test.cjs
       - run: node tests/harmonic-stress.test.cjs
       - run: node tests/voicing-benchmark.test.cjs
+      - run: node tests/periodic-motion-probe.test.cjs
