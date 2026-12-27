@@ -388,3 +388,10 @@ node tests/higher-harmonic-selection-probe.cjs /private/isolated-exercise.wav /p
 ```
 
 最後の診断は既存の個別ローカル音響練習と独立推定器の比較。候補F0に置換した場合の仮想値も集計するが、本番は置換しない。音源・系列の外部共有は行わない。
+
+独立の同期EGGを含む許可済みローカル基礎練習での強い倍音ストレス診断（本番F0は変更しない）：
+```sh
+python tests/paired-egg-harmonic-probe.test.py
+python tests/paired-egg-harmonic-probe.py /private/paired-exercise.wav /private/new-diagnostic-folder
+node tests/paired-egg-harmonic-compare.cjs /private/new-diagnostic-folder
+```
