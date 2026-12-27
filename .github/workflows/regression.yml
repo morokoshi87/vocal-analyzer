@@ -65,6 +65,7 @@ jobs:
       - run: node tests/octave-alternative-integration.test.cjs
       - run: node tests/higher-harmonic-alternative-integration.test.cjs
       - run: node tests/higher-harmonic-low-energy-probe.test.cjs
+      - run: node tests/voice-reference.test.cjs
   timbre-diagnostic:
     runs-on: ubuntu-latest
     steps:
@@ -81,3 +82,4 @@ jobs:
       - run: python tests/paired-egg-glide-probe.test.py
       - run: python tests/paired-egg-harmonic-probe.test.py
       - run: python tests/phonation-acoustic-contrast-probe.test.py
+      - run: python tests/phonation-recording-robustness-probe.test.py

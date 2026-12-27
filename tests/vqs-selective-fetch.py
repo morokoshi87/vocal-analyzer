@@ -35,17 +35,30 @@ def curl(url,path,max_bytes,limits=None):
             raise ValueError("Unexpected range response; do not download entire archive")
 
 
-def fetch(output):
+def fetch(output, subset="initial"):
     output.mkdir(parents=True,exist_ok=True)
     if any(output.iterdir()):
         raise ValueError("Output must be new or empty")
     curl(LABELS,output/"ratings.txt",200000)
     with (output/"ratings.txt").open(newline="") as f:
         rows=list(csv.DictReader(f))
-    selected=[r for r in rows if r["req_pitches"] in PITCHES and r["req_vowel"] in VOWELS and r["req_vq"] in MODES]
-    if len(selected)!=120 or len(set(r["singer"] for r in selected))!=10 or len(set(r["filenames"] for r in selected))!=120:
-        raise ValueError("Expected balanced local subset of 120 rated vowels")
-    if any(not re.fullmatch(r"(c1|e1)_(a|i)_(breathy|normal|pressed)_S(?:[1-9]|10)\.wav",r["filenames"]) for r in selected):
+    # All subsets are fixed in advance by the requested vowel and pitch,
+    # never by the perceived rating or the descriptor outcome.
+    subsets={"initial":(PITCHES,VOWELS,120,10),
+             "vowel-holdout":(PITCHES,{"o","u"},120,10),
+             "pitch-holdout":({"g1_","a1_"}, {"o","u"},108,9),
+             "low-pitch-holdout":({"c_","g_"},{"o","u"},48,4)}
+    pitches,vowels,expected,singers=subsets[subset]
+    selected=[r for r in rows if r["req_pitches"] in pitches and r["req_vowel"] in vowels and r["req_vq"] in MODES]
+    if len(selected)!=expected or len(set(r["singer"] for r in selected))!=singers or len(set(r["filenames"] for r in selected))!=expected:
+        raise ValueError("Expected balanced local subset of rated vowels")
+    picked_singers={r["singer"] for r in selected}
+    actual={(r["req_pitches"],r["req_vowel"],r["req_vq"],r["singer"]) for r in selected}
+    if actual!={(p,v,m,s) for p in pitches for v in vowels for m in MODES for s in picked_singers}:
+        raise ValueError("Incomplete singer/vowel/pitch/mode grid")
+    if any(r["filenames"]!=f'{r["req_pitches"]}{r["req_vowel"]}_{r["req_vq"]}_{r["singer"]}.wav' for r in selected):
+        raise ValueError("Label and filename mismatch")
+    if any(not re.fullmatch(r"(c1|e1|g1|a1|c|g)_(a|i|o|u)_(breathy|normal|pressed)_S(?:[1-9]|10)\.wav",r["filenames"]) for r in selected):
         raise ValueError("Unexpected filename")
     with tempfile.TemporaryDirectory() as tmp:
         tmp=Path(tmp);tail=tmp/"tail";curl(URL,tail,TAIL,(SIZE-TAIL,SIZE-1))
@@ -82,4 +95,4 @@ def fetch(output):
 
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path);a=p.parse_args();fetch(a.output)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path);p.add_argument("--subset",choices=("initial","vowel-holdout","pitch-holdout","low-pitch-holdout"),default="initial");a=p.parse_args();fetch(a.output,a.subset)

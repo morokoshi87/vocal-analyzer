@@ -429,3 +429,18 @@ python tests/vqs-selective-fetch.py /private/vqs-selected
 python tests/phonation-acoustic-contrast-probe.py /private/vqs-selected --vqs
 python tests/phonation-acoustic-contrast-probe.test.py
 ```
+
+### 声質の録音スペクトル参考比較（0.3.29）
+高密度再解析後に、同じ録音の持続単音のA区間（任意でB）をそれぞれ0.6〜5秒指定。同じ母音・音程・録音条件を本人が確認し、音程観測も支持される場合にB−Aの参考値を表示する。2–4kHz/100Hz–2kHz帯域エネルギー比、基音H1−第2調波H2の未補正振幅差、dBFSを計測。録音・母音・音高・機器・圧縮・雑音に依存し、歌唱力・発声機構・声の健康は判定しない。画面表示だけで履歴や共有JSONには追加しない。
+
+```sh
+node tests/voice-reference.test.cjs
+python tests/vqs-selective-fetch.py /private/vqs-other-vowel --subset vowel-holdout
+python tests/vqs-selective-fetch.py /private/vqs-high --subset pitch-holdout
+python tests/vqs-selective-fetch.py /private/vqs-low --subset low-pitch-holdout
+python tests/phonation-recording-robustness-probe.py /private/vqs-initial --local-rows /private/initial.json
+python tests/phonation-recording-robustness-probe.py /private/vqs-other-vowel --native-only --local-rows /private/other-vowel.json
+python tests/phonation-unseen-singer-probe.py /private/initial.json /private/other-vowel.json
+python tests/voice-reference-compare.py /private/vqs-initial --app
+node tests/voice-reference-pair-probe.cjs /private/vqs-initial
+```
