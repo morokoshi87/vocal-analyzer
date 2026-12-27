@@ -60,6 +60,10 @@ console.log('PASS local period probe: bounded no-missing changes, independent so
     assert.ok(r.groups.fast.direct.curvatureWarp.voiced>100);
     assert.equal(r.groups.control.direct.reference_support,0);
     assert.equal(r.groups.fast.direct.curvatureWarp.voiced,r.groups.fast.masked.curvatureWarp.voiced);
+    const p=require('./periodic-practice-probe.cjs').pairedGrid(dir);
+    assert.equal(p.conditions,1);const m=p.rows[0].fixed.crest_to_crest;
+    assert.ok(m.matched>4);assert.equal(m.width_deferred,m.app_cycles);
+    assert.ok(m.rate_label_agree>=m.matched-1);
   }finally{fs.rmSync(dir,{recursive:true,force:true})}
 }
 console.log('PASS paired comparator: local PCM, known independent F0, support counts and empty groups');

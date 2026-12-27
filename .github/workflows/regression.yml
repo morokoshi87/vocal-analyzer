@@ -37,6 +37,9 @@ jobs:
       - run: node tests/periodic-center-probe.test.cjs
       - run: node tests/periodic-cycle-probe.test.cjs
       - run: node tests/periodic-cycle-integration.test.cjs
+      - run: node tests/periodic-practice-probe.test.cjs
+      - run: node tests/periodic-practice-integration.test.cjs
+      - run: node tests/periodic-practice-recording.test.cjs
       - run: node tests/f0-dynamic-response-probe.test.cjs
       - run: node tests/local-period-probe.test.cjs
       - run: node tests/input-support-probe.test.cjs

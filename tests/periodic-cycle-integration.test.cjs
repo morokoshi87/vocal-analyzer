@@ -8,7 +8,7 @@ const ids=['cycleCandidate','cycleAnalyze','cycleMode','cycleSummary','cycleRows
 const e=Object.fromEntries(ids.map(id=>[id,el()]));e.cycleMode.value='crest_to_crest';
 const a=html.indexOf('// BEGIN PERIODIC CYCLE UI'),b=html.indexOf('// END PERIODIC CYCLE UI');
 const h=new Function('$','document','measurePeriodicCycles',html.slice(a,b)+`
-let offlineResult=null,running=false,last=null;function seekAnalysisEvent(c,layer){last={c,layer}}
+let offlineResult=null,running=false,last=null;function refreshPeriodicPracticeControls(){} function renderPeriodicPractice(){} function seekAnalysisEvent(c,layer){last={c,layer}}
 return {set(r){offlineResult=r;resetPeriodicCycleUI()},get(){return offlineResult?.periodicCycleDetail},seek(){return last},busy(v){running=v;refreshPeriodicCycleControls()}};
 `)(id=>e[id],{createElement:el},measureCycles);
 h.set(null);assert.equal(e.cycleAnalyze.disabled,true);assert.equal(e.cycleMode.disabled,true);assert.match(e.cycleSummary.textContent,/高密度/);
