@@ -8,7 +8,7 @@
 - morokoshi87/vocal-analyzer / main / index.html（単一HTML、JavaScript）
 - https://morokoshi87.github.io/vocal-analyzer/
 - 現在の本体 0.3.7（オフラインF0の倍音識別改善。検証は末尾参照）。
-- GitHub Pages の 0.3.6 HTML 反映は確認済み。0.3.7の公開反映は別途確認する。0.3.1以降のモバイル実機動作は未確認。
+- GitHub Pages の 0.3.7 HTML 反映は2026-12-27確認済み。0.3.1以降のモバイル実機動作は未確認。
 - ライブYIN: 約12kHz、40–2200Hz、短/長窓、急変の確認と補正。
 - オフライン: 10ms hop、16/32ms centered YIN、候補追跡、倍音候補ペナルティ、低周期性フレームのスペクトル精密化。0.3.2で三角関数反復を削減。
 - 録音WebM、CSV、session.json、graph.pngをZIP化。マーカー、再生、拡大、ライブ/補正前/補正後の比較。
@@ -124,4 +124,4 @@
 ## 2026-12-27 Ver.0.3.7 倍音根拠に基づく基本周波数推定
 - オフラインF0の局所低候補に短周期候補では説明できない部分音がある場合のみ、追跡コストを調整。別の短周期候補で説明できる場合は棄却し、真の高音の誤った低音化を回避する。保存フレームにinitialHz、harmonicEvidenceHzを追加、識別子 centered-yin-v6-harmonic-evidence。ライブ経路・技法判定条件・ゲートは変更なし。
 - [検証詳細](VALIDATION_DATASETS.md)：既知周期の強い倍音ケースの改善、以前の41人工波形1178/1209±10cent・約1oct差4を維持。開発6歌手12録音のPraatとの約1oct差504→161、改良案固定後の未使用5歌手10録音では734→511（30.4%減）、50cent以内の一致率88.68→92.88%。一致率であり歌唱品質/真値精度ではない。残る弱成分、欠測、独立注釈は検証継続。
-- tests/harmonic-stress.test.cjs の既知周期48ケースと新しい71ケースを回帰・CIに追加。全既存回帰合格、ライブ録音・実機は未検証。公開反映とCIはコミット後に確認。
+- tests/harmonic-stress.test.cjs の既知周期48ケースと新しい71ケースを回帰・CIに追加。全既存回帰合格、ライブ録音・実機は未検証。リリースコミット fbf8bbc548612dea13bcb5bad868fdec6e5f2b53 のCI run 52063488804 success。GitHub Pages公開HTMLが同コミットのindex.html（Git blob 33a5a97b429be650525e0e4ce3099e1b5f70f384）とバイト単位で一致した。
