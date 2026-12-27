@@ -359,3 +359,19 @@ node tests/glide-observation-probe.cjs --paired-egg /local/paired-glides 1
 node tests/glide-observation-probe.cjs --paired-egg /local/paired-glides 8
 node tests/glide-observation-probe.cjs /local/exercise.wav /local/reference.csv
 ```
+
+### 音程移動の本人指定目標（Ver.0.3.25）
+- しゃくりでは到達音、フォールでは出発音、2音間の移動では両方を任意指定できます。録音前の単音/2音プランを転記するボタンもあります。既存の候補を選んでから「候補の範囲を調整」で前後の観測区間を広げられます。
+- 前後の端の連続した推定音程の中央値・範囲、目標からの符号付き差を表示。端で観測する時間（0.05/0.1/0.2/0.3秒）と許容幅（±25/50/100cent）は本人が選ぶ練習条件です。欠測・時間の空白・急変補正に依存する端は比較保留。境界を通過しただけの音を持続と扱いません。
+- 2音の端の独立した観測があり、双方の目標範囲内に収まり、目標帯が重ならず、移動の根拠が揃った場合のみ、指定目標を基準にした10〜90%の時間を追加計測します。通常の音程移動参考計測とは別です。録音前目標との一致を明示しますが、観測時間と幅は録音後に指定します。
+- 再解析JSONの `glideObservation.declared_goals` に任意保存。選択・目標・幅・時間変更で以前の計測を無効化します。音符/発声境界や発声の良否を判定しません。
+- [検証条件と結果](docs/VALIDATION_DATASETS.md)。比較器は自然歌唱の品質の正解ではありません。
+
+```sh
+node tests/glide-goal-probe.test.cjs
+node tests/glide-goal-probe.cjs --analytic
+node tests/glide-goal-probe.cjs --analytic --holdout
+node tests/glide-goal-probe.cjs --carrier /local/openglot-repository-I-wav --holdout
+node tests/glide-goal-probe.cjs --paired-egg /local/paired-glides 8
+node tests/glide-goal-probe.cjs --natural /local/exercise.wav /local/reference.csv
+```

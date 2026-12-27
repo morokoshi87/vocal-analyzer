@@ -43,6 +43,7 @@ jobs:
       - run: node tests/periodic-practice-recording.test.cjs
       - run: node tests/periodic-history-integration.test.cjs
       - run: node tests/glide-observation-probe.test.cjs
+      - run: node tests/glide-goal-probe.test.cjs
       - run: node tests/openglot-known-source-probe.test.cjs
       - run: node tests/f0-dynamic-response-probe.test.cjs
       - run: node tests/local-period-probe.test.cjs

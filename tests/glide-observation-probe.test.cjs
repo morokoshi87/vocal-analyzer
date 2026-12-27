@@ -30,7 +30,7 @@ for(const [base,kind,d] of [[110,'leading',.20],[330,'trailing',.45],[220,'inter
  const q=spec(kind,base,180,d,'cosine'),p=synth(q),analyzed=analyzePCM(p.x,p.sr),z=observe(analyzed.frames,contextFixed(q,'observed_endpoints'),analyzed.octaveAlternatives,analyzed.periodicMotion);
  assert.equal(z.status,'measured');near(z.duration_10_90_s,q.truth.crossing_90_s-q.truth.crossing_10_s,.025);near(z.change_cent,q.truth.to_cent-q.truth.from_cent,40);
 }
-const ids=['glideCandidate','glideStart','glideEnd','glideUseView','glideAnalyze','glideSeek','glideResult','start','offlineRun','shareBundle'];
+const ids=['glideCandidate','glideStart','glideEnd','glideUseView','glideAdjustWindow','glideAnalyze','glideSeek','glideResult','glideFromNote','glideToNote','glideGoalTolerance','glideGoalHold','glideSinglePlan','glideIntervalPlan','start','offlineRun','shareBundle'];
 function el(){return {children:[],value:'',textContent:'',style:{},disabled:false,replaceChildren(){this.children=[];this.value=''},append(o){this.children.push(o)}}}
 const e=Object.fromEntries(ids.map(k=>[k,el()]));
 const ui=html.slice(html.indexOf('// BEGIN GLIDE OBSERVATION UI'),html.indexOf('// END GLIDE OBSERVATION UI'));
@@ -40,7 +40,8 @@ return {set(r){offlineResult=r;resetGlideUI()},get(){return offlineResult?.glide
 `)(id=>e[id],{createElement:el},c=>c.toFixed(1)+'c');
 h.set(null);assert.equal(e.glideAnalyze.disabled,true);assert.match(e.glideResult.textContent,/高密度/);
 h.set(a);assert.equal(e.glideCandidate.children.length,2);assert.equal(e.glideAnalyze.disabled,false);assert.equal(e.glideSeek.disabled,true);
-e.glideCandidate.value=glideContexts(a)[0].id;e.glideCandidate.onchange();assert.equal(e.glideStart.disabled,true);
+e.glideCandidate.value=glideContexts(a)[0].id;e.glideCandidate.onchange();assert.equal(e.glideStart.disabled,true);assert.equal(e.glideAdjustWindow.disabled,false);
+const oldStart=e.glideStart.value,oldEnd=e.glideEnd.value;e.glideAdjustWindow.onclick();assert.equal(e.glideCandidate.value,'manual');assert.equal(e.glideStart.disabled,false);assert.equal(e.glideStart.value,oldStart);assert.equal(e.glideEnd.value,oldEnd);assert.equal(e.glideAdjustWindow.disabled,true);e.glideCandidate.value=glideContexts(a)[0].id;e.glideCandidate.onchange();
 e.shareBundle.disabled=false;e.glideAnalyze.onclick();assert.equal(h.get().status,'measured');assert.equal(e.shareBundle.disabled,true);assert.match(e.glideResult.textContent,/10%→90%/);
 assert.equal(e.glideSeek.disabled,false);e.glideSeek.onclick();assert.equal(h.seek().l,'centers');assert.equal(h.get().source_id,glideContexts(a)[0].id);
 h.busy(true);assert.equal(e.glideAnalyze.disabled,true);assert.equal(e.glideSeek.disabled,true);h.busy(false);
