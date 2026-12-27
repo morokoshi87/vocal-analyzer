@@ -122,3 +122,12 @@ python -m pip install numpy==2.3.5 praat-parselmouth==0.4.7
 python tests/timbre-recording-probe.test.py
 python tests/timbre-recording-probe.py /private/exercise1.wav /private/exercise2.wav
 ```
+
+### 目標音の範囲に連続して入った時刻（ローカル診断・未実装）
+`target-hold-support-v1` は指定した許容幅・最低持続時間を満たす観測区間、最初/最後の区間と有効F0内の範囲内割合を計測する。欠測・無声を跨がない。目標への最初の**観測上の**到達で、真の発声開始・音符や技法の境界・歌唱力の採点ではない。±50cent、0.2秒等は課題の設定値に過ぎない。意図したビブラートや装飾の上手さを範囲内滞在で評価しない。
+```sh
+node tests/target-hold-probe.cjs /private/app.json A3 0.0 1.2 50 0.2
+node tests/target-hold-compare.cjs /private/app.json /private/reference.csv A3
+node tests/target-hold-probe.test.cjs
+```
+比較CLIは25/50/100cent×0.1/0.2/0.3秒の設定をすべて集計。Praat等の別推定器の設定（特に低音のfloor）も記録し、真値とは扱わない。
