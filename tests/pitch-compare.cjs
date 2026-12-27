@@ -42,12 +42,16 @@ function parseReference(csv) {
   return frames;
 }
 
-// Nearest timestamp in each direction, with earlier frame winning a tie.
+// Nearest timestamp in each direction. Opposite tie directions avoid losing
+// half-hop matches on staggered equal grids. 1 ns handles float roundoff.
 // Mutual matches avoid reusing a frame when sample rates differ.
-function nearest(from, to) {
+function nearest(from, to, preferLater) {
   let j = 0;
   return from.map(p => {
-    while (j + 1 < to.length && Math.abs(to[j + 1].t - p.t) < Math.abs(to[j].t - p.t)) j++;
+    while (j + 1 < to.length) {
+      const diff=Math.abs(to[j+1].t-p.t)-Math.abs(to[j].t-p.t);
+      if(diff < -1e-9 || (preferLater && Math.abs(diff)<=1e-9)) j++; else break;
+    }
     return j;
   });
 }
@@ -68,7 +72,8 @@ function rawStats() {
 }
 function accumulate(out, app, ref, maxDeltaMs) {
   validateTimes(app,'app'); validateTimes(ref,'reference');
-  const ar = nearest(app,ref), ra = nearest(ref,app);
+  const preferLater=app[0].t<=ref[0].t;
+  const ar = nearest(app,ref,preferLater), ra = nearest(ref,app,!preferLater);
   let aligned=0;
   out.app_frames+=app.length; out.reference_frames+=ref.length;
   for (const [i,j] of ar.entries()) {
@@ -125,7 +130,7 @@ function compare(pairs, {referenceKind, maxDeltaMs=6}={}) {
     accumulate(all,frames,reference,maxDeltaMs);
     perPair.push(summarize(one));
   }
-  return {reference_kind:referenceKind, max_delta_ms:maxDeltaMs, alignment:'mutual nearest; earlier wins tie',
+  return {reference_kind:referenceKind, max_delta_ms:maxDeltaMs, alignment:'mutual-nearest-v2; opposite tie directions, 1 ns tolerance',
     interpretation:'Frame-level F0 comparison, not singing-quality assessment. Estimator agreement is not accuracy.',
     pair_count:pairs.length, pooled:summarize(all), pairs:perPair};
 }

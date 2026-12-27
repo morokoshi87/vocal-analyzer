@@ -28,6 +28,21 @@ assert.equal(pooled.aligned,12); assert.equal(pooled.octave_approx,2);
 assert.equal(pooled.median_abs_cent,s.median_abs_cent);
 const collision=compare([{app:{frames:[frame(.01,440),frame(.014,440)]},reference:[frame(.012,440)]}],{referenceKind:'known'}).pooled;
 assert.equal(collision.aligned,1); assert.equal(collision.unmatched_app,1);
+// Equal grids offset by half a hop used to lose pairs on floating-point
+// ties. Both orientations must preserve every pair without reuse.
+for(const shift of [.005,.025]){
+  const a=Array.from({length:10000},(_,i)=>frame(i*.01,440));
+  const b=Array.from({length:10000-Math.floor(shift/.01)},(_,i)=>frame(shift+i*.01,440));
+  for(const [x,y] of [[a,b],[b,a]]){
+    const z=compare([{app:{frames:x},reference:y}],{referenceKind:'known'}).pooled;
+    assert.equal(z.aligned,b.length); assert.equal(z.within_10c,b.length);
+    assert.equal(z.unmatched_app+z.unmatched_reference,a.length-b.length);
+    assert.ok(z.max_time_delta_ms<5.000001);
+  }
+}
+const irregular=compare([{app:{frames:[frame(0,440),frame(.01,440),frame(.03,440)]},
+  reference:[frame(.0049,440),frame(.015,440),frame(.06,440)]}],{referenceKind:'known'}).pooled;
+assert.equal(irregular.aligned,2);assert.equal(irregular.unmatched_app,1);assert.equal(irregular.unmatched_reference,1);
 const zero=compare([{app:{frames:[frame(0,null)]},reference:[frame(0,0)]}],{referenceKind:'known'}).pooled;
 assert.equal(zero.within_10c_fraction,null);assert.equal(zero.median_abs_cent,null);
 const unknown=compare([{app:{frames:[frame(0,880)]},reference:[frame(0,440)]}],{referenceKind:'known'}).pooled;

@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vocal Analyzer 0.3.11</title><style>body{background:#111827;color:#eee;font:16px system-ui;margin:16px;max-width:800px}button{padding:13px;border:0;border-radius:9px;margin:5px;background:#2563eb;color:white;font-size:16px}button:disabled{opacity:.4}canvas{width:100%;height:300px;background:#1f2937;border-radius:10px}section{background:#1f2937;padding:16px;border-radius:12px;margin:12px 0}#note{font-size:52px;text-align:center}#detail{text-align:center}audio{width:100%}small{color:#aab5c5}</style><h2>Vocal Analyzer <small>Ver.0.3.11</small></h2><section><b>練習する目標音（任意）</b><p><small>無理なく出せる音を選び、参考音を聞いてから録音します。音量は小さめから調整してください。</small></p><label>目標音（A4＝440Hz） <input id="planNote" value="A3" size="8" autocapitalize="characters"></label><button id="planPlay">参考音を聞く</button><br><label>練習の意図 <select id="planIntent"><option value="unspecified">未指定</option><option value="direct" selected>直接音を当てる</option><option value="steady">ロングトーン</option><option value="scoop">しゃくり</option><option value="fall">フォール</option><option value="vibrato">ビブラート</option></select></label><p><label><input type="checkbox" id="planEnabled"> 次の録音にこの目標を記録する</label></p><div id="planStatus" role="status" style="white-space:pre-line">参考音は録音中には再生できません。</div><small>参考音は短い純音です。録音後の比較では単音区間を選びます。</small></section><p id="status">開始を押してマイクを許可してください。</p><button id="start">測定・録音開始</button><button id="stop" disabled>終了</button><section><b>マイク診断</b><pre id="diag" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><label>入力音量 <meter id="level" min="0" max="100" value="0" style="width:100%"></meter></label><div id="db">未測定</div><button id="copydiag">診断結果をコピー</button></section><section><div id="note">—</div><div id="detail">Hz / cent</div></section><label>表示範囲 <select id="span"><option>1</option><option>3</option><option selected>5</option><option>10</option><option>30</option></select> 秒</label> <label>感度 <select id="sens"><option value="0.0025">高</option><option value="0.005" selected>標準</option><option value="0.008">低</option></select></label><canvas id="graph"></canvas><section><b>区間マーカー</b><p><small>測定中に開始・終了を押して、歌唱技法や気になる区間を記録します。</small></p><select id="markerType"><option>フォール</option><option>しゃくり</option><option>ビブラート</option><option>低音</option><option>高音</option><option>エッジボイス</option><option>誤検出</option><option>その他</option></select> <button id="markStart" disabled>区間開始</button><button id="markEnd" disabled>区間終了</button><p id="markStatus">測定開始後に使用できます</p><div id="markList"></div></section><section id="stats">測定結果なし</section><audio id="audio" controls></audio><section><b>録音後再解析（試験版）</b><p id="offlineStatus">録音終了後に実行できます。</p><button id="offlineRun">高密度再解析</button><button id="offlineSave" disabled>再解析JSON保存</button><label>表示範囲 <select id="detailZoom"><option value="0">全体</option><option value="30">30秒</option><option value="10">10秒</option><option value="3">3秒</option></select></label><input id="detailPosition" type="range" min="0" max="0" step="0.1" value="0" style="width:100%"><audio id="detailAudio" controls style="width:100%"></audio><label>グラフの候補表示 <select id="motionLayer"><option value="periodic" selected>周期変動＋しゃくり・フォール</option><option value="legacy">従来の技法候補</option></select></label><canvas id="offlineGraph"></canvas><small id="detailStats"></small><h3>録音内の音程分布</h3><div id="pitchSummary" style="white-space:pre-line">高密度再解析後に表示</div><h3>目標音を指定した単音練習（試験版）</h3><p id="recordedPlanStatus" style="white-space:pre-line"></p><small>1音だけの区間を選んで測ります。中央の音程偏差、前後の変化、検出率を表示。歌唱力の採点ではありません。</small><p><label>目標音（A4＝440Hz） <input id="targetNote" placeholder="例：A3" size="8" autocapitalize="characters"></label> <label>練習の意図 <select id="targetIntent"><option value="unspecified">未指定</option><option value="direct">直接音を当てる</option><option value="steady">ロングトーン</option><option value="scoop">しゃくり</option><option value="fall">フォール</option><option value="vibrato">ビブラート</option></select></label></p><label>開始秒 <input id="targetStart" type="number" min="0" step="any" value="0" style="width:5em"></label> <label>終了秒 <input id="targetEnd" type="number" min="0" step="any" style="width:5em"></label><button id="targetUseView" disabled>表示中の範囲を使う</button><button id="targetAnalyze" disabled>目標音と比較</button><div id="targetResult" role="status" style="white-space:pre-line;overflow-wrap:anywhere">高密度再解析後に比較できます。</div><small>冒頭25%・中央50%・末尾25%の比較で、技法の正確な始終端ではありません。複数音・欠測・オクターブ誤りに注意してください。</small><h3>周期的な音程変動（参考計測）</h3><small>ビブラートやトリルなどに共通する音程の揺れを測ります。技法名・意図・上手さは確定しません。</small><p id="motionStatus">高密度再解析後に表示</p><div id="motionResults" style="display:grid;gap:6px"></div><h3>歌唱技法の候補（従来方式・試験版）</h3><small>上の周期変動とは別の測定方式です。同じ区間が表示されても技法の回数として合算しません。</small><p><small id="techStatus">高密度再解析後に表示</small></p><div id="techResults" style="display:grid;gap:6px"></div><small>線：緑＝リアルタイム、橙＝補正前、水色＝補正後。黄点＝急変区間から波形に基づき推定した音程。背景：緑＝選択中の周期変動（従来表示ではビブラート候補）、水色＝しゃくり候補、紫＝フォール候補。時刻は録音基準で近似。</small></section><a id="save" hidden style="color:#93c5fd">録音を保存</a><section><b>分析データの保存</b><p id="exportStatus">測定終了後に保存できます。</p><label>テスト内容 <input id="memo" placeholder="例：フォール、低音"></label><br><button id="csv" disabled>測定データ CSV</button><button id="json" disabled>詳細データ JSON</button><button id="png" disabled>全体グラフ PNG</button><button id="prepareShare" disabled>共有データを準備</button><button id="shareDiagnostic">共有診断</button><button id="shareAudio" disabled>音声のみ共有</button><button id="shareBundle" disabled>分析セットを共有</button><button id="bundle" disabled>分析セット ZIP</button><p><small>音声・全測定データ・全体グラフを端末に保存します。自動送信は行いません。</small></p></section><section><b>自動精度テスト</b><p>マイク不要。人工信号で検出精度を検証します。</p><button id="bench">自動テスト開始</button><button id="shareBench" disabled>テスト結果を共有</button><button id="benchSave" disabled>結果JSON保存</button><pre id="benchOut" style="white-space:pre-wrap"></pre></section><section><b>Google Drive 連携</b><p id="driveStatus">未接続</p><button id="driveLogin">Googleアカウント接続</button><button id="driveLogout">切断</button><button id="driveRefresh">容量更新</button><p id="driveUsage">— / 500 MB</p><button id="driveFolder">保存先を準備</button><button id="driveRecord">録音・分析セットを送信</button><button id="driveBench">精度テスト結果を送信</button><button id="driveClean">ゴミ箱のアプリデータを完全削除</button><button id="driveOld">分析済みデータを整理</button><div id="driveList"></div><small>送信は手動のみ。保護・未分析のデータは整理対象外。500MBはアプリ側の制限です。</small></section><p><small>単独の歌声向け。録音は端末内のメモリに保持されます。ページを閉じる前に保存してください。マイクにはHTTPSまたは対応する安全な実行環境が必要です。</small></p><script>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vocal Analyzer 0.3.12</title><style>body{background:#111827;color:#eee;font:16px system-ui;margin:16px;max-width:800px}button{padding:13px;border:0;border-radius:9px;margin:5px;background:#2563eb;color:white;font-size:16px}button:disabled{opacity:.4}canvas{width:100%;height:300px;background:#1f2937;border-radius:10px}section{background:#1f2937;padding:16px;border-radius:12px;margin:12px 0}#note{font-size:52px;text-align:center}#detail{text-align:center}audio{width:100%}small{color:#aab5c5}</style><h2>Vocal Analyzer <small>Ver.0.3.12</small></h2><section><b>練習する目標音（任意）</b><p><small>無理なく出せる音を選び、参考音を聞いてから録音します。音量は小さめから調整してください。</small></p><label>目標音（A4＝440Hz） <input id="planNote" value="A3" size="8" autocapitalize="characters"></label><button id="planPlay">参考音を聞く</button><br><label>練習の意図 <select id="planIntent"><option value="unspecified">未指定</option><option value="direct" selected>直接音を当てる</option><option value="steady">ロングトーン</option><option value="scoop">しゃくり</option><option value="fall">フォール</option><option value="vibrato">ビブラート</option></select></label><p><label><input type="checkbox" id="planEnabled"> 次の録音にこの目標を記録する</label></p><div id="planStatus" role="status" style="white-space:pre-line">参考音は録音中には再生できません。</div><small>参考音は短い純音です。録音後の比較では単音区間を選びます。</small></section><p id="status">開始を押してマイクを許可してください。</p><button id="start">測定・録音開始</button><button id="stop" disabled>終了</button><section><b>マイク診断</b><pre id="diag" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><label>入力音量 <meter id="level" min="0" max="100" value="0" style="width:100%"></meter></label><div id="db">未測定</div><button id="copydiag">診断結果をコピー</button></section><section><div id="note">—</div><div id="detail">Hz / cent</div></section><label>表示範囲 <select id="span"><option>1</option><option>3</option><option selected>5</option><option>10</option><option>30</option></select> 秒</label> <label>感度 <select id="sens"><option value="0.0025">高</option><option value="0.005" selected>標準</option><option value="0.008">低</option></select></label><canvas id="graph"></canvas><section><b>区間マーカー</b><p><small>測定中に開始・終了を押して、歌唱技法や気になる区間を記録します。</small></p><select id="markerType"><option>フォール</option><option>しゃくり</option><option>ビブラート</option><option>低音</option><option>高音</option><option>エッジボイス</option><option>誤検出</option><option>その他</option></select> <button id="markStart" disabled>区間開始</button><button id="markEnd" disabled>区間終了</button><p id="markStatus">測定開始後に使用できます</p><div id="markList"></div></section><section id="stats">測定結果なし</section><audio id="audio" controls></audio><section><b>録音後再解析（試験版）</b><p id="offlineStatus">録音終了後に実行できます。</p><button id="offlineRun">高密度再解析</button><button id="offlineSave" disabled>再解析JSON保存</button><label>表示範囲 <select id="detailZoom"><option value="0">全体</option><option value="30">30秒</option><option value="10">10秒</option><option value="3">3秒</option></select></label><input id="detailPosition" type="range" min="0" max="0" step="0.1" value="0" style="width:100%"><audio id="detailAudio" controls style="width:100%"></audio><label>グラフの候補表示 <select id="motionLayer"><option value="periodic" selected>周期変動＋しゃくり・フォール</option><option value="legacy">従来の技法候補</option></select></label><canvas id="offlineGraph"></canvas><small id="detailStats"></small><h3>録音内の音程分布</h3><div id="pitchSummary" style="white-space:pre-line">高密度再解析後に表示</div><h3>目標音を指定した単音練習（試験版）</h3><p id="recordedPlanStatus" style="white-space:pre-line"></p><small>1音だけの区間を選んで測ります。中央の音程偏差、前後の変化、検出率を表示。歌唱力の採点ではありません。</small><p><label>目標音（A4＝440Hz） <input id="targetNote" placeholder="例：A3" size="8" autocapitalize="characters"></label> <label>練習の意図 <select id="targetIntent"><option value="unspecified">未指定</option><option value="direct">直接音を当てる</option><option value="steady">ロングトーン</option><option value="scoop">しゃくり</option><option value="fall">フォール</option><option value="vibrato">ビブラート</option></select></label></p><label>開始秒 <input id="targetStart" type="number" min="0" step="any" value="0" style="width:5em"></label> <label>終了秒 <input id="targetEnd" type="number" min="0" step="any" style="width:5em"></label><button id="targetUseView" disabled>表示中の範囲を使う</button><button id="targetAnalyze" disabled>目標音と比較</button><div id="targetResult" role="status" style="white-space:pre-line;overflow-wrap:anywhere">高密度再解析後に比較できます。</div><small>冒頭25%・中央50%・末尾25%の比較で、技法の正確な始終端ではありません。複数音・欠測・オクターブ誤りに注意してください。</small><p><label>同じ練習条件 <input id="historyCondition" maxlength="80" placeholder="例：あ・2秒・同じマイク" style="max-width:95%"></label><button id="historySave" disabled>この試行を履歴に保存</button></p><div id="historySaveStatus" role="status"></div><small>同じ母音・長さ・録音条件の試行には同じ名前を入力。条件を変えたら別名にしてください。</small><h3>周期的な音程変動（参考計測）</h3><small>ビブラートやトリルなどに共通する音程の揺れを測ります。技法名・意図・上手さは確定しません。</small><p id="motionStatus">高密度再解析後に表示</p><div id="motionResults" style="display:grid;gap:6px"></div><h3>歌唱技法の候補（従来方式・試験版）</h3><small>上の周期変動とは別の測定方式です。同じ区間が表示されても技法の回数として合算しません。</small><p><small id="techStatus">高密度再解析後に表示</small></p><div id="techResults" style="display:grid;gap:6px"></div><small>線：緑＝リアルタイム、橙＝補正前、水色＝補正後。黄点＝急変区間から波形に基づき推定した音程。背景：緑＝選択中の周期変動（従来表示ではビブラート候補）、水色＝しゃくり候補、紫＝フォール候補。時刻は録音基準で近似。</small></section><section><h3>反復練習の履歴（試験版）</h3><small>音声は含まず、選んだ試行の計測値だけをこのブラウザに保存します。端末やブラウザを変えると共有されません。保存データはブラウザの消去などで失われる可能性があります。</small><p><label>練習グループ <select id="historyGroup" style="max-width:100%"></select></label><br><label>比較区間 <select id="historyPhase"><option value="middle" selected>中央50%</option><option value="whole">全区間</option><option value="early">冒頭25%</option><option value="late">末尾25%</option></select></label></p><div id="historySummary" style="white-space:pre-line;overflow-wrap:anywhere"></div><details><summary>保存した試行・個別削除</summary><div id="historyEntries" style="max-height:20em;overflow:auto"></div><select id="historyAttempt" aria-label="削除する試行" style="max-width:100%"></select><button id="historyRemove" disabled>選択した試行を削除</button></details><button id="historyExport" disabled>履歴JSON保存</button><p id="historyStatus" role="status"></p></section><a id="save" hidden style="color:#93c5fd">録音を保存</a><section><b>分析データの保存</b><p id="exportStatus">測定終了後に保存できます。</p><label>テスト内容 <input id="memo" placeholder="例：フォール、低音"></label><br><button id="csv" disabled>測定データ CSV</button><button id="json" disabled>詳細データ JSON</button><button id="png" disabled>全体グラフ PNG</button><button id="prepareShare" disabled>共有データを準備</button><button id="shareDiagnostic">共有診断</button><button id="shareAudio" disabled>音声のみ共有</button><button id="shareBundle" disabled>分析セットを共有</button><button id="bundle" disabled>分析セット ZIP</button><p><small>音声・全測定データ・全体グラフを端末に保存します。自動送信は行いません。</small></p></section><section><b>自動精度テスト</b><p>マイク不要。人工信号で検出精度を検証します。</p><button id="bench">自動テスト開始</button><button id="shareBench" disabled>テスト結果を共有</button><button id="benchSave" disabled>結果JSON保存</button><pre id="benchOut" style="white-space:pre-wrap"></pre></section><section><b>Google Drive 連携</b><p id="driveStatus">未接続</p><button id="driveLogin">Googleアカウント接続</button><button id="driveLogout">切断</button><button id="driveRefresh">容量更新</button><p id="driveUsage">— / 500 MB</p><button id="driveFolder">保存先を準備</button><button id="driveRecord">録音・分析セットを送信</button><button id="driveBench">精度テスト結果を送信</button><button id="driveClean">ゴミ箱のアプリデータを完全削除</button><button id="driveOld">分析済みデータを整理</button><div id="driveList"></div><small>送信は手動のみ。保護・未分析のデータは整理対象外。500MBはアプリ側の制限です。</small></section><p><small>単独の歌声向け。録音は端末内のメモリに保持されます。ページを閉じる前に保存してください。マイクにはHTTPSまたは対応する安全な実行環境が必要です。</small></p><script>
 const $=id=>document.getElementById(id), names=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];let ctx,stream,an,rec,raf,points=[],chunks=[],t0,last=0,running=false,url;const midi=f=>69+12*Math.log2(f/440),name=m=>names[((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);function yinWindow(x,sr,min,max,threshold,ms){let hi=Math.ceil(sr/min),lo=Math.max(2,Math.floor(sr/max)),n=Math.max( Math.round(sr*ms/1000),hi);if(n+hi+1>x.length)return null;let start=x.length-n-hi-1,d=new Float32Array(hi+2),sum=0;d[0]=1;for(let t=1;t<=hi+1;t++){let v=0;for(let i=0;i<n;i++){let a=x[start+i]-x[start+i+t];v+=a*a}sum+=v;d[t]=sum?v*t/sum:1}for(let k=lo;k<=hi;k++){if(d[k]<threshold&&d[k]<=d[k-1]&&d[k]<=d[k+1]){let a=d[k-1],b=d[k],c=d[k+1],den=a-2*b+c,delta=den?.5*(a-c)/den:0,f=sr/(k+Math.max(-.5,Math.min(.5,delta)));if(f>=min&&f<=max)return {f,q:1-b,mode:ms+'ms'};}}return null}
 function yin(x,sr){let step=Math.max(1,Math.floor(sr/12000)),y=new Float32Array(Math.floor(x.length/step));for(let i=0;i<y.length;i++){let v=0;for(let j=0;j<step;j++)v+=x[i*step+j];y[i]=v/step}sr/=step;let n=Math.min(y.length,Math.round(sr*.025)),v=0,mean=0;for(let i=y.length-n;i<y.length;i++){v+=y[i]*y[i];mean+=y[i]}if(Math.sqrt(Math.max(0,v/n-(mean/n)**2))<+$('sens').value)return null;let fast=yinWindow(y,sr,100,2200,.20,12),slow=yinWindow(y,sr,40,2200,.19,30);if(fast&&slow){if(slow.f<fast.f*.75&&slow.q>fast.q+.12)return slow;return fast}return fast||slow}
 let anchor=null,pending=[],rejected=0;
@@ -13,15 +13,15 @@ function filterPitch(r,t){
 }
 let markers=[],activeMarker=null;function markerTime(){return Math.max(0,(performance.now()-t0)/1000)}function markerUI(){ $('markStart').disabled=!running||!!activeMarker;$('markEnd').disabled=!running||!activeMarker;$('markerType').disabled=!!activeMarker;$('markStatus').textContent=activeMarker?activeMarker.label+' 記録中':markers.length+' 区間を記録';let list=$('markList');list.replaceChildren();for(let [i,m] of markers.entries()){let p=document.createElement('p');p.textContent=m.label+' / '+m.start_s.toFixed(2)+'–'+m.end_s.toFixed(2)+' 秒 ';let b=document.createElement('button');b.textContent='再生位置へ';b.disabled=running||!recordedBlob;b.onclick=()=>{$('audio').currentTime=m.start_s};p.append(b);list.append(p)}}function finishMarker(t,auto=false){if(!activeMarker)return;markers.push({...activeMarker,end_s:Math.max(activeMarker.start_s,t),autoClosed:auto});activeMarker=null;markerUI()}$('markStart').onclick=()=>{if(!running||activeMarker)return;activeMarker={label:$('markerType').value,start_s:markerTime()};markerUI()};$('markEnd').onclick=()=>{if(running)finishMarker(markerTime())};function paintMarkers(g,X,begin,end,top,bottom){for(let m of [...markers,...(activeMarker?[{...activeMarker,end_s:end}]:[])]){if(m.end_s<begin||m.start_s>end)continue;let a=X(Math.max(begin,m.start_s)),b=X(Math.min(end,m.end_s));g.fillStyle='rgba(250,204,21,.16)';g.fillRect(a,top,Math.max(2,b-a),bottom-top);g.fillStyle='#facc15';g.fillText(m.label,a+2,top+13)}}function draw(){let c=$('graph'),w=c.clientWidth,h=300,ratio=devicePixelRatio||1;c.width=w*ratio;c.height=h*ratio;let g=c.getContext('2d');g.scale(ratio,ratio);let end=points.length?points.at(-1).t:0,span=+$('span').value,begin=Math.max(0,end-span),p=points.filter(v=>v.t>=begin),valid=p.filter(v=>v.f),sorted=valid.map(v=>midi(v.f)).sort((a,b)=>a-b),trim=sorted.length>=20?Math.floor(sorted.length*.025):0,mid=sorted.length?Math.round(sorted[Math.floor(sorted.length/2)]):60,low=mid-6,high=mid+6;if(sorted.length){low=Math.min(low,Math.floor(sorted[trim])-1);high=Math.max(high,Math.ceil(sorted[sorted.length-1-trim])+1)}let X=t=>42+(w-48)*(t-begin)/span,Y=m=>10+(high-m)/(high-low)*(h-32);g.font='11px system-ui';for(let m=low;m<=high;m++){if(high-low>24&&m%3)continue;g.strokeStyle='#374151';g.beginPath();g.moveTo(40,Y(m));g.lineTo(w,Y(m));g.stroke();g.fillStyle='#aab5c5';g.fillText(name(m),3,Y(m)+4)}paintMarkers(g,X,begin,begin+span,10,h-22);g.strokeStyle='#4ade80';g.lineWidth=2;g.beginPath();let prev=null;for(let v of p){if(!v.f||midi(v.f)<low||midi(v.f)>high){prev=null;continue}let x=X(v.t),y=Y(midi(v.f));if(!prev||v.t-prev.t>.15)g.moveTo(x,y);else g.lineTo(x,y);prev=v}g.stroke();g.fillStyle='#aab5c5';g.fillText(begin.toFixed(1)+'s',42,h-4);g.fillText((begin+span).toFixed(1)+'s',w-42,h-4);if(valid.some(v=>midi(v.f)<low||midi(v.f)>high)){g.fillStyle='#fbbf24';g.fillText('一部の音程は表示範囲外',45,12)}}
 function tick(now){if(!running)return;raf=requestAnimationFrame(tick);if(now-last<20)return;last=now;let x=new Float32Array(an.fftSize);an.getFloatTimeDomainData(x);let rms=Math.sqrt(x.reduce((a,b)=>a+b*b,0)/x.length),db=20*Math.log10(Math.max(rms,1e-8));$('level').value=Math.max(0,Math.min(100,(db+80)/80*100));$('db').textContent=db.toFixed(1)+' dBFS / '+(rms<.00001?'ほぼ無音':rms<+$('sens').value?'入力あり・音程検出閾値未満':'入力あり');let t=(performance.now()-t0)/1000,raw=yin(x,ctx.sampleRate),r=filterPitch(raw,t);points.push({t,f:r?.f||0,rawHz:raw?.f??null,q:raw?.q??null,mode:raw?.mode??null,db,rms,sensitivity:+$('sens').value});if(r){let m=midi(r.f);$('note').textContent=name(m);$('detail').textContent=r.f.toFixed(2)+' Hz / '+((m-Math.round(m))*100).toFixed(1)+' cent / 周期性 '+Math.round(r.q*100)+'% / '+r.mode}else{$('note').textContent='—';$('detail').textContent='有効な音程なし'}draw()}
-$('start').onclick=async()=>{if(running||$('start').disabled||referenceToneBusy)return;let practicePlan;try{practicePlan=readPracticePlan();}catch(e){$('planStatus').textContent=e.message;return}$('start').disabled=true;refreshPracticePlanControls();try{$('audio').pause();$('detailAudio').pause();report('マイク許可待ち');if(!navigator.mediaDevices?.getUserMedia)throw Error('この環境ではマイクAPIが利用できません。HTTPSで開いてください。');stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});ctx=new AudioContext();await ctx.resume();an=ctx.createAnalyser();an.fftSize=ctx.sampleRate>64000?16384:8192;ctx.createMediaStreamSource(stream).connect(an);offlineResult=null;resetTargetPracticeUI();$('motionLayer').value='periodic';renderTechniques();detailStart=0;detailSpan=0;$('detailZoom').value='0';$('detailAudio').pause();$('detailAudio').removeAttribute('src');$('detailAudio').load();if(detailUrl)URL.revokeObjectURL(detailUrl);detailUrl='';$('offlineSave').disabled=true;$('offlineStatus').textContent='録音中';$('offlineGraph').getContext('2d').clearRect(0,0,$('offlineGraph').width,$('offlineGraph').height);chunks=[];points=[];markers=[];activeMarker=null;recordedBlob=null;sessionId=new Date().toISOString().replace(/[:.]/g,'-');sessionMeta={sampleRate:ctx.sampleRate,fftSize:an.fftSize,trackSettings:stream.getAudioTracks()[0]?.getSettings?.()||{},...(practicePlan?{practicePlan}:{})};applyRecordedPracticePlan(practicePlan);setExport(false);$('save').hidden=true;$('exportStatus').textContent='測定中';anchor=null;pending=[];rejected=0;if(typeof MediaRecorder!=='undefined'){rec=new MediaRecorder(stream);rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onstop=()=>{if(url)URL.revokeObjectURL(url);let blob=new Blob(chunks,{type:rec.mimeType});recordedBlob=blob;setExport(true);$('exportStatus').textContent='保存可能：'+points.length+' フレーム';$('start').disabled=false;refreshPracticePlanControls();url=URL.createObjectURL(blob);$('audio').src=url;$('save').href=url;$('save').download='vocal-'+Date.now()+(rec.mimeType.includes('mp4')?'.mp4':rec.mimeType.includes('ogg')?'.ogg':'.webm');$('save').hidden=false;markerUI()};rec.start();recordStart=performance.now()}else{recordStart=performance.now()}report('取得成功 / AudioContext: '+ctx.state+' / track: '+stream.getAudioTracks()[0]?.readyState+' / '+ctx.sampleRate+' Hz');running=true;t0=recordStart;markerUI();last=0;$('start').disabled=true;$('stop').disabled=false;$('status').textContent='測定中 / '+ctx.sampleRate+' Hz'+(rec?'':' / 録音非対応');raf=requestAnimationFrame(tick)}catch(e){stream?.getTracks().forEach(t=>t.stop());ctx?.close();$('status').textContent=e.name+': '+e.message;report('取得失敗: '+e.name+': '+e.message);$('start').disabled=false;refreshPracticePlanControls()}};
+$('start').onclick=async()=>{if(running||$('start').disabled||referenceToneBusy)return;let practicePlan;try{practicePlan=readPracticePlan();}catch(e){$('planStatus').textContent=e.message;return}$('start').disabled=true;refreshPracticePlanControls();try{$('audio').pause();$('detailAudio').pause();report('マイク許可待ち');if(!navigator.mediaDevices?.getUserMedia)throw Error('この環境ではマイクAPIが利用できません。HTTPSで開いてください。');stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});ctx=new AudioContext();await ctx.resume();an=ctx.createAnalyser();an.fftSize=ctx.sampleRate>64000?16384:8192;ctx.createMediaStreamSource(stream).connect(an);offlineResult=null;resetTargetPracticeUI();$('motionLayer').value='periodic';renderTechniques();detailStart=0;detailSpan=0;$('detailZoom').value='0';$('detailAudio').pause();$('detailAudio').removeAttribute('src');$('detailAudio').load();if(detailUrl)URL.revokeObjectURL(detailUrl);detailUrl='';$('offlineSave').disabled=true;$('offlineStatus').textContent='録音中';$('offlineGraph').getContext('2d').clearRect(0,0,$('offlineGraph').width,$('offlineGraph').height);chunks=[];points=[];markers=[];activeMarker=null;recordedBlob=null;sessionId=new Date().toISOString().replace(/[:.]/g,'-')+(globalThis.crypto?.randomUUID?'-'+crypto.randomUUID():'');sessionMeta={sampleRate:ctx.sampleRate,fftSize:an.fftSize,trackSettings:stream.getAudioTracks()[0]?.getSettings?.()||{},...(practicePlan?{practicePlan}:{})};applyRecordedPracticePlan(practicePlan);setExport(false);$('save').hidden=true;$('exportStatus').textContent='測定中';anchor=null;pending=[];rejected=0;if(typeof MediaRecorder!=='undefined'){rec=new MediaRecorder(stream);rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.onstop=()=>{if(url)URL.revokeObjectURL(url);let blob=new Blob(chunks,{type:rec.mimeType});recordedBlob=blob;setExport(true);$('exportStatus').textContent='保存可能：'+points.length+' フレーム';$('start').disabled=false;refreshPracticePlanControls();url=URL.createObjectURL(blob);$('audio').src=url;$('save').href=url;$('save').download='vocal-'+Date.now()+(rec.mimeType.includes('mp4')?'.mp4':rec.mimeType.includes('ogg')?'.ogg':'.webm');$('save').hidden=false;markerUI()};rec.start();recordStart=performance.now()}else{recordStart=performance.now()}report('取得成功 / AudioContext: '+ctx.state+' / track: '+stream.getAudioTracks()[0]?.readyState+' / '+ctx.sampleRate+' Hz');running=true;t0=recordStart;markerUI();last=0;$('start').disabled=true;$('stop').disabled=false;$('status').textContent='測定中 / '+ctx.sampleRate+' Hz'+(rec?'':' / 録音非対応');raf=requestAnimationFrame(tick)}catch(e){stream?.getTracks().forEach(t=>t.stop());ctx?.close();$('status').textContent=e.name+': '+e.message;report('取得失敗: '+e.name+': '+e.message);$('start').disabled=false;refreshPracticePlanControls()}};
 $('stop').onclick=()=>{finishMarker(markerTime(),true);running=false;markerUI();cancelAnimationFrame(raf);if(rec?.state==='recording')rec.stop();stream?.getTracks().forEach(t=>t.stop());ctx?.close();$('start').disabled=!!rec;refreshPracticePlanControls();$('stop').disabled=true;$('status').textContent='測定終了';if(!rec){setExport(true);$('exportStatus').textContent='測定データのみ保存可能'};let v=points.filter(p=>p.f);if(v.length){let min=Infinity,max=0;for(let p of v){min=Math.min(min,p.f);max=Math.max(max,p.f)}$('stats').textContent='検出音域 '+name(midi(min))+' ～ '+name(midi(max))+' / '+min.toFixed(1)+' ～ '+max.toFixed(1)+' Hz（瞬間値・誤検出を含む可能性あり）'}else $('stats').textContent='有効な音程なし'};$('span').onchange=draw;draw();function report(extra='未開始'){ $('diag').textContent=['URL方式: '+location.protocol,'安全な実行環境: '+isSecureContext,'マイクAPI: '+!!navigator.mediaDevices?.getUserMedia,'AudioContext: '+!!window.AudioContext,'MediaRecorder: '+!!window.MediaRecorder,'状態: '+extra].join('\n'); }report();$('copydiag').onclick=async()=>{let t=$('diag').textContent+'\n'+$('db').textContent;try{await navigator.clipboard.writeText(t);$('copydiag').textContent='コピー済み'}catch(e){prompt('診断結果をコピーしてください',t)}};
 let recordedBlob=null,sessionId='',sessionMeta={},recordStart=0;
 function setExport(on){$('shareAudio').disabled=!on;$('prepareShare').disabled=!on;$('shareBundle').disabled=true;for(const id of ['csv','json','png','bundle'])$(id).disabled=!on}
 function dataRows(){return points.map(p=>({time_s:p.t,raw_hz:p.rawHz,filtered_hz:p.f||null,note:p.f?name(midi(p.f)):null,cents:p.f?(midi(p.f)-Math.round(midi(p.f)))*100:null,periodicity:p.q,window:p.mode,dbfs:p.db,rms:p.rms,sensitivity:p.sensitivity,decision:p.f?'accepted':p.rawHz?'rejected':'no_candidate'}))}
 function csvText(){let rows=dataRows(),keys=['time_s','raw_hz','filtered_hz','note','cents','periodicity','window','dbfs','rms','sensitivity','decision'];return keys.join(',')+'\n'+rows.map(r=>keys.map(k=>r[k]??'').join(',')).join('\n')}
-function jsonText(){return JSON.stringify({schema:3,offlineAnalysis:offlineResult,markers:markers.map(m=>({...m})),version:'0.3.11',sessionId,memo:$('memo').value,settings:sessionMeta,audioMime:recordedBlob?.type||null,timeReference:'seconds since MediaRecorder.start call; approximate, analysis windows precede frame timestamp',frames:dataRows()},null,2)}
+function jsonText(){return JSON.stringify({schema:3,offlineAnalysis:offlineResult,markers:markers.map(m=>({...m})),version:'0.3.12',sessionId,memo:$('memo').value,settings:sessionMeta,audioMime:recordedBlob?.type||null,timeReference:'seconds since MediaRecorder.start call; approximate, analysis windows precede frame timestamp',frames:dataRows()},null,2)}
 function download(blob,filename){let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-function fullGraph(){let c=document.createElement('canvas');c.width=1600;c.height=760;let g=c.getContext('2d'),end=Math.max(.1,points.at(-1)?.t||0),vals=points.flatMap(p=>[p.f,p.rawHz].filter(Boolean).map(midi)),lo=vals.length?Math.floor(Math.min(...vals))-1:48,hi=vals.length?Math.ceil(Math.max(...vals))+1:72;if(hi-lo<12)hi=lo+12;let X=t=>70+1490*t/end,Y=m=>70+620*(hi-m)/(hi-lo);g.fillStyle='#111827';g.fillRect(0,0,c.width,c.height);g.font='18px system-ui';g.fillStyle='#eee';g.fillText('Vocal Analyzer 0.3.11 | '+sessionId,30,28);g.fillStyle='#f59e0b';g.fillText('Raw',70,53);g.fillStyle='#4ade80';g.fillText('Filtered',150,53);for(let m=lo;m<=hi;m++){if(hi-lo>30&&m%3)continue;g.strokeStyle='#374151';g.beginPath();g.moveTo(70,Y(m));g.lineTo(1560,Y(m));g.stroke();g.fillStyle='#aab5c5';g.fillText(name(m),8,Y(m)+5)}for(let i=0;i<=10;i++){let t=end*i/10;g.strokeStyle='#374151';g.beginPath();g.moveTo(X(t),70);g.lineTo(X(t),690);g.stroke();g.fillStyle='#aab5c5';g.fillText(t.toFixed(1)+'s',Math.min(1520,X(t)),720)}paintMarkers(g,X,0,end,70,690);for(let [key,color] of [['rawHz','#f59e0b'],['f','#4ade80']]){g.strokeStyle=color;g.fillStyle=color;g.lineWidth=2;let prev=null;for(let p of points){if(!p[key]){prev=null;continue}let x=X(p.t),y=Y(midi(p[key]));if(prev&&p.t-prev.t<.15){g.beginPath();g.moveTo(X(prev.t),Y(midi(prev[key])));g.lineTo(x,y);g.stroke()}else g.fillRect(x-1,y-1,3,3);prev=p}}return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('PNG export failed')),'image/png'))}
+function fullGraph(){let c=document.createElement('canvas');c.width=1600;c.height=760;let g=c.getContext('2d'),end=Math.max(.1,points.at(-1)?.t||0),vals=points.flatMap(p=>[p.f,p.rawHz].filter(Boolean).map(midi)),lo=vals.length?Math.floor(Math.min(...vals))-1:48,hi=vals.length?Math.ceil(Math.max(...vals))+1:72;if(hi-lo<12)hi=lo+12;let X=t=>70+1490*t/end,Y=m=>70+620*(hi-m)/(hi-lo);g.fillStyle='#111827';g.fillRect(0,0,c.width,c.height);g.font='18px system-ui';g.fillStyle='#eee';g.fillText('Vocal Analyzer 0.3.12 | '+sessionId,30,28);g.fillStyle='#f59e0b';g.fillText('Raw',70,53);g.fillStyle='#4ade80';g.fillText('Filtered',150,53);for(let m=lo;m<=hi;m++){if(hi-lo>30&&m%3)continue;g.strokeStyle='#374151';g.beginPath();g.moveTo(70,Y(m));g.lineTo(1560,Y(m));g.stroke();g.fillStyle='#aab5c5';g.fillText(name(m),8,Y(m)+5)}for(let i=0;i<=10;i++){let t=end*i/10;g.strokeStyle='#374151';g.beginPath();g.moveTo(X(t),70);g.lineTo(X(t),690);g.stroke();g.fillStyle='#aab5c5';g.fillText(t.toFixed(1)+'s',Math.min(1520,X(t)),720)}paintMarkers(g,X,0,end,70,690);for(let [key,color] of [['rawHz','#f59e0b'],['f','#4ade80']]){g.strokeStyle=color;g.fillStyle=color;g.lineWidth=2;let prev=null;for(let p of points){if(!p[key]){prev=null;continue}let x=X(p.t),y=Y(midi(p[key]));if(prev&&p.t-prev.t<.15){g.beginPath();g.moveTo(X(prev.t),Y(midi(prev[key])));g.lineTo(x,y);g.stroke()}else g.fillRect(x-1,y-1,3,3);prev=p}}return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('PNG export failed')),'image/png'))}
 const enc=new TextEncoder();
 function crc32(a){let c=0xffffffff;for(let b of a){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0}
 async function zip(files){let parts=[],central=[],offset=0,size=0;for(let [name,blob] of files){let n=enc.encode(name),a=new Uint8Array(await blob.arrayBuffer()),crc=crc32(a),h=new Uint8Array(30+n.length),d=new DataView(h.buffer);d.setUint32(0,0x04034b50,true);d.setUint16(4,20,true);d.setUint16(12,33,true);d.setUint32(14,crc,true);d.setUint32(18,a.length,true);d.setUint32(22,a.length,true);d.setUint16(26,n.length,true);h.set(n,30);let k=new Uint8Array(46+n.length),v=new DataView(k.buffer);v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);v.setUint16(14,33,true);v.setUint32(16,crc,true);v.setUint32(20,a.length,true);v.setUint32(24,a.length,true);v.setUint16(28,n.length,true);v.setUint32(42,offset,true);k.set(n,46);parts.push(h,a);central.push(k);offset+=h.length+a.length;size+=k.length}let e=new Uint8Array(22),d=new DataView(e.buffer);d.setUint32(0,0x06054b50,true);d.setUint16(8,files.length,true);d.setUint16(10,files.length,true);d.setUint32(12,size,true);d.setUint32(16,offset,true);return new Blob([...parts,...central,e],{type:'application/zip'})}
@@ -51,7 +51,7 @@ async function benchmark(){
  let paired=local.map(p=>({...of[Math.round(p.t*100)],expected:p.expected}));let stats=key=>{let es=paired.filter(p=>p.expected&&p[key]).map(p=>Math.abs(1200*Math.log2(p[key]/p.expected))).sort((a,b)=>a-b);return {frames:paired.length,detected:paired.filter(p=>p[key]).length,meanAbsCent:es.length?es.reduce((a,b)=>a+b,0)/es.length:null,within10Cent:es.filter(e=>e<=10).length,octaveErrors:es.filter(e=>Math.abs(e-1200)<=100).length}};
  offlineSummaries.push({case:s.name,baseline:stats('baselineHz'),tracked:stats('f')});offlineRows.push({case:s.name,frames:paired});$('benchOut').textContent=(k+1)+' / '+cases.length+' 完了';await new Promise(resolve=>setTimeout(resolve,0));
  }
- benchResult={version:'0.3.11',sampleRate:sr,fftSize:N,hopSamples:hop,sensitivity:+$('sens').value,reference:'frequency at frame end; dynamic error includes latency',summaries,rows,offlineSummaries,offlineRows};$('benchOut').textContent=summaries.map(s=>s.case+': '+s.detected+'/'+s.frames+' 検出 / '+(s.meanAbsCent===null?'—':s.meanAbsCent.toFixed(1)+' cent')+' / '+s.meanComputeMs.toFixed(1)+' ms').join('\n');$('benchSave').disabled=false;$('shareBench').disabled=false;
+ benchResult={version:'0.3.12',sampleRate:sr,fftSize:N,hopSamples:hop,sensitivity:+$('sens').value,reference:'frequency at frame end; dynamic error includes latency',summaries,rows,offlineSummaries,offlineRows};$('benchOut').textContent=summaries.map(s=>s.case+': '+s.detected+'/'+s.frames+' 検出 / '+(s.meanAbsCent===null?'—':s.meanAbsCent.toFixed(1)+' cent')+' / '+s.meanComputeMs.toFixed(1)+' ms').join('\n');$('benchSave').disabled=false;$('shareBench').disabled=false;
  }catch(e){$('benchOut').textContent='エラー: '+e.message}finally{({points,anchor,pending,rejected}=saved);$('bench').disabled=false;$('start').disabled=false;refreshPracticePlanControls();$('sens').disabled=false}
 }
 $('bench').onclick=benchmark;$('benchSave').onclick=()=>download(txt(JSON.stringify(benchResult,null,2),'application/json'),'vocal-benchmark-034.json');
@@ -435,6 +435,135 @@ function parseNote(note){
   return hz;
 }
 // END TARGET PRACTICE
+// BEGIN REPEAT SUMMARY
+const REPEAT_INTENTS=['unspecified','direct','steady','scoop','fall','vibrato'];
+const repeatMedian=a=>{
+  if(!a.length)return null;
+  const b=[...a].sort((x,y)=>x-y),n=b.length;
+  return (b[(n-1)>>1]+b[n>>1])/2;
+};
+const repeatMean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+function describeCenters(a){
+  const center=repeatMedian(a),avg=repeatMean(a);
+  return {count:a.length,signed_mean_cent:avg,signed_median_cent:center,
+    mean_abs_center_error_cent:repeatMean(a.map(Math.abs)),
+    median_abs_center_error_cent:repeatMedian(a.map(Math.abs)),
+    sample_sd_cent:a.length>=2?Math.sqrt(a.reduce((s,v)=>s+(v-avg)**2,0)/(a.length-1)):null,
+    median_abs_deviation_between_trials_cent:a.length>=2?repeatMedian(a.map(x=>Math.abs(x-center))):null,
+    range_cent:a.length>=2?Math.max(...a)-Math.min(...a):null};
+}
+function summarizeRepeats(trials,options){
+  const {condition_key,estimator,phase='middle'}=options||{};
+  if(!Array.isArray(trials)||!trials.length||trials.length>1000||typeof condition_key!=='string'||!condition_key.trim()||
+      typeof estimator!=='string'||!estimator.trim()||!['whole','early','middle','late'].includes(phase))throw Error('Invalid repeat group');
+  const seen=new Set(),first=trials[0]?.measurement?.task;
+  if(!first||!Number.isFinite(first.target_hz)||first.target_hz<40||first.target_hz>2200||!REPEAT_INTENTS.includes(first.intent))throw Error('Invalid target task');
+  const attempts=[];
+  for(const trial of trials){
+    const {id,measurement,condition_key:key,estimator:source}=trial||{};
+    if(typeof id!=='string'||!id.trim()||seen.has(id))throw Error('Duplicate or invalid attempt identifier');
+    seen.add(id);
+    if(key!==condition_key||source!==estimator||measurement?.measurement!=='target-practice-phases-v1'||
+        measurement.task?.target_hz!==first.target_hz||measurement.task?.intent!==first.intent)throw Error('Incompatible task or estimator');
+    const p=measurement[phase];
+    if(!p||!['measured','insufficient'].includes(p.status)||!Number.isFinite(p.coverage_pct)||p.coverage_pct<0||p.coverage_pct>100+1e-6||
+      !Number.isFinite(p.start_s)||!Number.isFinite(p.end_s)||p.end_s<=p.start_s||!Number.isFinite(p.voiced_s)||p.voiced_s<0)throw Error('Invalid phase measurement');
+    let c=null,warning=null,within=null,width=null;
+    if(p.status==='measured'){
+      c=p.signed_median_cent;warning=p.wide_or_discontinuous;
+      within=p.median_deviation_cent;width=p.spread90_cent;
+      if(!Number.isFinite(c)||typeof warning!=='boolean'||!Number.isFinite(within)||within<0||!Number.isFinite(width)||width<0)throw Error('Invalid measured summary');
+    }
+    attempts.push({id,status:p.status,center_error_cent:c,wide_or_discontinuous:warning,
+      within_trial_mad_cent:within,within_trial_spread90_cent:width,coverage_pct:p.coverage_pct,
+      phase_duration_s:p.end_s-p.start_s,voiced_s:p.voiced_s});
+  }
+  const measured=attempts.filter(a=>a.status==='measured'),noWarning=measured.filter(a=>!a.wide_or_discontinuous);
+  const centers=v=>describeCenters(v.map(x=>x.center_error_cent));
+  return {measurement:'target-repeat-summary-v1',condition_key,estimator,phase,
+    task:{target_hz:first.target_hz,intent:first.intent},attempt_count:attempts.length,
+    measured_count:measured.length,insufficient_count:attempts.length-measured.length,
+    warning_count:measured.length-noWarning.length,
+    all_measured:centers(measured),no_wide_jump_warning_subset:centers(noWarning),
+    median_within_trial_mad_cent:repeatMedian(measured.map(a=>a.within_trial_mad_cent)),
+    median_within_trial_spread90_cent:repeatMedian(measured.map(a=>a.within_trial_spread90_cent)),
+    median_coverage_pct:repeatMedian(attempts.map(a=>a.coverage_pct)),
+    median_phase_duration_s:repeatMedian(attempts.map(a=>a.phase_duration_s)),attempts};
+}
+// END REPEAT SUMMARY
+// BEGIN PRACTICE HISTORY
+const HISTORY_KEY='vocal-analyzer-practice-history-v1',HISTORY_LIMIT=1000;
+const HISTORY_PHASES=['whole','early','middle','late'];
+function historyGroupKey(e){
+  return JSON.stringify([e.condition_key,e.estimator,e.measurement.task.target_hz,e.measurement.task.intent,e.plan_matched]);
+}
+function historyEstimator(offline){
+  const {algorithm,sampleRate,hopSamples,sensitivity}=offline||{};
+  if(typeof algorithm!=='string'||!algorithm||![sampleRate,hopSamples,sensitivity].every(x=>Number.isFinite(x)&&x>0))
+    throw Error('解析条件が不明なため履歴に保存できません。');
+  return JSON.stringify([algorithm,sampleRate,hopSamples,sensitivity]);
+}
+function newHistoryEntry(offline,session,condition,now=new Date()){
+  condition=condition.trim();
+  if(!condition||condition.length>80)throw Error('練習条件を80文字以内で入力してください。');
+  if(!session)throw Error('録音情報がありません。');
+  const m=offline?.targetPractice;
+  if(m?.measurement!=='target-practice-phases-v1')throw Error('先に目標音と比較してください。');
+  const {target_hz,intent,start_s,end_s}=m.task;
+  const plan=offline.practicePlan;
+  // Keep prospectively declared and retrospective targets separate.
+  const plan_matched=!!(plan?.declared_before_recording&&plan.target_hz===target_hz&&plan.intent===intent&&plan.tuning_a4_hz===440);
+  return {id:JSON.stringify([session,start_s,end_s]),session_id:session,saved_at:now.toISOString(),
+    condition_key:condition,estimator:historyEstimator(offline),plan_matched,measurement:JSON.parse(JSON.stringify(m))};
+}
+function appendHistoryEntry(entries,entry){
+  if(entries.length>=HISTORY_LIMIT)throw Error('保存上限1000件です。JSONで保存し、不要な試行を削除してください。');
+  const {start_s,end_s}=entry.measurement.task;
+  if(entries.some(e=>e.session_id===entry.session_id&&Math.min(e.measurement.task.end_s,end_s)-Math.max(e.measurement.task.start_s,start_s)>1e-8))
+    throw Error('同じ録音の重複する区間は保存できません。別区間を選ぶか、旧試行を削除してください。');
+  return [...entries,entry];
+}
+function validateHistory(doc){
+  if(!doc||doc.schema!=='practice-history-v1'||!Array.isArray(doc.entries)||doc.entries.length>HISTORY_LIMIT)
+    throw Error('履歴データの形式が不正です。上書きは行いません。');
+  let entries=[];
+  for(const e of doc.entries){
+    const t=e?.measurement?.task;
+    if(!t||typeof e.session_id!=='string'||!e.session_id||typeof e.condition_key!=='string'||!e.condition_key.trim()||
+      e.condition_key.length>80||typeof e.estimator!=='string'||!e.estimator||typeof e.plan_matched!=='boolean'||
+      typeof e.saved_at!=='string'||!Number.isFinite(Date.parse(e.saved_at))||
+      !Number.isFinite(t.start_s)||!Number.isFinite(t.end_s)||t.start_s<0||t.end_s<=t.start_s||
+      e.id!==JSON.stringify([e.session_id,t.start_s,t.end_s]))throw Error('不正な履歴項目があります。');
+    if(entries.some(r=>r.id===e.id))throw Error('履歴に重複した試行があります。');
+    for(const phase of HISTORY_PHASES)summarizeRepeats([e],{condition_key:e.condition_key,estimator:e.estimator,phase});
+    entries=appendHistoryEntry(entries,e);
+  }
+  return entries;
+}
+function readHistory(storage){
+  const raw=storage.getItem(HISTORY_KEY);
+  return raw===null?[]:validateHistory(JSON.parse(raw));
+}
+function writeHistory(storage,entries){
+  const doc={schema:'practice-history-v1',entries};
+  validateHistory(doc);
+  storage.setItem(HISTORY_KEY,JSON.stringify(doc));
+}
+function historyGroups(entries){
+  const groups=new Map();
+  for(const entry of entries){
+    const key=historyGroupKey(entry);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(entry);
+  }
+  return groups;
+}
+function historySummary(group,phase){
+  const first=group[0];
+  return summarizeRepeats(group,{condition_key:first.condition_key,estimator:first.estimator,phase});
+}
+// END PRACTICE HISTORY
+
 function renderPitchSummary(){let s=offlineResult?.pitchSummary;let el=$('pitchSummary');if(!s||!s.detected){el.textContent=s?'有効な音程なし':'高密度再解析後に表示';return}let fmt=f=>name(Math.round(midi(f)))+' ('+f.toFixed(1)+' Hz)';el.textContent='測定音程範囲：'+fmt(s.min_hz)+' ～ '+fmt(s.max_hz)+'\n中央90%：'+fmt(s.p05_hz)+' ～ '+fmt(s.p95_hz)+' / '+s.central_span_semitones.toFixed(1)+'半音\n中央値：'+fmt(s.p50_hz)+' / 音程検出率：'+s.coverage_pct.toFixed(1)+'%'+(Number.isFinite(offlineResult.gapRecoveryCount)?'（急変補正 '+offlineResult.gapRecoveryCount+' フレーム含む）':'')+'\n録音内の測定値であり、発声可能な全音域や歌唱力を示すものではありません。';}
 function seekAnalysisEvent(e,layer){
   const a=$('detailAudio');if(!a.src)return;
@@ -467,6 +596,7 @@ let detailStart=0,detailSpan=0,detailUrl='';
 // BEGIN TARGET PRACTICE UI
 function setTargetPracticeControls(on){
   for(const id of ['targetUseView','targetAnalyze'])$(id).disabled=!on;
+  refreshHistorySave();
 }
 function clearTargetPractice(){
   if(offlineResult?.targetPractice){
@@ -474,6 +604,7 @@ function clearTargetPractice(){
     $('shareBundle').disabled=true;
   }
   $('targetResult').textContent=offlineResult?'目標音と単音の区間を指定してください。':'高密度再解析後に比較できます。';
+  refreshHistorySave();
 }
 function setTargetPracticeRange(start,end){
   $('targetStart').value=String(start);
@@ -508,6 +639,7 @@ function runTargetPractice(){
     if(task.end_s>offlineResult.duration+1e-8)throw Error('終了秒は録音の長さ以内にしてください。');
     offlineResult.targetPractice=measureTargetPractice(offlineResult.frames,task);
     $('targetResult').textContent=formatTargetPractice(offlineResult.targetPractice);
+    refreshHistorySave();
     $('shareBundle').disabled=true;
   }catch(e){$('targetResult').textContent='比較できません：'+e.message;}
 }
@@ -536,6 +668,7 @@ function applyRecordedPracticePlan(plan){
 function refreshPracticePlanControls(){
   const busy=referenceToneBusy||running||$('start').disabled||$('offlineRun').disabled;
   for(const id of ['planPlay','planNote','planIntent','planEnabled'])$(id).disabled=busy;
+  refreshHistorySave();
 }
 function waitWithTimeout(promise,ms,message){
   let timer;
@@ -581,6 +714,90 @@ async function playPracticeReference(){
 $('planPlay').onclick=playPracticeReference;
 refreshPracticePlanControls();
 // END PRACTICE PLAN
+
+// BEGIN PRACTICE HISTORY UI
+function refreshHistorySave(){
+  $('historySave').disabled=!offlineResult?.targetPractice||!sessionId||running||$('start').disabled||$('offlineRun').disabled;
+}
+function historyMessage(msg){$('historyStatus').textContent=msg;$('historySaveStatus').textContent=msg}
+function historyLabel(e){
+  const t=e.measurement.task;
+  const phase=e.plan_matched?'事前目標':'事後指定';
+  let config;
+  try{const [alg,sr,hop,gate]=JSON.parse(e.estimator);config=alg+' / '+sr+'Hz / '+hop+' samples / 感度 '+gate}catch{config=e.estimator}
+  return e.condition_key+' / '+name(midi(t.target_hz))+' ('+t.target_hz.toFixed(2)+'Hz) / '+PLAN_INTENTS[t.intent]+' / '+phase+' / '+config;
+}
+function formatHistorySummary(r){
+  const fmt=n=>n===null?'—':n.toFixed(1)+' cent';
+  const stats=r.all_measured;
+  return ['試行 '+r.attempt_count+'件 / 測定 '+r.measured_count+'件 / データ不足 '+r.insufficient_count+'件 / 注意 '+r.warning_count+'件',
+    '中心の符号付き平均：'+fmt(stats.signed_mean_cent),
+    '中心の絶対誤差の平均：'+fmt(stats.mean_abs_center_error_cent),
+    '試行間の標準偏差：'+fmt(stats.sample_sd_cent)+'（2試行以上）',
+    '試行内の中央90%幅の中央値：'+fmt(r.median_within_trial_spread90_cent),
+    '区間の検出率中央値：'+r.median_coverage_pct.toFixed(1)+'% / 測定区間長の中央値：'+r.median_phase_duration_s.toFixed(2)+'秒',
+    '＋は高い、−は低い方向。意図した揺れや音程移動を含みます。小さい値が常に良いとは限りません。'].join('\n');
+}
+function refreshHistory(preferred){
+  const select=$('historyGroup'),previous=preferred??select.value;
+  select.replaceChildren();$('historyEntries').replaceChildren();
+  $('historySummary').textContent='履歴なし';$('historyExport').disabled=true;$('historyRemove').disabled=true;
+  $('historyAttempt').replaceChildren();
+  try{
+    const entries=readHistory(localStorage),groups=historyGroups(entries);
+    for(const [key,list] of groups){
+      const option=document.createElement('option');option.value=key;option.textContent=historyLabel(list[0])+' / '+list.length+'件';select.append(option);
+    }
+    if(groups.has(previous))select.value=previous;
+    $('historyExport').disabled=!entries.length;
+    const group=groups.get(select.value);
+    if(!group)return;
+    const phase=$('historyPhase').value,r=historySummary(group,phase);
+    $('historySummary').textContent=formatHistorySummary(r);
+    const list=$('historyEntries');
+    for(let i=group.length-1;i>=0;i--){
+      const e=group[i],a=r.attempts[i],date=new Date(e.saved_at).toLocaleString('ja-JP');
+      const text=date+' / '+e.measurement.task.start_s.toFixed(2)+'–'+e.measurement.task.end_s.toFixed(2)+'秒 / '+(a.status==='measured'?a.center_error_cent.toFixed(1)+' cent': 'データ不足')+' / 検出 '+a.coverage_pct.toFixed(1)+'%'+(a.wide_or_discontinuous?' / 注意':'');
+      const option=document.createElement('option');option.value=e.id;option.textContent=text;$('historyAttempt').append(option);
+      if(i>=group.length-30){const p=document.createElement('p');p.textContent=text;list.append(p)}
+    }
+    if(group.length>30){const p=document.createElement('p');p.textContent='直近30件を表示。全件をJSON保存できます。';list.append(p)}
+    $('historyRemove').disabled=false;
+  }catch(e){$('historySummary').textContent='履歴を読み込めません：'+e.message;historyMessage('既存の履歴は上書きしません。')}
+}
+function saveHistory(){
+  if(!offlineResult?.targetPractice||!sessionId||running||$('start').disabled||$('offlineRun').disabled)return;
+  try{
+    const entry=newHistoryEntry(offlineResult,sessionId,$('historyCondition').value);
+    const entries=appendHistoryEntry(readHistory(localStorage),entry);
+    writeHistory(localStorage,entries);
+    refreshHistory(historyGroupKey(entry));
+    historyMessage('試行をこのブラウザに保存しました。');
+  }catch(e){historyMessage('保存できません：'+e.message)}
+}
+function deleteHistory(){
+  const id=$('historyAttempt').value;
+  if(!id||!confirm('選択した試行の履歴を削除しますか？録音や分析JSONは削除しません。'))return;
+  try{
+    const entries=readHistory(localStorage);
+    if(!entries.some(e=>e.id===id))throw Error('試行が見つかりません。');
+    writeHistory(localStorage,entries.filter(e=>e.id!==id));refreshHistory();historyMessage('選択した試行を削除しました。');
+  }catch(e){historyMessage('削除できません：'+e.message)}
+}
+$('historySave').onclick=saveHistory;
+$('historyGroup').onchange=()=>refreshHistory();
+$('historyPhase').onchange=()=>refreshHistory();
+$('historyRemove').onclick=deleteHistory;
+$('historyExport').onclick=()=>{
+  try{const entries=readHistory(localStorage);if(!entries.length)return;
+    download(txt(JSON.stringify({schema:'practice-history-v1',entries},null,2),'application/json'),'vocal-practice-history-'+Date.now()+'.json');
+    historyMessage('履歴JSONの保存を開始しました。');
+  }catch(e){historyMessage('履歴JSONを保存できません：'+e.message)}
+};
+window.addEventListener('storage',e=>{if(e.key===HISTORY_KEY||e.key===null)refreshHistory()});
+refreshHistorySave();refreshHistory();
+// END PRACTICE HISTORY UI
+
 
 
 function drawOffline(){let c=$('offlineGraph'),w=Math.max(280,c.clientWidth),h=300;c.width=w;c.height=h;let g=c.getContext('2d'),rows=offlineResult?.frames||[],end=offlineResult?.duration||1,span=Math.min(end,detailSpan||end),begin=Math.max(0,Math.min(detailStart,end-span)),finish=begin+span;let minMidi=Infinity,maxMidi=-Infinity;for(let data of [points,rows])for(let p of data)if(p.t>=begin&&p.t<=finish)for(let f of [p.f,p.baselineHz])if(Number.isFinite(f)&&f>0){let m=midi(f);minMidi=Math.min(minMidi,m);maxMidi=Math.max(maxMidi,m)}let lo=Number.isFinite(minMidi)?Math.floor(minMidi)-1:48,hi=Number.isFinite(maxMidi)?Math.ceil(maxMidi)+1:72;hi=Math.max(hi,lo+12);let X=t=>40+(w-45)*(t-begin)/span,Y=m=>10+(hi-m)/(hi-lo)*(h-30);g.font='11px system-ui';for(let m=lo;m<=hi;m++){if(hi-lo>24&&m%3)continue;g.strokeStyle='#374151';g.beginPath();g.moveTo(40,Y(m));g.lineTo(w,Y(m));g.stroke();g.fillStyle='#aab5c5';g.fillText(name(m),2,Y(m)+4)}g.save();g.beginPath();g.rect(40,0,w-40,h-20);g.clip();paintMarkers(g,X,begin,finish,10,h-20);for(let e of analysisGraphEvents(offlineResult,$('motionLayer').value)){if(e.end_s<begin||e.start_s>finish)continue;g.fillStyle=(e.type==='ビブラート'||e.type==='周期的音程変動候補')?'#22c55e33':e.type==='しゃくり候補'?'#38bdf833':'#a78bfa33';g.fillRect(X(Math.max(begin,e.start_s)),10,Math.max(2,X(Math.min(finish,e.end_s))-X(Math.max(begin,e.start_s))),h-30)}for(let [data,color] of [[points,'#4ade80'],[rows.map(p=>({t:p.t,f:p.baselineHz})),'#f59e0b'],[rows,'#38bdf8']]){g.strokeStyle=color;g.fillStyle=color;let prev=null;g.beginPath();for(let p of data){if(p.t<begin||p.t>finish||!p.f){prev=null;continue}let x=X(p.t),y=Y(midi(p.f));if(!prev||p.t-prev.t>.08){g.moveTo(x,y);g.fillRect(x,y,1,1)}else g.lineTo(x,y);prev=p}g.stroke()}g.fillStyle='#fde047';for(const p of rows){if(p.t>=begin&&p.t<=finish&&p.gapRecoveryHz&&p.f)g.fillRect(X(p.t)-2,Y(midi(p.f))-2,4,4)}let a=$('detailAudio');if(a.src&&a.currentTime>=begin&&a.currentTime<=finish){g.strokeStyle='#fff';g.beginPath();g.moveTo(X(a.currentTime),0);g.lineTo(X(a.currentTime),h-20);g.stroke()}g.restore();g.fillStyle='#aab5c5';g.fillText(begin.toFixed(1)+'s',40,h-3);g.fillText(finish.toFixed(1)+'s',w-55,h-3);$('detailPosition').max=Math.max(0,end-span);$('detailPosition').value=begin;let selected=rows.filter(p=>p.t>=begin&&p.t<=finish),valid=selected.filter(p=>p.f);$('detailStats').textContent=begin.toFixed(2)+'–'+finish.toFixed(2)+'秒 / 検出 '+valid.length+'/'+selected.length+' / 補正 '+selected.filter(p=>p.f!==p.baselineHz).length+' / 急変補正 '+selected.filter(p=>p.gapRecoveryHz).length+' / '+(valid.length?valid.reduce((m,p)=>Math.min(m,p.f),Infinity).toFixed(1)+'–'+valid.reduce((m,p)=>Math.max(m,p.f),-Infinity).toFixed(1)+' Hz':'音程なし')}

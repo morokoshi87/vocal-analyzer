@@ -7,7 +7,7 @@ const ids=['targetUseView','targetAnalyze','targetStart','targetEnd','targetNote
 const elements=Object.fromEntries(ids.map(id=>[id,{value:'',disabled:false,textContent:''}]));
 const a=html.indexOf('// BEGIN TARGET PRACTICE UI'),b=html.indexOf('// END TARGET PRACTICE UI');
 const harness=new Function('$','measureTargetPractice','parseNote',html.slice(a,b)+`
-let offlineResult=null,detailSpan=0,detailStart=0,running=false;
+let offlineResult=null,detailSpan=0,detailStart=0,running=false;function refreshHistorySave(){}
 return {reset(x){offlineResult=x;resetTargetPracticeUI()},view(start,span){detailStart=start;detailSpan=span},result(){return offlineResult?.targetPractice}};
 `)(id=>elements[id],measureTargetPractice,parseNote);
 harness.reset(null);assert.equal(elements.targetAnalyze.disabled,true);
