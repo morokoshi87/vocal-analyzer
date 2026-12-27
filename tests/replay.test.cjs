@@ -1,0 +1,31 @@
+const assert = require('node:assert/strict');
+const { replay } = require('./replay.cjs');
+const frames = Array.from({length:200}, (_,i) => ({
+  t: i/100, f: 220 * 2**(50*Math.sin(2*Math.PI*5*i/100)/1200)
+}));
+const analysis = {algorithm:'centered-yin-v5-spectral-refinement', frames};
+const prior = [{type:'ビブラート',start_s:.2,end_s:1.8}];
+const marker = {label:'ビブラート',start_s:0,end_s:2};
+const offline = replay(analysis);
+assert.equal(offline.format,'offline');
+assert.equal(offline.version,null);
+assert.equal(offline.markerCount,null);
+assert.equal(offline.previous,null);
+assert.equal(offline.current['unlabelled / ビブラート'],1);
+const session = replay({schema:3,version:'0.3.5',offlineAnalysis:{...analysis,techniques:prior},markers:[marker]});
+assert.equal(session.format,'session');
+assert.equal(session.version,'0.3.5');
+assert.equal(session.previous['ビブラート / ビブラート'],1);
+assert.equal(session.current['ビブラート / ビブラート'],1);
+assert.equal(replay({offlineAnalysis:analysis,markers:[]}).current['outside / ビブラート'],1);
+assert.equal(replay({offlineAnalysis:analysis,markers:[marker,marker]}).current['overlapping markers / ビブラート'],1);
+assert.deepEqual({...replay({...analysis,techniques:[]}).previous},{});
+assert.throws(()=>replay({offlineAnalysis:null}),/Missing offline frames/);
+assert.throws(()=>replay({frames:[]}),/Missing offline frames/);
+assert.throws(()=>replay({frames:[{t:0,f:220},{t:0,f:220}]}),/Invalid offline frame/);
+assert.throws(()=>replay({frames:[{t:0,f:'220'}]}),/Invalid offline frame/);
+assert.throws(()=>replay({frames:[{t:0,f:-1}]}),/Invalid offline frame/);
+assert.throws(()=>replay({offlineAnalysis:analysis,markers:[{label:'bad',start_s:2,end_s:1}]}),/Invalid marker/);
+assert.throws(()=>replay({...analysis,techniques:[{type:'bad',start_s:2,end_s:1}]}),/Invalid saved techniques/);
+assert.doesNotThrow(()=>replay({frames:[{t:0,f:null},{t:.01,f:0}]}));
+console.log('PASS replay session/standalone exports, missing metadata, overlap, malformed data and silence');
