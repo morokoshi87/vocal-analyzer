@@ -12,6 +12,8 @@ assert.equal(result.sampleRate,12000);
 assert.equal(result.hopSamples,120);
 assert.ok(Math.abs(result.pitchSummary.p50_hz-440)<1);
 assert.equal(result.techniques.length,0);
+assert.equal(result.periodicMotionAlgorithm,"detrended-local-sinusoid-v1");
+assert.deepEqual(result.periodicMotion,[]);
 assert.equal(analyzePCM(new Float32Array(rate),rate).pitchSummary.detected,0);
 assert.throws(()=>analyzePCM(new Float32Array(0),rate),/Empty/);
 assert.throws(()=>analyzePCM(new Float32Array([NaN]),rate),/Nonfinite/);
@@ -37,6 +39,7 @@ try{
   assert.equal(data.duration,.5);
   assert.ok(Math.abs(data.pitchSummary.p50_hz-440)<1);
   assert.equal(data.techniques.length,0);
+  assert.deepEqual(data.periodicMotion,[]);
   const invalid=spawnSync(process.execPath,[path.join(__dirname,'reanalyze.cjs'),input,'--seconds','0'],{encoding:'utf8'});
   assert.notEqual(invalid.status,0);
   assert.equal(invalid.stdout,'');

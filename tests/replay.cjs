@@ -2,9 +2,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const detect = new Function(
+const {detectTechniques:detect,detectPeriodicMotion} = new Function(
   html.slice(html.indexOf('function detectTechniques'), html.indexOf('function renderTechniques')) +
-  ';return detectTechniques'
+  ';return {detectTechniques,detectPeriodicMotion}'
 )();
 
 function validateEvents(events, label) {
@@ -44,6 +44,7 @@ function replay(session) {
     }
   }
   if (analysis.techniques !== undefined) validateEvents(analysis.techniques, 'saved techniques');
+  if (analysis.periodicMotion !== undefined) validateEvents(analysis.periodicMotion, 'saved periodic motion');
   const events = detect(analysis.frames);
   function summarize(es) {
     const counts = Object.create(null);
@@ -65,7 +66,8 @@ function replay(session) {
     markerCount: markers?.length ?? null,
     previous: analysis.techniques === undefined ? null : summarize(analysis.techniques),
     current: summarize(events),
-    events
+    events,
+    periodicMotion: {algorithm:"detrended-local-sinusoid-v1", previous:analysis.periodicMotion??null, current:detectPeriodicMotion(analysis.frames)}
   };
 }
 

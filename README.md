@@ -87,3 +87,17 @@ python tests/modulation-probe.py /private/app.json /private/reference.csv --wav 
 ```
 
 NumPy が必要（WAVを指定して相対RMS周期性も調べる場合はParselmouthも必要）。外部F0系列に短時間の直線傾向＋正弦波を当てはめ、十分な周期数のある窓を集計し、アプリのビブラート候補との重なりを調べる。短い窓では遅い変動を評価できない。正弦波の当てはまりは、歌手の意図・技法名・上手さの真値ではない。振幅幅は相対dBで物理的音圧ではない。入力と出力はローカル限定。公開リポジトリに録音・フレームデータを含めない。
+
+### 周期的な音程変動の参考計測（Ver.0.3.8）
+
+高密度再解析後の「周期的な音程変動（参考計測）」は、移動する音高中心から一定の周期をもつ変動を推定する。ビブラート、トリルなど複数技法に共通する観測で、技法・意図・歌唱品質を確定しない。全幅は正弦波のpeak-to-peak推定値、Hzは振動の速さ。幅CVは複数の局所窓から得た幅の変動で、従来の極値間幅CVとは別。候補がないことは、意図した技法がないことや歌が悪いことを意味しない。
+
+グラフの候補表示は「周期変動＋しゃくり・フォール」と「従来の技法候補」を切り替えできる。各候補ボタンからその時刻へ移動する。二つの方式が同じ区間を示しても件数を合算しない。既存の `techniques`、F0アルゴリズム識別子、詳細JSON schema 3 は維持し、`periodicMotionAlgorithm: "detrended-local-sinusoid-v1"` と `periodicMotion` を追加。未計測の旧保存データに対しては保存済み結果不明（null）と空配列（計測済み候補なし）を区別する。
+
+```sh
+node tests/periodic-motion-probe.test.cjs
+node tests/periodic-motion-integration.test.cjs
+node tests/periodic-motion-probe.cjs /private/path/offline.json
+```
+
+検証CLIは公開アプリ内の同じ関数を読み、ローカルF0系列から再計測できる。実録音での検証の範囲・制約は [検証記録](docs/VALIDATION_DATASETS.md) を参照。保護音源・個人データを公開しない。
