@@ -41,6 +41,7 @@ return {get(){return offlineResult},blob(){return recordedBlob}};
   await retry;
   const current=test.get();assert.equal(current.sensitivity,.0025);assert.deepEqual(current.periodicPracticePlan,previous.periodicPracticePlan);
   assert.ok(current.inputSupport.counts.detected>180);
+  assert.equal(current.higherHarmonicAlternatives.algorithm,'contextual-higher-harmonic-v1');assert.equal(current.higherHarmonicAlternatives.events.length,0);
   assert.ok(current.sensitivityComparison.current_only>180);
   assert.equal(current.sensitivityComparison.current_only,current.sensitivityComparison.current_only_previous_below_gate);
   assert.match(e.inputSensitivityCompare.textContent,/感度変更前後/);

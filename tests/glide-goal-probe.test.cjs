@@ -68,6 +68,11 @@ h.set(offline);assert.equal(e.glideIntervalPlan.disabled,false);assert.equal(e.g
 e.glideIntervalPlan.onclick();assert.equal(e.glideFromNote.value,'A3');assert.equal(e.glideToNote.value,'C4');
 e.glideStart.value=String(w.start_s);e.glideEnd.value=String(w.end_s);e.glideAnalyze.onclick();assert.equal(h.get().declared_goals.target_origin,'prospective_interval_matched');
 assert.match(e.glideResult.textContent,/本人指定の目標音/);assert.match(e.glideResult.textContent,/目標2音を基準/);
+const originalGlide=JSON.stringify(h.get());
+offline.higherHarmonicAlternatives={events:[{start_s:w.start_s,end_s:w.end_s}]};
+e.glideAnalyze.onclick();assert.match(e.glideResult.textContent,/高い倍音と別周期/);assert.equal(JSON.stringify(h.get()),originalGlide);
+delete offline.higherHarmonicAlternatives;
+
 e.shareBundle.disabled=false;e.glideGoalTolerance.value='50';e.glideGoalTolerance.oninput();assert.equal(h.get(),undefined);assert.equal(e.shareBundle.disabled,true);
 e.glideToNote.value='X';e.glideAnalyze.onclick();assert.match(e.glideResult.textContent,/音名/);assert.equal(h.get(),undefined);
 e.glideToNote.value='D4';e.glideAnalyze.onclick();assert.equal(h.get().declared_goals.target_origin,'retrospective');assert.equal(h.get().declared_goals.to.status,'outside_observed_band');

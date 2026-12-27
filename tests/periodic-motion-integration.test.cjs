@@ -10,7 +10,7 @@ const start=html.indexOf('function seekAnalysisEvent'),end=html.indexOf('let det
 const ui=html.slice(start,end)+'\nfunction resetPeriodicCycleUI(){} function renderInputSupport(){} function resetGlideUI(){}';
 const harness=new Function('$','document',ui+`
 let offlineResult=null,detailSpan=0,detailStart=0,calls=0;
-function drawOffline(){calls++} function renderPitchSummary(){} function renderOctaveAlternatives(){} function renderPitchCenters(){}
+function drawOffline(){calls++} function renderPitchSummary(){} function renderOctaveAlternatives(){} function renderHigherHarmonicAlternatives(){} function renderPitchCenters(){}
 return {set(x){offlineResult=x;renderTechniques()},analysisGraphEvents,state(){return {detailSpan,detailStart,calls}}};
 `)(id=>e[id],{createElement:el});
 const frames=Array.from({length:500},(_,i)=>({t:i*.01,f:220*2**(150*Math.sin(2*Math.PI*5.5*i*.01)/1200)}));

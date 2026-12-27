@@ -37,6 +37,11 @@ return {readIntervalPracticePlan,applyRecordedIntervalPlan,set(r){offlineResult=
  e.intervalCenter.value='1';e.intervalCenter.onchange();e.intervalCenter2.onclick();
  e.intervalAnalyze.onclick();assert.equal(harness.get().status,'measured');assert.ok(Math.abs(harness.get().signed_interval_error_cent)<5);
  assert.match(e.intervalResult.textContent,/目標間隔.*観測間隔/);
+ const intervalBefore=JSON.stringify(harness.get()),oldHarmonic=analysis.higherHarmonicAlternatives;
+ analysis.higherHarmonicAlternatives={events:[{start_s:.3,end_s:.5}]};
+ e.intervalAnalyze.onclick();assert.match(e.intervalResult.textContent,/高い倍音と別周期/);assert.equal(JSON.stringify(harness.get()),intervalBefore);
+ analysis.higherHarmonicAlternatives=oldHarmonic;
+
  assert.equal(e.shareBundle.disabled,true);assert.equal(e.intervalSeek1.disabled,false);
  e.intervalSeek2.onclick();assert.equal(harness.seek().e.start_s,harness.get().second.start_s);assert.equal(harness.seek().layer,'legacy');
  const result=harness.get();

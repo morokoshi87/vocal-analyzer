@@ -360,7 +360,7 @@ node tests/glide-observation-probe.cjs --paired-egg /local/paired-glides 8
 node tests/glide-observation-probe.cjs /local/exercise.wav /local/reference.csv
 ```
 
-### 音程移動の本人指定目標（Ver.0.3.25）
+### 音程移動の本人指定目標（Ver.0.3.26）
 - しゃくりでは到達音、フォールでは出発音、2音間の移動では両方を任意指定できます。録音前の単音/2音プランを転記するボタンもあります。既存の候補を選んでから「候補の範囲を調整」で前後の観測区間を広げられます。
 - 前後の端の連続した推定音程の中央値・範囲、目標からの符号付き差を表示。端で観測する時間（0.05/0.1/0.2/0.3秒）と許容幅（±25/50/100cent）は本人が選ぶ練習条件です。欠測・時間の空白・急変補正に依存する端は比較保留。境界を通過しただけの音を持続と扱いません。
 - 2音の端の独立した観測があり、双方の目標範囲内に収まり、目標帯が重ならず、移動の根拠が揃った場合のみ、指定目標を基準にした10〜90%の時間を追加計測します。通常の音程移動参考計測とは別です。録音前目標との一致を明示しますが、観測時間と幅は録音後に指定します。
@@ -375,3 +375,16 @@ node tests/glide-goal-probe.cjs --carrier /local/openglot-repository-I-wav --hol
 node tests/glide-goal-probe.cjs --paired-egg /local/paired-glides 8
 node tests/glide-goal-probe.cjs --natural /local/exercise.wav /local/reference.csv
 ```
+
+### 高い倍音と別周期の可能性（参考）
+0.3.26では既存のF0を変更せず、再解析時に約3〜8倍の関係の低い既存候補、スペクトルと前後の低い観測音を照合する。参考欄から録音位置へ移動でき、対象区間との重複時は注意表示する。再解析JSONの `higherHarmonicAlternatives` は、候補を自動採用したことや歌唱力の判定を意味しない。近い周波数の干渉等でも表示され、0件は精度保証でない。
+
+```sh
+node tests/higher-harmonic-alternative-integration.test.cjs
+node tests/higher-harmonic-selection-probe.cjs --synthetic
+node tests/higher-harmonic-selection-probe.cjs --contextual
+node tests/higher-harmonic-selection-probe.cjs --holdout
+node tests/higher-harmonic-selection-probe.cjs /private/isolated-exercise.wav /private/ref40.csv /private/ref60.csv
+```
+
+最後の診断は既存の個別ローカル音響練習と独立推定器の比較。候補F0に置換した場合の仮想値も集計するが、本番は置換しない。音源・系列の外部共有は行わない。

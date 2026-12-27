@@ -73,6 +73,12 @@ assert.ok(h.get().practiceTarget.crest_to_crest.width_deferred_fast_cycles>0);
 assert.equal(h.get().practiceTarget.crest_to_crest.width_comparison_cycles,0);
 assert.match(e.periodicTargetResult.textContent,/幅比較を .*件保留/);
 assert.match(e.periodicTargetResult.textContent,/全幅：比較を保留/);
+const practiceBefore=JSON.stringify(h.get().practiceTarget);
+af.higherHarmonicAlternatives={events:[{start_s:h.get().window.start_s,end_s:h.get().window.end_s}]};
+e.periodicTargetAnalyze.onclick();assert.match(e.periodicTargetResult.textContent,/高い倍音と別周期/);
+assert.equal(JSON.stringify(h.get().practiceTarget),practiceBefore);
+e.cycleMode.onchange();assert.match(e.cycleSummary.textContent,/高い倍音と別周期/);
+
 assert.doesNotMatch(e.periodicTargetResult.textContent,/両方範囲内 0\//);
 h.set(null);assert.match(e.periodicRecordedPlan.textContent,/なし/);assert.equal(e.periodicTargetAnalyze.disabled,true);assert.equal(e.periodicHistorySave.disabled,true);
 assert.ok(html.includes("periodicPracticePlan=readPeriodicPracticePlan()"));

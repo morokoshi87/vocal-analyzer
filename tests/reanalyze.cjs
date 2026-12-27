@@ -6,9 +6,9 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const start = html.indexOf('function centeredCandidates');
 const end = html.indexOf('function renderPitchSummary');
 if (start < 0 || end <= start) throw Error('Offline algorithm not found in index.html');
-const { offlineFrame, trackOffline, spectralRefine, detectTechniques, summarizePitch, detectPeriodicMotion, recoverRapidPitchGaps, detectOctaveAlternatives, detectPitchCenters, measureInputSupport } =
+const { offlineFrame, trackOffline, spectralRefine, detectTechniques, summarizePitch, detectPeriodicMotion, recoverRapidPitchGaps, detectOctaveAlternatives, detectHigherHarmonicAlternatives, detectPitchCenters, measureInputSupport } =
   new Function(html.slice(start, end) +
-    ';return {offlineFrame,trackOffline,spectralRefine,detectTechniques,summarizePitch,detectPeriodicMotion,recoverRapidPitchGaps,detectOctaveAlternatives,detectPitchCenters,measureInputSupport}')();
+    ';return {offlineFrame,trackOffline,spectralRefine,detectTechniques,summarizePitch,detectPeriodicMotion,recoverRapidPitchGaps,detectOctaveAlternatives,detectHigherHarmonicAlternatives,detectPitchCenters,measureInputSupport}')();
 
 const algorithmMatch = html.match(/offlineResult=\{algorithm:'([^']+)'/);
 if (!algorithmMatch) throw Error('Offline algorithm identifier not found in index.html');
@@ -42,6 +42,7 @@ function analyzePCM(source, sourceRate, sensitivity = .005, includeRapidRecovery
     inputSupport:measureInputSupport(x,sr,frames,hop,sensitivity,source.length/sourceRate),
     periodicMotionAlgorithm: "detrended-local-sinusoid-v1", periodicMotion,
     octaveAlternatives:detectOctaveAlternatives(x,sr,frames,hop/sr),
+    higherHarmonicAlternatives:detectHigherHarmonicAlternatives(x,sr,frames,hop/sr),
     pitchCenters:detectPitchCenters(frames,periodicMotion)
   };
 }
