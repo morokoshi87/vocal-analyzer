@@ -37,6 +37,7 @@ jobs:
       - run: node tests/target-practice-integration.test.cjs
       - run: node tests/target-hold-probe.test.cjs
       - run: node tests/practice-repeat-probe.test.cjs
+      - run: node tests/practice-plan-integration.test.cjs
   timbre-diagnostic:
     runs-on: ubuntu-latest
     steps:
