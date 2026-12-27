@@ -466,3 +466,9 @@ python tests/sustained-range-recording-robustness.py /private/vqs-low
 ```sh
 node tests/range-practice-history.test.cjs
 ```
+
+人工PCMによる追加の持続練習履歴の反証・旧版の初期F0結果との照合（ローカルの旧checkoutは任意）：
+
+```sh
+node tests/range-practice-pcm-probe.cjs /local/old-checkout/tests/reanalyze.cjs
+```
