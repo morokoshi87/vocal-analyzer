@@ -190,3 +190,11 @@ node tests/pitch-center-probe.test.cjs
 node tests/pitch-center-integration.test.cjs
 ```
 測定方式と公開練習録音による独立推定器との比較は[検証詳細](docs/VALIDATION_DATASETS.md)を参照。推定器との一致は専門注釈や歌唱品質の正解ではない。
+
+
+### 周期変動のモデル中心（予備診断・公開UI未実装）
+```sh
+node tests/periodic-center-probe.cjs /private/app.json /private/reference.csv
+node tests/periodic-center-probe.test.cjs
+```
+既存周期候補の同じ窓と周期率で定数＋傾き＋正弦/余弦を独立最小二乗適合させ、アプリと参照推定器のモデル中心を比較する。高い適合は一つの意図した音、安定した音程やビブラートを保証しない。既存の音程中心・F0・履歴を変えない。詳細は[検証記録](docs/VALIDATION_DATASETS.md)。
