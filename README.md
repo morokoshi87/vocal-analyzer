@@ -131,3 +131,11 @@ node tests/target-hold-compare.cjs /private/app.json /private/reference.csv A3
 node tests/target-hold-probe.test.cjs
 ```
 比較CLIは25/50/100cent×0.1/0.2/0.3秒の設定をすべて集計。Praat等の別推定器の設定（特に低音のfloor）も記録し、真値とは扱わない。
+
+### オクターブ候補の波形根拠（ローカル診断・未実装）
+Praat ACのfloor40/60HzとアプリF0を10ms系列で比較し、約1oct違いでの長周期/半周期の波形相関、低い候補の奇数・偶数部分音のエネルギー割合を集計する。音響上の周期候補の根拠のみであり、知覚音高、発声器官、声質の分類や歌唱力判定ではない。公開版は自動的なオクターブ補正を変更しない。
+```sh
+python tests/octave-evidence-probe.test.py
+python tests/octave-evidence-probe.py /private/exercise.wav /private/app.json
+```
+複数のWAV/JSONペアを指定可能。NumPy/Parselmouthが必要。個別録音名を含むローカル集計を出力するが音声・音程系列を出力しない。
