@@ -46,3 +46,22 @@ x[(t > 1.1) & (t < 1.4)] = 0
 rows = egg.reference(x, sr, rapt)
 assert all(not np.isfinite(f) for tt, f in rows if 1.15 < tt < 1.35)
 print(f'PASS dEGG cycle reference: {cases} known FM shapes; max mean abs {max_mae:.3f}c, max {max_error:.3f}c; unknown mask/dropout/no forced F0')
+# The optional EGG autocorrelation mask accepts only existing direct values.
+# It neither fills blanks nor replaces the value with the mask estimator.
+tt = np.arange(0, 1.01, .01)
+r = [(j/100, 180.) for j in range(101)]
+ac = np.column_stack((tt, np.full_like(tt, 181.)))
+out = egg.apply_ac_mask(r, [ac, ac.copy()])
+assert sum(np.isfinite(f) for _, f in out) > 90
+assert all(f == 180. for _, f in out if np.isfinite(f))
+bad = ac.copy()
+bad[35:50, 1] = 0.
+bad[70:85, 1] = 360.
+out = egg.apply_ac_mask(r, [ac, bad])
+assert not any(np.isfinite(f) for t, f in out if .36<t<.49 or .71<t<.84)
+pure = np.tanh(4*np.sin(2*np.pi*180*np.arange(sr*2)/sr))
+unmasked = egg.reference(pure, sr)
+masked = egg.egg_ac_mask(unmasked, pure, sr)
+assert sum(np.isfinite(f) for _,f in masked)>150
+assert all(f == orig for (_,f),(_,orig) in zip(masked,unmasked) if np.isfinite(f))
+print('PASS broad EGG-only AC mask: no overwrite, no voicing/octave bridge, full diagnostic on known signal')

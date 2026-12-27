@@ -246,3 +246,30 @@ python tests/egg-cycle-reference.test.py
 ```
 
 EGG診断にはNumPy、SciPyを使用し、録音の声帯接触信号を物理的な選択参照に用います。同期マイク/EGGの権利を確認したローカル音源を使用してください。RAPT JSONは10msフレームの4列配列（Hz、voicing、RMS、相関）。声帯接触信号は歌唱の質・知覚音高を直接示しません。
+
+### 実声波形への既知相対FMと局所周期の診断（本体変更なし）
+権利を確認した単独持続母音WAVについて、2設定のPraatが一致する定常区間を先着順で選び、既知の時間軸変換で周期変調を加えたローカル人工試料を生成します。自然な歌唱や発声機構の真値ではありません。出力先は空ディレクトリとし、生成音声・参照軌跡を共有しないでください。
+
+```sh
+python tests/warped-vowel-probe.py /local/new-folder /local/isolated-vowel.wav
+# --short は1.6秒、--brief は短い単音用0.7秒で高速条件のみ
+node tests/warped-vowel-compare.cjs /local/new-folder --local-period
+node tests/local-period-probe.cjs /local/original.wav /local/reference.csv
+python tests/warped-vowel-probe.test.py
+node tests/local-period-probe.test.cjs
+```
+
+局所周期の比較用出力は既存追跡の同オクターブ内に限定し、欠測・弱い/補正済みF0を変更しません。短い支持長の相関、局所時間変換、曲率による限定条件を個別に比較します。アプリのF0・検出閾値・評価は変更していません。
+
+同期して記録された単独発声のステレオ音声（左マイク、右EGG）では、両チャンネルに同一の既知時間変換を施し、変換後のEGGから直接周期参照を測れます。声帯接触の周期推定と自然な歌唱・知覚音高は同一ではありません。
+
+```sh
+python tests/egg-cycle-reference.py /local/egg.wav --egg-ac-mask > /local/egg-reference.csv
+python tests/paired-egg-warp-probe.py /local/paired.wav /local/new-paired-folder
+node tests/paired-egg-compare.cjs /local/new-paired-folder
+node tests/paired-egg-compare.cjs /local/new-paired-folder --sensitivity .0025
+node tests/paired-egg-compare.cjs /local/new-paired-folder --gain 8
+python tests/paired-egg-warp-probe.test.py
+```
+
+感度/固定ゲインの変更は診断条件で、本体の自動増幅・歌唱の評価ではありません。クリップする固定ゲインは拒否されます。

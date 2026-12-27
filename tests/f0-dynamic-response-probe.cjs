@@ -94,9 +94,9 @@ function knownMetrics(analysis,series,exact,rate,start=.4,end=2.6){
     results[k]={coverage:core.length?valid.length/core.length:null,mae:err.length?err.reduce((s,x)=>s+x,0)/err.length:null,octave:err.filter(e=>e>600).length,width:fit?.extent_cent??null};
   }return results;
 }
-function compareReference(a,series,ref){
+function compareReference(a,series,ref,labels=['short16','guarded16','short12']){
   const pairs=alignMutual(a.frames,ref,6),details={};
-  for(const k of ['short16','guarded16','short12']){
+  for(const k of labels){
     const result={voiced:0,changed:0,changed_abs_delta_cent:0,old_abs_sum:0,new_abs_sum:0,old_changed_abs_sum:0,new_changed_abs_sum:0,
       old_within10:0,new_within10:0,old_within50:0,new_within50:0,old_octave:0,new_octave:0,improved1c:0,worse1c:0,worse10c:0,worse25c:0,max_worsening:0,
       periodic_windows:0,old_width_abs_sum:0,new_width_abs_sum:0};
@@ -115,9 +115,9 @@ function compareReference(a,series,ref){
     }details[k]=result;
   }return details;
 }
-function combine(rows){
+function combine(rows,labels=['short16','guarded16','short12']){
   const result={};
-  for(const label of ['short16','guarded16','short12']){
+  for(const label of labels){
     const q={};for(const r of rows)for(const [k,v] of Object.entries(r[label]))q[k]=k==='max_worsening'?Math.max(q[k]||0,v):(q[k]||0)+v;
     const div=(x,n)=>n?x/n:null;
     result[label]={...q,old_mae:div(q.old_abs_sum,q.voiced),new_mae:div(q.new_abs_sum,q.voiced),old_changed_mae:div(q.old_changed_abs_sum,q.changed),new_changed_mae:div(q.new_changed_abs_sum,q.changed),old_width_mae:div(q.old_width_abs_sum,q.periodic_windows),new_width_mae:div(q.new_width_abs_sum,q.periodic_windows)};

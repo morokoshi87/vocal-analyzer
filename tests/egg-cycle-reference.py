@@ -83,16 +83,55 @@ def reference(x, sr, rapt=None, hop=.01):
     return rows
 
 
+
+def apply_ac_mask(rows, estimates):
+    """Broad independent-channel support only; never replace direct dEGG frequency."""
+    result = []
+    for t, hz in rows:
+        ok = np.isfinite(hz) and hz > 0
+        for m in estimates:
+            i = np.searchsorted(m[:, 0], t)
+            if not 0 < i < len(m):
+                ok = False
+                continue
+            a, b = m[i-1], m[i]
+            if min(a[1], b[1]) <= 0 or not np.isfinite([a[1], b[1]]).all() or abs(1200*np.log2(a[1]/b[1])) > 250 or b[0]-a[0] > .011:
+                ok = False
+                continue
+            v = np.exp(np.interp(t, [a[0], b[0]], np.log([a[1], b[1]])))
+            if ok and abs(1200*np.log2(v/hz)) > 100:
+                ok = False
+        result.append((t, hz if ok else np.nan))
+    return result
+
+
+def egg_ac_mask(rows, x, sr):
+    # This is autocorrelation of the EGG channel itself, not a microphone
+    # reference or a physiological annotation. Broader than dEGG agreement.
+    import parselmouth
+    y = np.asarray(x, float)
+    if np.issubdtype(np.asarray(x).dtype, np.integer):
+        y /= max(abs(np.iinfo(np.asarray(x).dtype).min), np.iinfo(np.asarray(x).dtype).max)
+    sound = parselmouth.Sound(y, sampling_frequency=sr)
+    estimates = []
+    for floor in (60, 40):
+        pitch = sound.to_pitch_ac(time_step=.01, pitch_floor=floor, pitch_ceiling=1600)
+        estimates.append(np.column_stack((pitch.xs(), pitch.selected_array["frequency"])))
+    return apply_ac_mask(rows, estimates)
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('egg_wav', type=Path)
     p.add_argument('--rapt-json', type=Path)
+    p.add_argument('--egg-ac-mask', action='store_true', help='Require broad two-floor autocorrelation support from the EGG channel itself')
     args = p.parse_args()
     if not args.egg_wav.is_file() or args.egg_wav.suffix.lower() != '.wav':
         p.error('Supply a local EGG WAV')
     sr, x = wavfile.read(args.egg_wav)
     data = None if args.rapt_json is None else json.loads(args.rapt_json.read_text())
     rows = reference(x, sr, data)
+    if args.egg_ac_mask:
+        rows = egg_ac_mask(rows, x, sr)
     w = csv.writer(sys.stdout, lineterminator='\n')
     w.writerow(['time_s', 'f0_hz'])
     for t, f in rows:

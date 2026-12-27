@@ -38,6 +38,7 @@ jobs:
       - run: node tests/periodic-cycle-probe.test.cjs
       - run: node tests/periodic-cycle-integration.test.cjs
       - run: node tests/f0-dynamic-response-probe.test.cjs
+      - run: node tests/local-period-probe.test.cjs
       - run: node tests/target-practice-probe.test.cjs
       - run: node tests/target-practice-integration.test.cjs
       - run: node tests/interval-practice-probe.test.cjs
@@ -60,3 +61,5 @@ jobs:
       - run: python tests/timbre-recording-probe.test.py
       - run: python tests/octave-evidence-probe.test.py
       - run: python tests/egg-cycle-reference.test.py
+      - run: python tests/warped-vowel-probe.test.py
+      - run: python tests/paired-egg-warp-probe.test.py
