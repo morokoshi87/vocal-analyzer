@@ -420,3 +420,12 @@ node tests/higher-harmonic-low-energy-probe.cjs /private/paired-harmonic-folder 
 node tests/glide-history-integration.test.cjs
 node tests/glide-history-compare.cjs /private/paired-glide-folder 8
 ```
+
+### 独立訓練歌手の発声様式・音響記述の研究診断（本番判定ではない）
+公開の非楽曲単母音120例だけをRangeで取得し、ローカルで記述指標・聴取評定の一致を集計する。個別録音と評定原本はコミットしない。`scipy`, `numpy`, `praat-parselmouth` とcurlが必要。
+
+```sh
+python tests/vqs-selective-fetch.py /private/vqs-selected
+python tests/phonation-acoustic-contrast-probe.py /private/vqs-selected --vqs
+python tests/phonation-acoustic-contrast-probe.test.py
+```

@@ -80,3 +80,4 @@ jobs:
       - run: python tests/paired-egg-warp-probe.test.py
       - run: python tests/paired-egg-glide-probe.test.py
       - run: python tests/paired-egg-harmonic-probe.test.py
+      - run: python tests/phonation-acoustic-contrast-probe.test.py
