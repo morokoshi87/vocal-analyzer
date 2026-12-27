@@ -4,8 +4,8 @@ const {measureTargetPractice}=require('./target-practice-probe.cjs');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 function slice(tag){const a=html.indexOf('// BEGIN '+tag+'\n'),b=html.indexOf('// END '+tag);assert.ok(a>=0&&b>a);return html.slice(a,b);}
 const core=slice('REPEAT SUMMARY')+slice('PRACTICE HISTORY');
-const f=new Function(core+';return {newHistoryEntry,appendHistoryEntry,readHistory,writeHistory,historyGroups,historySummary,historyGroupKey,HISTORY_KEY}')();
-const {newHistoryEntry:make,appendHistoryEntry:append,readHistory:read,writeHistory:write,historyGroups:groups,historySummary:summary,HISTORY_KEY:key}=f;
+const f=new Function(core+';return {newHistoryEntry,appendHistoryEntry,readHistory,writeHistory,historyGroups,historySummary,historyGroupKey,mergeHistory,historyDays,HISTORY_KEY}')();
+const {newHistoryEntry:make,appendHistoryEntry:append,readHistory:read,writeHistory:write,historyGroups:groups,historySummary:summary,mergeHistory,historyDays,HISTORY_KEY:key}=f;
 const storage={raw:null,fail:false,getItem(k){assert.equal(k,key);return this.raw},setItem(k,v){assert.equal(k,key);if(this.fail)throw Error('quota');this.raw=v}};
 function offline(c,start=0,end=1,intent='steady',hz=220,extra={}){
   return {algorithm:'source-v7',sampleRate:12000,hopSamples:120,sensitivity:.005,
@@ -31,15 +31,29 @@ assert.throws(()=>append(Array(1000).fill(a),b),/上限/);
 storage.fail=true;const before=storage.raw;assert.throws(()=>write(storage,[a]),/quota/);assert.equal(storage.raw,before);
 storage.fail=false;storage.raw='broken';assert.throws(()=>read(storage));storage.raw=before;
 assert.throws(()=>write(storage,[a,a]),/重複/);assert.equal(storage.raw,before);
-assert.throws(()=>write(storage,[{...a,measurement:{...a.measurement,middle:{...a.measurement.middle,signed_median_cent:null}}}]),/Invalid/);
+assert.throws(()=>write(storage,[{...a,measurement:{...a.measurement,middle:{...a.measurement.middle,signed_median_cent:null}}}]),/統計値/);
 assert.equal(storage.raw,before);
 assert.ok(!JSON.stringify(trials).includes('"frames"'));assert.ok(!JSON.stringify(trials).includes('"trackSettings"'));
+// Backup merge is atomic, canonical even if fields are reordered, and never overwrites.
+const doc=entries=>({schema:'practice-history-v1',entries});
+assert.deepEqual(mergeHistory([a],doc([a,b,n])).added,2);
+assert.equal(mergeHistory([a],doc([Object.fromEntries(Object.entries(a).reverse())])).skipped,1);
+assert.throws(()=>mergeHistory([a],doc([{...a,saved_at:'2026-01-02T00:00:00.000Z'}])),/異なる内容/);
+assert.throws(()=>mergeHistory([a],doc([entry(0,'record1','same',.5,1.5)])),/重複/);
+assert.throws(()=>mergeHistory([a],doc([{...b,audio:'unexpected'}])),/不明な項目/);
+assert.throws(()=>mergeHistory([a],doc([{...b,measurement:{...b.measurement,middle:{...b.measurement.middle,coverage_pct:800}}}])),/区間計測/);
+assert.throws(()=>mergeHistory([a],{schema:'wrong',entries:[b]}),/形式/);
+assert.throws(()=>mergeHistory([a],doc([{...b,measurement:{...b.measurement,early_to_middle_cent:200}}])),/変化量/);
+const dayOther=make(offline(-5),'record4','same',new Date('2026-01-02'));
+const days=historyDays([dayOther,a,b,n],'middle',d=>d.slice(0,10));
+assert.deepEqual(days.map(x=>[x.day,x.result.attempt_count,x.result.measured_count]),[['2026-01-01',3,2],['2026-01-02',1,1]]);
+assert.equal(days[1].result.all_measured.sample_sd_cent,null);
 // Run actual HTML UI functions in a DOM/storage harness. No microphone or network.
 function element(){
  return {children:[],_value:'',textContent:'',disabled:false,replaceChildren(){this.children=[];this._value=''},append(e){this.children.push(e);if(this.children.length===1&&e.value)this._value=e.value},
  get value(){return this._value},set value(v){this._value=v}};
 }
-const ids=['historySave','historySaveStatus','historyCondition','historyStatus','historyGroup','historyPhase','historySummary','historyEntries','historyAttempt','historyRemove','historyExport','start','offlineRun'];
+const ids=['historySave','historySaveStatus','historyCondition','historyStatus','historyGroup','historyPhase','historySummary','historyEntries','historyAttempt','historyRemove','historyExport','historyConditions','historyDaily','historyImportFile','historyImport','start','offlineRun'];
 const el=Object.fromEntries(ids.map(id=>[id,element()]));el.historyPhase.value='middle';el.historyCondition.value='same';
 const uiStore={...storage,raw:null};let exported,allowed=false;
 const h=new Function('$','document','window','localStorage','confirm','download','txt','midi','name',
@@ -49,7 +63,7 @@ return {set(r,id){offlineResult=r;sessionId=id;refreshHistorySave()},refreshHist
   f=>69+12*Math.log2(f/440),()=> 'A3');
 assert.equal(el.historySave.disabled,true);assert.match(el.historySummary.textContent,/履歴なし/);
 h.set(offline(30),'r1');assert.equal(el.historySave.disabled,false);el.historySave.onclick();
-assert.match(el.historySaveStatus.textContent,/保存しました/);assert.match(el.historySummary.textContent,/試行 1件/);assert.equal(read(uiStore).length,1);
+assert.match(el.historySaveStatus.textContent,/保存しました/);assert.match(el.historySummary.textContent,/試行 1件/);assert.match(el.historyDaily.textContent,/1\/1件測定/);assert.equal(read(uiStore).length,1);
 el.historySave.onclick();assert.match(el.historySaveStatus.textContent,/重複/);assert.equal(read(uiStore).length,1);
 h.set(offline(-30),'r2');el.start.disabled=true;el.historySave.onclick();assert.equal(read(uiStore).length,1);
 el.start.disabled=false;el.historySave.onclick();assert.match(el.historySummary.textContent,/試行 2件/);
@@ -61,3 +75,18 @@ allowed=true;el.historyRemove.onclick();assert.equal(read(uiStore).length,2);
 h.set(offline(0),'r4');uiStore.fail=true;el.historySave.onclick();assert.match(el.historySaveStatus.textContent,/保存できません/);assert.equal(read(uiStore).length,2);
 uiStore.fail=false;uiStore.raw='invalid';h.refreshHistory();assert.match(el.historySummary.textContent,/読み込めません/);el.historySave.onclick();assert.equal(uiStore.raw,'invalid');
 console.log('PASS practice history persistence, group/phase results, missing trials, duplicate/overlap, plan and estimator segregation, save/remove/export, disabled controls, storage failure');
+
+(async()=>{
+ uiStore.raw=null;h.refreshHistory();
+ el.historyImportFile.files=[{size:100,text:async()=>JSON.stringify(doc([a,b]))}];el.historyImportFile.onchange();
+ assert.equal(el.historyImport.disabled,false);await el.historyImport.onclick();
+ assert.match(el.historyStatus.textContent,/2件を追加/);assert.equal(read(uiStore).length,2);
+ el.historyImportFile.files=[{size:100,text:async()=>JSON.stringify(doc([a,b,n]))}];
+ await el.historyImport.onclick();assert.match(el.historyStatus.textContent,/1件を追加、同一試行 2件/);assert.equal(read(uiStore).length,3);
+ const before=uiStore.raw;el.historyImportFile.files=[{size:100,text:async()=>JSON.stringify(doc([{...a,saved_at:'2026-01-02T00:00:00.000Z'}]))}];
+ await el.historyImport.onclick();assert.match(el.historyStatus.textContent,/復元できません/);assert.equal(uiStore.raw,before);
+ el.historyImportFile.files=[{size:9*1024*1024,text:async()=>{throw Error('must not read oversized file')}}];await el.historyImport.onclick();assert.match(el.historyStatus.textContent,/8MB/);assert.equal(uiStore.raw,before);
+ uiStore.fail=true;el.historyImportFile.files=[{size:100,text:async()=>JSON.stringify(doc([dayOther]))}];await el.historyImport.onclick();
+ assert.match(el.historyStatus.textContent,/復元できません/);assert.equal(uiStore.raw,before);
+ console.log('PASS backup restore, canonical duplicate merge, conflict/oversize/quota protection, daily grouping');
+})().catch(e=>{console.error(e);process.exitCode=1});
