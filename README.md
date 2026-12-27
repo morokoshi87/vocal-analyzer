@@ -26,3 +26,13 @@ node tests/replay.cjs /private/path/reanalysis.json
 ```
 
 FFmpeg は Web Audio のデコーダと同一ではないため、デコード時刻や波形が異なることがある。感度はアプリと同じ値を指定し、比較では同じ時刻基準を使用する。結果は標準出力のみ（外部送信なし）。個人データはリポジトリ外に保存すること。入力はローカルファイルのみ、展開後のPCMは最大256 MiBまで。長時間録音には `--seconds` で短い試験区間を指定できる。
+
+
+### 技法検出の人工F0イベントベンチマーク
+
+```sh
+node tests/technique-benchmark.test.cjs
+node tests/technique-benchmark.cjs
+```
+
+固定された開発用・独立評価用seedから人工音程軌跡を生成。in-domain と stress（従来仕様の範囲外も含む）を分け、同一種類・区間IoU 0.30以上の最大一対一対応によりTP/FP/FN、P/R/F1を集計する。対応イベントのみの始終端/幅/ビブラート周波数誤差と、ケース種類別結果も出力する。分母0はnull。歌唱品質の採点や実録音のF0精度ではなく、合格基準も設定しない。

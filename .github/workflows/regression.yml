@@ -15,6 +15,7 @@ jobs:
           node-version: '22'
       - run: node tests/regression.cjs
       - run: node tests/replay.test.cjs
+      - run: node tests/technique-benchmark.test.cjs
       - name: Ensure FFmpeg is installed
         run: |
           if ! command -v ffmpeg || ! command -v ffprobe; then
