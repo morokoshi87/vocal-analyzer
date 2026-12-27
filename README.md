@@ -59,3 +59,11 @@ node tests/pitch-compare.cjs --reference-kind estimator /private/app.json /priva
 ```
 
 Praat既定比較設定は autocorrelation/10ms/60–1600Hz。WAVの第一チャンネルを使い、版・設定をstderrに出力。参照CSV・音声・分析JSON・個人結果は公開リポジトリ外で保持する。自動的な外部素材取得や送信は行わない。詳細なデータ利用条件と既知の限界は [検証計画](docs/VALIDATION_DATASETS.md) を参照。
+
+### 倍音の解析的なF0ストレス試験
+
+```sh
+node tests/harmonic-stress.cjs
+```
+
+既知の最短周期を持つ単純な人工持続音で、強い倍音と弱い基本波の組み合わせを調べる開発用ベンチマーク。基本波がない純音を負例として含む。実歌唱での品質・知覚ピッチの採点ではない。既存版の限界を示すため、現時点で全ケース必須合格には設定していない。
