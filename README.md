@@ -444,3 +444,12 @@ python tests/phonation-unseen-singer-probe.py /private/initial.json /private/oth
 python tests/voice-reference-compare.py /private/vqs-initial --app
 node tests/voice-reference-pair-probe.cjs /private/vqs-initial
 ```
+
+### 持続した音程帯（0.3.30）
+高密度再解析後に「持続した音程帯」から録音全体、表示中または指定区間に含まれる半音帯の連続観測を計測。A4=440Hz、±25/50cent、最低0.5〜5秒を選択する。条件を満たす帯・短い観測・保留・間の未観測帯、最長時間、5cent内側に狭めた最長時間を分ける。補正・別周期・欠測・帯外を連結しない。境界付近で推定器差が持続観測時間に影響する。ゆっくりした滑走やビブラートにも適用されるため音符検出、発声可能域、快適さ、品質の判定ではない。最大努力を求めない。画面表示のみ。
+
+```sh
+node tests/sustained-range.test.cjs
+python tests/sustained-range-compare.py /private/vqs-low /private/vocalset-exercises
+python tests/sustained-range-egg-compare.py /private/test_Voice_EGG.wav
+```
