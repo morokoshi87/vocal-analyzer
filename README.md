@@ -295,7 +295,7 @@ node tests/input-support-probe.cjs /local/recording.wav /local/reference.csv
 
 **全幅比較の保留を強化しました（0.3.22）。** 6Hz以上（候補のガイド速度または個別周期）の幅は、時間窓による過小推定の反証があるため範囲比較の分母・分子から外します。6Hz未満でも、測定幅±max(10cent, 測定幅の10%)（下限は0）を当てはめたときに目標の境界にまたがるなら、幅に関する範囲分類を保留。保留理由は別々に表示し、全幅・両軸の分母には含めません。速度の比較と元の幅の参考値は維持します。この余裕は検証に基づく暫定的な表示条件であり、真値の信頼区間や誤差保証ではありません。未検出・保留は失敗ではなく、良い歌唱の速度や品質を定義するものでもありません。
 
-録音前目標は `periodicPracticePlan`、実際の比較は `periodicCycleDetail.practiceTarget`（0.3.22は `periodic-practice-range-v2`）として個別再解析JSONに保存します。候補・入力目標・新しい解析の変更に伴い以前の比較は無効になります。反復練習履歴への保存は今後の拡張です。自動評価・外部送信・音程推定器の変更はありません。
+録音前目標は `periodicPracticePlan`、実際の比較は `periodicCycleDetail.practiceTarget`（0.3.22は `periodic-practice-range-v2`）として個別再解析JSONに保存します。候補・入力目標・新しい解析の変更に伴い以前の比較は無効になります。Ver.0.3.23以降は条件別の周期練習履歴に保存できます（下記）。自動評価・外部送信・音程推定器の変更はありません。
 
 ```sh
 node tests/periodic-practice-probe.test.cjs
@@ -318,4 +318,23 @@ node tests/periodic-width-alternatives.cjs --negative
 node tests/periodic-width-alternatives.cjs --paired /local/paired-warp-folder 8
 node tests/periodic-width-alternatives.cjs --warped /local/warped-vowel-folder
 node tests/periodic-width-alternatives.cjs /local/exercise.wav /local/reference.csv
+```
+
+### 周期変動の反復練習履歴（Ver.0.3.23）
+同じ条件で周期練習を繰り返す場合、目標比較の後に条件名を入力し「この周期試行を履歴に保存」を押します。上部「周期練習の履歴を確認する」から、同じ目標・事前目標一致・本人の条件名・F0アルゴリズム/サンプルレート/hop/感度・計測/範囲分類方式ごとの反復練習の集計と日別比較を見られます。山→山と谷→谷は同じ試行に保存して表示基準を選ぶ方式で、周期を合算しません。
+
+- 試行数、完全周期ありの試行数、候補内の観測支持割合、区間長/周期数、試行ごとの速度・生の幅の中央値と試行間SDを表示。幅の過小推定の制約は残ります。
+- 速度・全幅・両軸の範囲内率は各試行の率を等重みで平均します。全幅と両軸は幅が比較可能な周期のみが分母、比較可能な周期がない試行は率なし。幅比較可能割合・速度保留・境界保留を別表示。未検出や保留は範囲外・失敗と判定しません。補正/別周期の注意も残します。
+- 同録音の重複区間は再保存しません。端末内の独立した周期履歴キーにのみ保存し、音声・F0系列・個別周期・単音/2音履歴は含めず外部に送信しません。1000試行上限。JSONバックアップ・明示的な追加復元（同一試行スキップ、異内容/重複/不正形式は全体拒否、保存失敗時は既存保持）・個別削除に対応。異なる計測/範囲分類版の比較や復元は行いません。試行数や観測支持/幅分類可能割合の差は成長と断定する根拠ではありません。
+
+```sh
+node tests/periodic-history-integration.test.cjs
+node tests/periodic-history-compare.cjs /local/exercise.wav /local/reference.csv
+```
+
+独立研究用母音の合成音響と声門流による固定周波数診断（OPENGLOT Repository I、配布元の利用条件に従い音源はローカルのみ）：
+
+```sh
+node tests/openglot-known-source-probe.test.cjs
+node tests/openglot-known-source-probe.cjs /local/repository-I-wav-folder
 ```
