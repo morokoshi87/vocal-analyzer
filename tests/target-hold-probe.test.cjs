@@ -26,6 +26,15 @@ r=measure(data(t=>t<.45?-100:0).filter(p=>p.t<.6||p.t>.70000001),task);
 assert.equal(r.qualifying_count,1);near(r.first_hold.start_s,.705);
 for(const t of [{target_hz:0},{tolerance_cent:0},{min_hold_s:.001},{end_s:0},{hop_s:.1}])assert.throws(()=>measure(data(()=>0),{...task,...t}));
 for(const input of [[{t:0,f:NaN}],[{t:0,f:220},{t:0,f:220}],[{t:-1,f:220}],[{t:0,f:-1}],[null]])assert.throws(()=>measure(input,task));
+// All longer UI duration presets are observations, not inferred success.
+const sustained=Array.from({length:601},(_,i)=>({t:i/100,f:220}));
+for(const h of [.5,1,2,3,5]){
+ const long=measure(sustained,{...task,start_s:0,end_s:6,min_hold_s:h});
+ assert.equal(long.status,'supported');near(long.first_hold.duration_s,6);
+ const interrupted=measure(sustained.map(p=>p.t>=2.4&&p.t<3.6?{...p,f:null}:p),{...task,start_s:0,end_s:6,min_hold_s:h});
+ assert.equal(interrupted.status,h===5?'insufficient_voiced_support':h===3?'no_supported_hold':'supported');
+ assert.ok(interrupted.longest_observed_run.duration_s<2.5);
+}
 console.log('target hold: exact support, clip, octave, gaps, brief crossing, periodic, no voice and input checks passed');
 
 // Fixed independent generated PCM for analytic crossing-time validation.

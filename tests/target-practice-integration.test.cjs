@@ -1,26 +1,34 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
 const {measureTargetPractice,parseNote}=require('./target-practice-probe.cjs');
 const {analyzePCM}=require('./reanalyze.cjs');
+const {measureTargetHold}=require('./target-hold-probe.cjs');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(match[1]);
-const ids=['targetUseView','targetAnalyze','targetStart','targetEnd','targetNote','targetIntent','targetResult','targetOctaveNotice','start','offlineRun','shareBundle'];
+const ids=['targetUseView','targetAnalyze','targetStart','targetEnd','targetNote','targetIntent','targetResult','targetOctaveNotice','targetHoldTolerance','targetHoldDuration','targetHoldResult','targetHoldSeek','motionLayer','start','offlineRun','shareBundle'];
 const elements=Object.fromEntries(ids.map(id=>[id,{value:'',disabled:false,textContent:''}]));
+elements.targetHoldTolerance.value='50';elements.targetHoldDuration.value='0.2';elements.motionLayer.value='legacy';
 const a=html.indexOf('// BEGIN TARGET PRACTICE UI'),b=html.indexOf('// END TARGET PRACTICE UI');
-const harness=new Function('$','measureTargetPractice','parseNote',html.slice(a,b)+`
-let offlineResult=null,detailSpan=0,detailStart=0,running=false;function refreshHistorySave(){} function formatOctaveNotice(){return ''}
-return {reset(x){offlineResult=x;resetTargetPracticeUI()},view(start,span){detailStart=start;detailSpan=span},result(){return offlineResult?.targetPractice}};
-`)(id=>elements[id],measureTargetPractice,parseNote);
-harness.reset(null);assert.equal(elements.targetAnalyze.disabled,true);
+const harness=new Function('$','measureTargetPractice','parseNote','measureTargetHold',html.slice(a,b)+`
+let offlineResult=null,detailSpan=0,detailStart=0,running=false,lastSeek=null;function seekAnalysisEvent(e,layer){lastSeek={e,layer}}function refreshHistorySave(){} function formatOctaveNotice(){return ''}
+return {reset(x){offlineResult=x;resetTargetPracticeUI()},view(start,span){detailStart=start;detailSpan=span},result(){return offlineResult?.targetPractice},hold(){return offlineResult?.targetHold},seek(){return lastSeek}};
+`)(id=>elements[id],measureTargetPractice,parseNote,measureTargetHold);
+harness.reset(null);assert.equal(elements.targetAnalyze.disabled,true);assert.equal(elements.targetHoldDuration.disabled,true);assert.equal(elements.targetHoldSeek.disabled,true);
 const rate=48000,pcm=Float32Array.from({length:rate*2},(_,i)=>.2*Math.sin(2*Math.PI*220*i/rate));
 const result=analyzePCM(pcm,rate);
 harness.reset(result);assert.equal(elements.targetAnalyze.disabled,false);
 elements.targetNote.value='A3';elements.targetIntent.value='steady';
 elements.targetAnalyze.onclick();assert.ok(Math.abs(result.targetPractice.middle.signed_median_cent)<3);
 assert.match(elements.targetResult.textContent,/中央50%/);
+assert.equal(harness.hold().status,'supported');assert.ok(harness.hold().longest_observed_run.duration_s>1.8);assert.equal(elements.targetHoldDuration.disabled,false);assert.equal(elements.targetHoldSeek.disabled,false);
+assert.match(elements.targetHoldResult.textContent,/観測上の目安/);
+assert.deepEqual(JSON.parse(JSON.stringify(harness.hold())),harness.hold());
+const previousMeasure=harness.result(),previousHold=harness.hold();elements.targetHoldTolerance.value='25';elements.targetHoldTolerance.onchange();assert.equal(harness.result(),previousMeasure);assert.notEqual(harness.hold(),previousHold);assert.equal(harness.hold().task.tolerance_cent,25);
+elements.targetHoldDuration.value='3';elements.targetHoldDuration.onchange();assert.equal(harness.hold().status,'insufficient_voiced_support');assert.equal(elements.targetHoldSeek.disabled,true);
+elements.targetHoldDuration.value='0.2';elements.targetHoldDuration.onchange();elements.targetHoldSeek.onclick();assert.equal(harness.seek().layer,'legacy');assert.equal(harness.seek().e.start_s,harness.hold().first_hold.start_s);
 assert.deepEqual(JSON.parse(JSON.stringify(result.targetPractice)),result.targetPractice);
-elements.targetNote.value='A4';elements.targetNote.oninput();assert.equal(harness.result(),undefined);
+elements.targetNote.value='A4';elements.targetNote.oninput();assert.equal(harness.result(),undefined);assert.equal(harness.hold(),undefined);assert.equal(elements.targetHoldSeek.disabled,true);
 assert.equal(elements.shareBundle.disabled,true);
-elements.targetAnalyze.onclick();assert.ok(Math.abs(result.targetPractice.middle.signed_median_cent+1200)<3);
+elements.targetAnalyze.onclick();assert.ok(Math.abs(result.targetPractice.middle.signed_median_cent+1200)<3);assert.equal(harness.hold().status,'no_supported_hold');assert.equal(harness.hold().in_band_s,0);
 harness.view(.5,1);elements.targetUseView.onclick();
 assert.equal(elements.targetStart.value,'0.5');assert.equal(elements.targetEnd.value,'1.5');assert.equal(harness.result(),undefined);
 elements.targetAnalyze.onclick();assert.equal(harness.result().task.start_s,.5);
@@ -28,4 +36,5 @@ elements.targetEnd.value='3';elements.targetAnalyze.onclick();
 assert.match(elements.targetResult.textContent,/録音の長さ以内/);assert.equal(harness.result(),undefined);
 elements.targetNote.value='invalid';elements.targetAnalyze.onclick();assert.equal(harness.result(),undefined);
 harness.reset(null);assert.equal(elements.targetAnalyze.disabled,true);
-console.log('PASS target-practice UI, explicit octave, actual PCM and JSON, interval selection and reset');
+assert.ok(html.includes('holdSnapshot!==offlineResult?.targetHold'));
+console.log('PASS target-practice and hold UI, explicit octave, actual PCM and JSON, independent conditions, seek, interval selection and reset');

@@ -123,7 +123,7 @@ python tests/timbre-recording-probe.test.py
 python tests/timbre-recording-probe.py /private/exercise1.wav /private/exercise2.wav
 ```
 
-### 目標音の範囲に連続して入った時刻（ローカル診断・未実装）
+### 目標音の範囲に連続して入った時刻（診断CLI・Ver.0.3.15以降の本体でも使用）
 `target-hold-support-v1` は指定した許容幅・最低持続時間を満たす観測区間、最初/最後の区間と有効F0内の範囲内割合を計測する。欠測・無声を跨がない。目標への最初の**観測上の**到達で、真の発声開始・音符や技法の境界・歌唱力の採点ではない。±50cent、0.2秒等は課題の設定値に過ぎない。意図したビブラートや装飾の上手さを範囲内滞在で評価しない。
 ```sh
 node tests/target-hold-probe.cjs /private/app.json A3 0.0 1.2 50 0.2
@@ -174,3 +174,6 @@ node tests/octave-alternative-integration.test.cjs
 node tests/octave-alternative-compare.cjs /private/exercise.wav /private/app.json /private/floor40.csv /private/floor60.csv
 ```
 比較はローカル計測に限る。推定器間の一致と真値評価を区別する。 [検証詳細](docs/VALIDATION_DATASETS.md)
+
+### 目標範囲への到達と持続（Ver.0.3.15）
+単音の目標・区間を選んで「目標音と比較」を実行すると、選んだ幅（±25/50/100cent）と最低持続時間（0.1～5秒の選択肢）で、範囲内時間・最長連続区間・最初/最後の支持・最初の音程検出から最初の支持区間始点までの観測時間を計測する。条件を変更すると同じ区間で再計測する。最初の区間へ移動し録音を確認できる。途中から区間を選ぶ場合、発声開始からの到達時間ではない。意図的なビブラート/滑走や欠測、自動推定の誤りが結果に影響し、合格/不合格や歌唱力の判定には使わない。選択条件と結果は `targetHold`（再解析JSON）に保存し、反復履歴は従来の同条件指標を維持。
