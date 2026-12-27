@@ -25,3 +25,4 @@ jobs:
           ffmpeg -version
           ffprobe -version
       - run: node tests/reanalyze.test.cjs
+      - run: node tests/pitch-compare.test.cjs

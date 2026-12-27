@@ -36,3 +36,26 @@ node tests/technique-benchmark.cjs
 ```
 
 固定された開発用・独立評価用seedから人工音程軌跡を生成。in-domain と stress（従来仕様の範囲外も含む）を分け、同一種類・区間IoU 0.30以上の最大一対一対応によりTP/FP/FN、P/R/F1を集計する。対応イベントのみの始終端/幅/ビブラート周波数誤差と、ケース種類別結果も出力する。分母0はnull。歌唱品質の採点や実録音のF0精度ではなく、合格基準も設定しない。
+
+### 音程系列の外部参照比較（ローカル専用）
+
+```sh
+node tests/pitch-compare.test.cjs
+node tests/pitch-compare.cjs --reference-kind annotated /private/app.json /private/reference.csv
+# 複数録音のプール集計（各ペアは同じ録音・時刻基準）
+node tests/pitch-compare.cjs --reference-kind annotated /private/a.json /private/a.csv /private/b.json /private/b.csv
+```
+
+参照CSVはヘッダー `time_s,f0_hz`、厳密な昇順時刻（秒）、周波数（Hz）。0は参照側の無声、空欄は注釈欠損（無声・ゼロ誤差とは異なる）。オフライン再解析JSONまたは詳細セッションJSONを入力する。参照の種類は必ず指定する（`estimator`=他の推定器、`annotated`=注釈、`known`=既知の物理的・人工的なF0。**楽譜の目標音と実際のF0の真値は別**）。異なる種類をプールしない。
+
+相互最近傍の時刻（既定6ms以内、`--max-delta-ms`で変更可）を一対一対応させ、未対応フレーム・欠損・両者の有声/未検出・cent差・約オクターブ差・候補到達性を分離集計する。候補情報がない古い出力は不明扱い。誤差の集計は両者有声のみ、分母0はnull。他推定器との一致率は真の測定精度でも歌唱品質でもない。
+
+オプション：ローカルでPraatによる参照推定を生成する。Python環境に別途 `praat-parselmouth==0.4.7`（Praat 6.1.38）を準備。CIの比較コアに追加依存は不要。
+
+```sh
+python tests/praat-reference.py /private/exercise.wav > /private/reference.csv
+node tests/reanalyze.cjs /private/exercise.wav > /private/app.json
+node tests/pitch-compare.cjs --reference-kind estimator /private/app.json /private/reference.csv
+```
+
+Praat既定比較設定は autocorrelation/10ms/60–1600Hz。WAVの第一チャンネルを使い、版・設定をstderrに出力。参照CSV・音声・分析JSON・個人結果は公開リポジトリ外で保持する。自動的な外部素材取得や送信は行わない。詳細なデータ利用条件と既知の限界は [検証計画](docs/VALIDATION_DATASETS.md) を参照。
