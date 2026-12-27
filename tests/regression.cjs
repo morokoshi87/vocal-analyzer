@@ -7,3 +7,5 @@ for(const f of [55,110,220,440,880,1760,2000])check('audio pitch '+f,()=>{let a=
 check('audio silence',()=>assert.equal(audio(()=>0).filter(p=>p.f).length,0));
 check('audio vibrato end to end',()=>{let e=detect(audio(t=>220*2**(50*Math.sin(2*Math.PI*5*t)/1200))).find(e=>e.type==='ビブラート');assert.ok(e);assert.ok(Math.abs(e.rate_hz-5)<.3)});
 console.log(count+' total tests passed');
+for(const d of [-300,300])check('interior glide '+d,()=>assert.equal(detect(make(t=>d*Math.max(0,Math.min(1,(t-.5)/.3)))).length,0));
+console.log(count+' total tests passed');
