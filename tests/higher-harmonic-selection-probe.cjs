@@ -5,7 +5,7 @@
 const fs=require('node:fs'),{readWav}=require('./f0-gap-probe.cjs'),{analyzePCM}=require('./reanalyze.cjs'),{alignMutual,parseReference}=require('./pitch-compare.cjs');
 const ct=(a,b)=>1200*Math.log2(a/b),dist=(a,b)=>Math.abs(ct(a,b));
 const gcd=(a,b)=>b?gcd(b,a%b):a;
-function findAlternative(x,sr,p,{cut=.015,centered=true,strict=false,phaseGuard=false}={}){
+function findAlternative(x,sr,p,{cut=.015,centered=true,strict=false,phaseGuard=false,minPartials=1}={}){
  if(!(p.f>0)||p.gapRecoveryHz||p.q<.76)return null;
  const candidates=(p.candidates||[]).filter(c=>c.q>=.90&&c.q>=p.q-.04&&c.f>=100).map(c=>({c,k:Math.round(p.f/c.f)})).filter(({c,k})=>k>=3&&k<=8&&dist(p.f,k*c.f)<=50).sort((a,b)=>a.k-b.k||b.c.q-a.c.q);
  if(!candidates.length)return null;
@@ -39,7 +39,7 @@ function findAlternative(x,sr,p,{cut=.015,centered=true,strict=false,phaseGuard=
   if(power(k*low)<.10)continue;
   const highDrift=phaseGuard?drift(k*low):0;
   if(highDrift===null||Math.abs(highDrift)>1.5)continue;
-  let divisor=k,strongest=0;
+  let divisor=k,strongest=0,partials=0;
   for(let h=1;h<=12&&h*low<sr*.42;h++){
    if(h%k===0)continue;
    const f=h*low,v=power(f);
@@ -53,9 +53,9 @@ function findAlternative(x,sr,p,{cut=.015,centered=true,strict=false,phaseGuard=
     if(Math.abs(offset)>.051)continue;
    }
    if(phaseGuard){const d=drift(f);if(d===null||Math.abs(wrap(d-h/k*highDrift))>.30)continue}
-   divisor=gcd(divisor,h);strongest=Math.max(strongest,v);
+   divisor=gcd(divisor,h);strongest=Math.max(strongest,v);partials++;
   }
-  if(divisor===1)return {f:low,candidate:c.f,k,q:c.q,peak:strongest};
+  if(divisor===1&&partials>=minPartials)return {f:low,candidate:c.f,k,q:c.q,peak:strongest};
  }
  return null;
 }

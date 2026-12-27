@@ -404,3 +404,11 @@ node tests/glide-practice-range.test.cjs
 node tests/glide-practice-range-probe.cjs
 node tests/glide-practice-range-probe.cjs --paired /private/paired-glide-folder 8
 ```
+
+強い倍音の極端な弱い非倍数根拠を調べる診断（本番への変更なし）：
+```sh
+node tests/paired-egg-harmonic-reachability-probe.cjs /private/paired-harmonic-folder
+node tests/higher-harmonic-low-energy-probe.cjs --synthetic
+node tests/higher-harmonic-low-energy-probe.cjs --holdout --two-partials
+node tests/higher-harmonic-low-energy-probe.cjs /private/paired-harmonic-folder --two-partials
+```
