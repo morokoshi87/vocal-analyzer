@@ -27,6 +27,19 @@ class ModulationProbeTests(unittest.TestCase):
         all_candidate = module.probe(t,h,1.5,[{"type":"ビブラート","start_s":0,"end_s":1.5}])
         self.assertEqual(all_candidate["window_centers_in_app_vibrato_candidates"],all_candidate["periodic_windows"])
 
+    def test_long_window_slow_shallow(self):
+        t = np.arange(0, 2, .01)
+        h = 220*2**((30*t + 20*np.sin(2*np.pi*3.2*t))/1200)
+        self.assertEqual(module.probe(t,h,2,[])["periodic_windows"],0)
+        long = module.probe(t,h,2,[],window_seconds=1.25)
+        self.assertGreater(long["periodic_windows"],0)
+        self.assertAlmostEqual(long["rate_hz"]["median"],3.2,places=5)
+        self.assertAlmostEqual(long["full_extent_cent"]["median"],40,places=5)
+        self.assertEqual(long["rate_distribution_hz"][0]["windows"],long["periodic_windows"])
+        self.assertEqual(long["full_extent_distribution_cent"][0]["windows"],long["periodic_windows"])
+        with self.assertRaises(ValueError):
+            module.probe(t,h,2,[],window_seconds=0)
+
     def test_flat_and_missing(self):
         t = np.arange(0, 1.5, .01)
         self.assertEqual(module.probe(t,np.full(len(t),220.),1.5,[])["periodic_windows"],0)

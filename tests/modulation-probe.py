@@ -18,7 +18,7 @@ def sinusoid_fit(t, z):
     if den <= 1e-8:
         return None
     best = None
-    for rate in np.arange(2.5, 10.51, .05):
+    for rate in np.arange(50, 211) / 20:
         x = np.c_[base, np.sin(2*np.pi*rate*t), np.cos(2*np.pi*rate*t)]
         b = np.linalg.lstsq(x, z, rcond=None)[0]
         res = z - x @ b
@@ -47,9 +47,12 @@ def read_reference(path):
     return t, h
 
 
-def probe(t, h, duration, events, sound=None):
+def probe(t, h, duration, events, sound=None, window_seconds=.65):
     if not np.isfinite(duration) or duration <= 0:
         raise ValueError("Invalid app duration")
+    if not np.isfinite(window_seconds) or not .65 <= window_seconds <= 2.:
+        raise ValueError("Window length must be 0.65–2 seconds")
+    half = window_seconds / 2
     voiced = h > 0
     z = np.zeros(len(h))
     z[voiced] = 1200*np.log2(h[voiced]/440)
@@ -59,10 +62,10 @@ def probe(t, h, duration, events, sound=None):
             raise ValueError("Invalid app candidate")
     eligible = 0
     windows = []
-    for mid in np.arange(.33, duration-.33, .1):
-        m = abs(t-mid) <= .325
+    for mid in np.arange(half+.005, duration-half-.005, .1):
+        m = abs(t-mid) <= half+1e-10
         v = m & voiced
-        if v.sum() < .85*m.sum() or v.sum() < 45:
+        if v.sum() < .85*m.sum() or v.sum() < round(45*window_seconds/.65):
             continue
         tt, zz = t[v], z[v]
         if np.max(np.diff(tt)) > .030001 or np.max(abs(np.diff(zz))) > 150:
@@ -84,21 +87,28 @@ def probe(t, h, duration, events, sound=None):
     if sound is not None:
         sr = sound.sampling_frequency
         y = sound.values[0]
-        half = round(sr*.01)
+        amp_half = round(sr*.01)
         for mid, *_ in windows:
-            ts = np.arange(mid-.32, mid+.32, .01)
+            ts = np.arange(mid-half+.005, mid+half-.005, .01)
             rms = []
             for ti in ts:
                 c = round(ti*sr)
-                rms.append(np.sqrt(np.mean(y[max(0,c-half):c+half]**2)))
+                rms.append(np.sqrt(np.mean(y[max(0,c-amp_half):c+amp_half]**2)))
             rms = np.asarray(rms)
             if not np.all(np.isfinite(rms)) or np.min(rms) <= 0:
                 continue
             f = sinusoid_fit(ts, 20*np.log10(rms))
             if f:
                 amp.append(f[2])
+    def distribution(index, edges):
+        # Descriptive bins only, not labels of technique or singing quality.
+        return [{"lower_inclusive": lo, "upper_exclusive": hi,
+                 "windows": sum(lo <= w[index] and (hi is None or w[index] < hi) for w in windows),
+                 "centers_in_candidate": sum(w[-1] and lo <= w[index] and (hi is None or w[index] < hi) for w in windows)}
+                for lo, hi in zip(edges, edges[1:])]
     return {
         "kind": "periodicity probe on estimated F0; not vibrato, trill or trillo ground truth",
+        "window_seconds": window_seconds,
         "eligible_windows": eligible,
         "periodic_windows": len(windows),
         "window_centers_in_app_vibrato_candidates": sum(w[-1] for w in windows),
@@ -107,6 +117,8 @@ def probe(t, h, duration, events, sound=None):
         "full_extent_cent": percentiles([w[3] for w in windows]),
         "relative_rms_modulation_full_extent_db": percentiles(amp),
         "app_candidate_fits": fits,
+        "rate_distribution_hz": distribution(2, [0, 4.5, 6.5, None]),
+        "full_extent_distribution_cent": distribution(3, [0, 50, 150, 250, None]),
     }
 
 
@@ -115,6 +127,7 @@ def main():
     parser.add_argument("app_json", type=Path)
     parser.add_argument("reference_csv", type=Path)
     parser.add_argument("--wav", type=Path, help="Local original WAV, optional relative RMS modulation")
+    parser.add_argument("--window-seconds", type=float, default=.65, help="Longer windows can measure slower oscillations; compare separately")
     args = parser.parse_args()
     data = json.loads(args.app_json.read_text())
     if "offlineAnalysis" in data:
@@ -126,7 +139,7 @@ def main():
             parser.error("--wav must be a local WAV")
         import parselmouth
         sound = parselmouth.Sound(str(args.wav))
-    print(json.dumps(probe(t, h, data["duration"], data["techniques"], sound), ensure_ascii=False, indent=2, allow_nan=False))
+    print(json.dumps(probe(t, h, data["duration"], data["techniques"], sound, args.window_seconds), ensure_ascii=False, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":
