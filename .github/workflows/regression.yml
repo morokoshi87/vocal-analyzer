@@ -32,3 +32,4 @@ jobs:
       - run: node tests/periodic-motion-integration.test.cjs
       - run: node tests/f0-gap-probe.test.cjs
       - run: node tests/f0-gap-recovery.test.cjs
+      - run: node tests/pitch-center-probe.test.cjs
