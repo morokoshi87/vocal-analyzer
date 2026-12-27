@@ -67,6 +67,7 @@ jobs:
       - run: node tests/higher-harmonic-low-energy-probe.test.cjs
       - run: node tests/voice-reference.test.cjs
       - run: node tests/sustained-range.test.cjs
+      - run: node tests/range-practice-history.test.cjs
   timbre-diagnostic:
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,59 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{analyzePCM}=require('./reanalyze.cjs');
+const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+const block=(name)=>{const a=html.indexOf('// BEGIN '+name),b=html.indexOf('// END '+name,a);assert.ok(a>=0&&b>a);return html.slice(a,b)};
+const rangeCore=block('SUSTAINED RANGE CORE'),historyCore=block('RANGE PRACTICE HISTORY CORE'),historyUI=block('RANGE PRACTICE HISTORY UI');
+const c=new Function(rangeCore+historyCore+';return {rangeHistoryPlan,rangeHistoryEntry,canonicalRangeHistoryEntry,rangeHistoryRead,rangeHistoryWrite,rangeHistoryAppend,rangeHistoryMerge,rangeHistoryGroups,rangeHistorySummary,rangeHistoryDays,RANGE_HISTORY_KEY,RANGE_HISTORY_SCHEMA}')();
+const report={effort:'easy',effort_timing:'before_analysis',discomfort:'none',discomfort_timing:'after_analysis'};
+const none={effort:null,effort_timing:null,discomfort:null,discomfort_timing:null};
+const settings={tolerance_cent:50,min_hold_s:1},meta={practicePlan:{measurement:'declared-practice-plan-v1',declared_before_recording:true,target_note:'A3',target_hz:220,tuning_a4_hz:440,intent:'steady'}},now=new Date('2026-12-28T00:00:00.000Z');
+const frames=Array.from({length:200},(_,i)=>({t:(i+.5)*.01,f:220}));
+const base={...meta,algorithm:'centered-yin-v7-rapid-gap-evidence',sampleRate:12000,hopSamples:120,sensitivity:.005,duration:2,frames,octaveAlternatives:{events:[]},higherHarmonicAlternatives:{events:[]}};
+assert.deepEqual(c.rangeHistoryPlan(meta),{note_midi:57,intent:'steady'});assert.equal(c.rangeHistoryPlan({...meta,periodicPracticePlan:{}}),null);
+assert.equal(c.rangeHistoryPlan({practicePlan:{...meta.practicePlan,target_hz:221}}),null);
+const e=c.rangeHistoryEntry(base,meta,'session-a','あ・2秒',settings,report,now);assert.equal(e.observation.status,'supported');assert.ok(Math.abs(e.observation.longest_s-2)<1e-7);assert.equal(e.effort_timing,'before_analysis');assert.equal(e.discomfort_timing,'after_analysis');assert.equal(JSON.stringify(e).includes('frames'),false);
+const short=c.rangeHistoryEntry({...base,frames:frames.map((p,i)=>({...p,f:i<50?220:null}))},meta,'session-b','あ・2秒',settings,none,now);assert.equal(short.observation.status,'short_observation');
+const withhold=c.rangeHistoryEntry({...base,higherHarmonicAlternatives:{events:[{start_s:0,end_s:2}]}},meta,'session-c','あ・2秒',settings,none,now);assert.equal(withhold.observation.status,'withheld');
+const unavailable=c.rangeHistoryEntry({...base,higherHarmonicAlternatives:null},meta,'session-d','あ・2秒',settings,report,now);assert.equal(unavailable.observation.status,'alternative_evidence_unavailable');assert.equal(unavailable.observation.longest_s,null);
+const wrong=c.rangeHistoryEntry({...base,frames:frames.map(p=>({...p,f:440}))},meta,'session-e','あ・2秒',settings,none,now);assert.equal(wrong.observation.status,'no_target_observation');assert.equal(wrong.observation.longest_s,null);
+const silent=c.rangeHistoryEntry({...base,frames:frames.map(p=>({...p,f:null}))},meta,'session-f','あ・2秒',settings,none,now);assert.equal(silent.observation.status,'no_voiced_observation');
+const selfOnly=c.rangeHistoryEntry(null,meta,'session-g','あ・2秒',settings,{...none,discomfort:'stopped',discomfort_timing:'before_analysis'},now);assert.equal(selfOnly.estimator,null);assert.equal(selfOnly.observation,null);
+assert.throws(()=>c.rangeHistoryEntry(null,meta,'x','a',settings,none,now));
+assert.throws(()=>c.rangeHistoryEntry(base,{...meta,practicePlan:{...meta.practicePlan,target_hz:440}},'x','a',settings,none,now));
+assert.throws(()=>c.canonicalRangeHistoryEntry({...e,audio:'private'}));assert.throws(()=>c.canonicalRangeHistoryEntry({...e,effort_timing:null}));assert.throws(()=>c.canonicalRangeHistoryEntry({...e,observation:{...e.observation,longest_s:99}}));assert.throws(()=>c.canonicalRangeHistoryEntry({...e,observation:{...e.observation,qualifying_count:99}}));
+assert.throws(()=>c.canonicalRangeHistoryEntry({...e,estimator:'not json'}));assert.throws(()=>c.canonicalRangeHistoryEntry({...e,session_id:'different'}));
+let saved=new Map([['other-history','original']]),fail=false;
+const storage={getItem:k=>saved.get(k)??null,setItem(k,v){if(fail)throw Error('quota');saved.set(k,v)}};
+const all=[e,short,withhold,unavailable,wrong,silent,selfOnly];c.rangeHistoryWrite(storage,all);assert.deepEqual(c.rangeHistoryRead(storage),all);assert.equal(saved.get('other-history'),'original');
+assert.equal(c.rangeHistoryGroups(all).size,2);const group=[...c.rangeHistoryGroups(all).values()][0],summary=c.rangeHistorySummary(group);
+assert.equal(summary.count,6);assert.equal(summary.measured_count,2);assert.ok(Math.abs(summary.longest_median_s-1.25)<1e-7);assert.equal(summary.status.withheld,1);assert.equal(summary.effort.unanswered,4);assert.equal(summary.effort['easy:before_analysis'],2);assert.equal(summary.discomfort['none:after_analysis'],2);assert.equal(c.rangeHistoryDays(group,()=> 'day').length,1);
+assert.throws(()=>c.rangeHistoryAppend(all,e));const merged=c.rangeHistoryMerge([e],{schema:c.RANGE_HISTORY_SCHEMA,entries:all});assert.equal(merged.skipped,1);assert.equal(merged.added,6);
+assert.throws(()=>c.rangeHistoryMerge([e],{schema:c.RANGE_HISTORY_SCHEMA,entries:[{...e,condition_key:'other'}]}));fail=true;assert.throws(()=>c.rangeHistoryWrite(storage,[]));fail=false;assert.deepEqual(c.rangeHistoryRead(storage),all);
+if(typeof analyzePCM==='function'){
+ const pcm=Float32Array.from({length:36000},(_,i)=>i>3000&&i<33000?.15*Math.sin(2*Math.PI*220*i/12000):0);
+ const a={...analyzePCM(pcm,12000),...meta},snapshot=JSON.stringify(a),real=c.rangeHistoryEntry(a,meta,'pcm','test',settings,report,now);
+ assert.equal(real.observation.status,'supported');assert.ok(real.observation.longest_s>2.2);assert.equal(JSON.stringify(a),snapshot);
+}
+console.log('PASS range practice: plan, independent self report, measured/short/withheld/missing/unavailable, local-only strict history, grouping and merge');
+function elem(){return {value:'',disabled:false,checked:false,textContent:'',style:{},children:[],files:[],replaceChildren(){this.children=[];this.value=''},append(x){this.children.push(x);if(this.children.length===1&&x.value)this.value=x.value}}}
+const ids=[...html.matchAll(/id="(range(?:Practice|History)[^"]+)"/g)].map(m=>m[1]),el=Object.fromEntries(ids.map(id=>[id,elem()]));el.start=elem();el.offlineRun=elem();el.rangePracticeTolerance.value='50';el.rangePracticeMinimum.value='1';el.rangePracticeCondition.value='weekday';
+saved=new Map([['other-history','original']]);let downloaded=null;
+const rig=new Function('$','document','name','window','localStorage','download','txt','confirm',`
+let offlineResult=null,recordedBlob=null,sessionId='',sessionMeta={},running=false,referenceToneBusy=false;
+`+rangeCore+historyCore+historyUI+`
+return {set(id,meta,a,blob=true){sessionId=id;sessionMeta=meta;offlineResult=a;recordedBlob=blob?{}:null;refreshRangePracticeControls()},result(a){offlineResult=a;refreshRangePracticeControls()},busy(b){running=b;refreshRangePracticeControls()},report(){return {...rangePracticeReport}}}`)
+(id=>el[id],{createElement:elem},n=>'note'+n,{addEventListener(){}},storage,(blob,name)=>{downloaded={blob,name}},x=>x,()=>true);
+rig.set('',{},null,false);assert.equal(el.rangePracticeSingle.disabled,true);
+const metaSnapshot=JSON.stringify(meta),baseSnapshot=JSON.stringify(base);rig.set('record1',meta,null);assert.equal(el.rangePracticeSingle.disabled,false);assert.equal(el.rangePracticeEffort.disabled,true);el.rangePracticeSingle.checked=true;el.rangePracticeSingle.onchange();assert.equal(el.rangePracticeEffort.disabled,false);assert.equal(el.rangePracticeSave.disabled,true);
+el.rangePracticeEffort.value='easy';el.rangePracticeEffort.onchange();assert.equal(rig.report().effort_timing,'before_analysis');assert.equal(el.rangePracticeSelfSave.disabled,false);
+rig.busy(true);assert.equal(el.rangePracticeEffort.disabled,true);rig.busy(false);
+rig.result(base);el.rangePracticeDiscomfort.value='none';el.rangePracticeDiscomfort.onchange();assert.equal(rig.report().discomfort_timing,'after_analysis');assert.equal(el.rangePracticeSave.disabled,false);
+el.rangePracticeSave.onclick();assert.match(el.rangePracticeSaveStatus.textContent,/保存しました/);let uiEntries=c.rangeHistoryRead(storage);assert.equal(uiEntries.length,1);assert.equal(uiEntries[0].effort_timing,'before_analysis');assert.equal(uiEntries[0].discomfort_timing,'after_analysis');assert.equal(saved.get('other-history'),'original');assert.equal(JSON.stringify(meta),metaSnapshot);assert.equal(JSON.stringify(base),baseSnapshot);
+el.rangePracticeSave.onclick();assert.match(el.rangePracticeSaveStatus.textContent,/保存できません/);assert.equal(c.rangeHistoryRead(storage).length,1);
+el.rangeHistoryExport.onclick();assert.equal(JSON.parse(downloaded.blob).entries.length,1);assert.ok(downloaded.name.endsWith('.json'));
+rig.set('record2',meta,null);assert.equal(el.rangePracticeSingle.checked,false);assert.equal(rig.report().effort,null);el.rangePracticeSingle.checked=true;el.rangePracticeSingle.onchange();el.rangePracticeDiscomfort.value='stopped';el.rangePracticeDiscomfort.onchange();el.rangePracticeSelfSave.onclick();assert.equal(c.rangeHistoryRead(storage).length,2);
+rig.set('record3',{...meta,glidePracticePlan:{}},null);assert.equal(el.rangePracticeSingle.disabled,true);assert.equal(el.rangePracticeSave.disabled,true);
+el.rangeHistoryAttempts.value='record2';el.rangeHistoryDelete.onclick();assert.equal(c.rangeHistoryRead(storage).length,1);
+console.log('PASS range practice UI: immediate report, after-result separation, busy/reset, duplicate, self-only, local backup and selected deletion');
+
+(async()=>{const payload=JSON.parse(downloaded.blob);el.rangeHistoryFile.files=[{size:3,text:async()=>JSON.stringify(payload)}];el.rangeHistoryFile.onchange();await el.rangeHistoryImport.onclick();assert.match(el.rangeHistoryMessage.textContent,/重複 1件/);assert.equal(c.rangeHistoryRead(storage).length,1);el.rangeHistoryFile.files=[{size:3,text:async()=>JSON.stringify({...payload,schema:'wrong'})}];await el.rangeHistoryImport.onclick();assert.match(el.rangeHistoryMessage.textContent,/復元できません/);assert.equal(c.rangeHistoryRead(storage).length,1);console.log('PASS range history restore UI: duplicate and invalid rejection')})().catch(e=>{console.error(e);if(typeof process!=='undefined')process.exitCode=1;else throw e});

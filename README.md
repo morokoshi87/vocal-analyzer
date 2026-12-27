@@ -459,3 +459,10 @@ python tests/sustained-range-egg-compare.py /private/test_Voice_EGG.wav
 ```sh
 python tests/sustained-range-recording-robustness.py /private/vqs-low
 ```
+
+### 単音の持続練習履歴と体感（0.3.31）
+録音前に目標音を指定して、他の事前目標を同時に選ばず一音だけを練習。終了直後、本人が一音の練習だったことを確認して努力・違和感の自己報告を任意選択する。再解析結果を読む前/後の回答を分け、対象音の持続音程帯の支持状況と独立して端末内履歴に保存する。音響観測を保存しない体感のみの保存も可。1録音1試行。日別・同条件グループ比較、確認付き個別削除、JSONの明示バックアップ/追加復元。体感は通常の録音共有には含めない。履歴JSONには体感が含まれる。主観のカテゴリ・未回答と音響の保留/未観測を混ぜない。病理・安全性・品質・発声能力の評価ではない。
+
+```sh
+node tests/range-practice-history.test.cjs
+```
