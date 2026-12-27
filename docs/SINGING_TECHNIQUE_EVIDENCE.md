@@ -95,7 +95,7 @@
 ### 4.1 用語と測定の階層を分ける
 歌唱者・指導者が聞いて感じる音色、発声機構、声道の共鳴、音量、表現技法は重なり合うが同じものではない。例えば「ミックス」は聴感上のバランスや声区のなめらかなつながりを指す場合と、研究上の特定の発声条件を指す場合がある。「ベルト」は単に大きな音量でも高音でもない。
 
-- [NATS（全米歌唱教師協会）Science-Informed Terminology and Definitions, 2022](https://www.nats.org/_Library/Science_Informed_Voice_Pedagogy_Resource/Terminology_and_Definitions_1st_update_10-24-22_docx.pdf) の登録・発声様式・belting・fashion of mixed registration等の項目を確認した。声区の生理的な区分はM0〜M3、指導上の混合声は聴感・機能・共鳴などを含む。単一の正式な発声法にすべての用語を対応させない。
+- [NATS（全米歌唱教師協会）Science-Informed Terminology and Definitions, 2022](https://www.nats.org/_Library/Science_Informed_Voice_Pedagogy_Resource/Terminology_and_Definitions_1st_update_10-24-22_docx.pdf) の声区・発声様式・belting・mixed registration等の項目を確認した。声区の生理的な区分はM0〜M3、指導上の混合声は聴感・機能・共鳴などを含む。単一の正式な発声法にすべての用語を対応させない。
 - [Roubeau, Henrich & Castellengo, 2009](https://doi.org/10.1016/j.jvoice.2007.10.014)（[著者公開本文](https://www.lam.jussieu.fr/Membres/Castellengo/publications/2009a-Vocal-Registers-revisited_Engl.pdf)）：訓練者・未訓練者を含む複数のデータをEGGと音響で分析し、M0–M3の喉頭振動機構を区別。M1とM2の音高域は重なり、声区移行時の音響変化に個人差がある。機構の確認をF0または聴感だけに依存しない。
 - [Differences Among Mixed, Chest, and Falsetto Registers, 2023](https://doi.org/10.1016/j.jvoice.2020.12.028)（要旨・序論）：12名の健康な歌手が胸声・混合声・裏声を発声した横断研究。高速度撮影やEGGなどで開放期割合が同じ音高でも異なる結果等。混合声の特徴を支持するが、この実験の「mix」とNATSの用語区分は目的・定義が異なる。固定F0の境界や音響のみからの身体機構の確定を正当化しない。
 
