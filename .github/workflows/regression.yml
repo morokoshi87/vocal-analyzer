@@ -86,3 +86,4 @@ jobs:
       - run: python tests/paired-egg-harmonic-probe.test.py
       - run: python tests/phonation-acoustic-contrast-probe.test.py
       - run: python tests/phonation-recording-robustness-probe.test.py
+      - run: python tests/periodic-center-shape-probe.test.py
