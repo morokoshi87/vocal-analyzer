@@ -6,9 +6,9 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const start = html.indexOf('function centeredCandidates');
 const end = html.indexOf('function renderPitchSummary');
 if (start < 0 || end <= start) throw Error('Offline algorithm not found in index.html');
-const { offlineFrame, trackOffline, spectralRefine, detectTechniques, summarizePitch, detectPeriodicMotion, recoverRapidPitchGaps, detectOctaveAlternatives } =
+const { offlineFrame, trackOffline, spectralRefine, detectTechniques, summarizePitch, detectPeriodicMotion, recoverRapidPitchGaps, detectOctaveAlternatives, detectPitchCenters } =
   new Function(html.slice(start, end) +
-    ';return {offlineFrame,trackOffline,spectralRefine,detectTechniques,summarizePitch,detectPeriodicMotion,recoverRapidPitchGaps,detectOctaveAlternatives}')();
+    ';return {offlineFrame,trackOffline,spectralRefine,detectTechniques,summarizePitch,detectPeriodicMotion,recoverRapidPitchGaps,detectOctaveAlternatives,detectPitchCenters}')();
 
 const algorithmMatch = html.match(/offlineResult=\{algorithm:'([^']+)'/);
 if (!algorithmMatch) throw Error('Offline algorithm identifier not found in index.html');
@@ -32,14 +32,16 @@ function analyzePCM(source, sourceRate, sensitivity = .005, includeRapidRecovery
   trackOffline(frames);
   for (const frame of frames) spectralRefine(x,sr,frame);
   const gapRecoveryCount=includeRapidRecovery?recoverRapidPitchGaps(x,sr,frames,sensitivity):0;
+  const periodicMotion=detectPeriodicMotion(frames);
   return {
     algorithm: includeRapidRecovery?algorithmMatch[1]:"centered-yin-v6-harmonic-evidence",
     ...(includeRapidRecovery?{gapRecoveryAlgorithm:"rapid-gap-warp-v1",gapRecoveryCount}:{}), sampleRate:sr, hopSamples:hop, sensitivity,
     duration:source.length/sourceRate,
     timeReference:'decoded first audio stream, channel 0; decoder timing may differ from browser',
     frames,pitchSummary:summarizePitch(frames),techniques:detectTechniques(frames),
-    periodicMotionAlgorithm: "detrended-local-sinusoid-v1", periodicMotion:detectPeriodicMotion(frames),
-    octaveAlternatives:detectOctaveAlternatives(x,sr,frames,hop/sr)
+    periodicMotionAlgorithm: "detrended-local-sinusoid-v1", periodicMotion,
+    octaveAlternatives:detectOctaveAlternatives(x,sr,frames,hop/sr),
+    pitchCenters:detectPitchCenters(frames,periodicMotion)
   };
 }
 

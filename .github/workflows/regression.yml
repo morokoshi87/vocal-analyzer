@@ -33,6 +33,7 @@ jobs:
       - run: node tests/f0-gap-probe.test.cjs
       - run: node tests/f0-gap-recovery.test.cjs
       - run: node tests/pitch-center-probe.test.cjs
+      - run: node tests/pitch-center-integration.test.cjs
       - run: node tests/target-practice-probe.test.cjs
       - run: node tests/target-practice-integration.test.cjs
       - run: node tests/target-hold-probe.test.cjs

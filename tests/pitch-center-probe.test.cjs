@@ -42,6 +42,41 @@ assert.equal(compare(reference,{centers:[],movements:[]}).matched_centers,0);
 const {flagPeriodicContext}=require('./pitch-center-probe.cjs');
 assert.equal(flagPeriodicContext(reference,[]).movements[0].periodic_context,false);
 assert.equal(flagPeriodicContext(reference,[{start_s:0,end_s:3}]).movements[0].periodic_context,true);
-assert.equal(reference.movements[0].periodic_context,undefined);
+assert.equal(reference.movements[0].periodic_context,false);
 
 console.log('pitch-center probe: '+(n+13)+' known-shape, input, matching and context checks passed');
+// A slow monotonic glide used to be chopped into a series of "stable" centers
+// or progressively merged. This must be withheld, not turned into many notes.
+for(const direction of [-1,1]){
+  for(const slope of [10,30,50,100,149,150,151,300]){
+    const r=detectCenters(frames(6,t=>direction*slope*t));
+    assert.equal(r.centers.length,0,'slow continuous glide '+direction*slope);
+    assert.equal(r.movements.length,0);
+  }
+  const r=detectCenters(frames(6,t=>direction*5*t));
+  assert.equal(r.centers.length,1);
+  assert.ok(r.centers[0].max_center_cent-r.centers[0].min_center_cent<=35);
+}
+// Sustained centers separated by a glide are still distinct; elapsed support
+// endpoint interval is not the physical transition duration.
+const separated=detectCenters(frames(6,t=>250*Math.min(1,Math.max(0,(t-2)/1.5))));
+assert.equal(separated.centers.length,2);
+assert.equal(separated.movements.length,1);
+assert.ok(Math.abs(separated.movements[0].change_cent-250)<5);
+assert.equal(separated.movements[0].interval_s,separated.centers[1].start_s-separated.centers[0].end_s);
+assert.ok(separated.centers.every(c=>c.max_center_cent-c.min_center_cent<=35+1e-7));
+assert.throws(()=>detectCenters([{t:-1,f:440}]));
+console.log('pitch-center: 20 drift, bounded span and glide-between-centers regression checks passed');
+// Centers must not be turned into transitions merely because vibrato is
+// slow, shallow, deep, or fast. Lack of measured support is allowed.
+let periodicSupported=0;
+for(const rate of [2.5,3,3.5,4,4.5,5,6,8.5,10]){
+  for(const width of [25,50,100,200,300,400]){
+    const r=detectCenters(frames(4,t=>-1200+width/2*Math.sin(2*Math.PI*rate*t+.4)));
+    assert.equal(r.movements.length,0,rate+'Hz / '+width+'c');
+    if(r.centers.length)periodicSupported++;
+    for(const c of r.centers)assert.ok(Math.abs(c.center_cent+1200)<15);
+  }
+}
+assert.equal(periodicSupported,40); // fixed diagnostic coverage, not a quality threshold
+console.log('pitch-center: 54 analytic periodic conditions, 40 supported, no center-change candidates');

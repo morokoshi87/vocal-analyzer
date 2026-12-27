@@ -9,7 +9,7 @@ const e=Object.fromEntries(['motionResults','techResults','motionStatus','techSt
 const start=html.indexOf('function seekAnalysisEvent'),end=html.indexOf('let detailStart=',start);
 const harness=new Function('$','document',html.slice(start,end)+`
 let offlineResult=null,detailSpan=0,detailStart=0,calls=0;
-function drawOffline(){calls++} function renderPitchSummary(){} function renderOctaveAlternatives(){}
+function drawOffline(){calls++} function renderPitchSummary(){} function renderOctaveAlternatives(){} function renderPitchCenters(){}
 return {set(x){offlineResult=x;renderTechniques()},analysisGraphEvents,state(){return {detailSpan,detailStart,calls}}};
 `)(id=>e[id],{createElement:el});
 const frames=Array.from({length:500},(_,i)=>({t:i*.01,f:220*2**(150*Math.sin(2*Math.PI*5.5*i*.01)/1200)}));
@@ -23,6 +23,7 @@ assert.match(e.motionResults.children[0].textContent,/Hz・全幅/);
 assert.match(e.techResults.children[0].textContent,/ビブラート候補.*周期CV/);
 assert.deepEqual(harness.analysisGraphEvents(result,'periodic'),[legacy[1],...motion]);
 assert.deepEqual(harness.analysisGraphEvents(result,'legacy'),legacy);
+assert.deepEqual(harness.analysisGraphEvents(result,'centers'),[]);
 assert.deepEqual(harness.analysisGraphEvents({techniques:legacy},'periodic'),legacy);
 e.detailAudio.src='blob:local';e.motionResults.children[0].onclick();
 assert.equal(e.motionLayer.value,'periodic');assert.equal(e.detailAudio.currentTime,motion[0].start_s);
