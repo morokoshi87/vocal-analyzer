@@ -27,3 +27,4 @@ jobs:
       - run: node tests/reanalyze.test.cjs
       - run: node tests/pitch-compare.test.cjs
       - run: node tests/harmonic-stress.test.cjs
+      - run: node tests/voicing-benchmark.test.cjs
