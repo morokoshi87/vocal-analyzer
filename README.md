@@ -104,3 +104,13 @@ node tests/periodic-motion-probe.cjs /private/path/offline.json
 
 ### 急変時の音程欠測補正（Ver.0.3.9）
 高密度再解析のF0に、前後の音程から推定した急変の向き・元波形の周期根拠・倍音確認・二窓の一致を満たす短い欠測区間だけを補正する処理を追加。既存の有声推定を変更せず、ライブ経路にも反映しない。グラフの黄点は欠測から推定したフレームであり、未補正の測定点とは区別する。新処理の識別子・件数・補正フレーム情報はJSONに保存。旧版との比較には `node tests/reanalyze.cjs /private/path/recording.webm --baseline` を使用する。検証済みの範囲・限界は[検証資料](docs/VALIDATION_DATASETS.md)参照。
+
+### 目標音との比較（Ver.0.3.10）
+高密度再解析後、単音を歌った区間と目標の音名（A4=440Hz、例 A3/C#4）、練習の意図を指定する。全区間・冒頭25%・中央50%・末尾25%で目標との符号付き中央値、絶対偏差中央値、中央90%の音程幅、検出率を計測する。区間を選び直すと再計測が必要。結果は `offlineAnalysis.targetPractice`（再解析単独JSONでは `targetPractice`）に保存。意図はユーザーの指定情報であり判定結果ではない。数値は技法の正確な境界、歌唱力、発声の健康を示さない。
+```sh
+node tests/target-practice-probe.cjs /private/app.json A3 0.2 1.5 scoop
+node tests/target-practice-probe.cjs /private/reference.csv A3 0.2 1.5 scoop
+node tests/target-practice-probe.test.cjs
+node tests/target-practice-integration.test.cjs
+```
+診断CSVは10ms間隔の `time_s,f0_hz`、無声は0。目標音を最寄りの音やオクターブへ自動補正しない。明示的な欠測・未観測区間は0誤差に含めず、データ不足では推定値なし。大きな跳躍・広い変動は別音程や追跡誤りの可能性を示す注意表示であり、品質の合否ではない。
