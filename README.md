@@ -221,3 +221,14 @@ node tests/interval-repeat-compare.cjs /local/manifest.json /path/to/python3
 ```
 
 診断のmanifestは `[{group:0,id:"trial1",a:"A3",b:"B3",first_end:1.0,second_start:1.2,end:2.2,path:"pair.wav"}]` 形式のJSON（実際のPCM長に合わせる）。第一音の開始は0秒。個別の合法な単音練習を連結したファイル等のみ対象とし、同一の固定区間を両推定器で比較します。Praat AC（floor 60/40Hz）との一致は人間の正解注釈とは異なります。
+
+### 1周期ごとの速度・幅（Ver.0.3.19）
+高密度再解析後、「周期的な音程変動」欄の下にある「1周期ごとの速度と幅（参考計測）」を開き、候補区間を選択して測定します。山→山・谷→谷の完全周期の速度・局所線基準の幅・範囲・CV（3周期以上で参考表示）を別々に確認できます。個別周期を選ぶと再生位置へ移動し、選択した候補の両基準を `periodicCycleDetail` として再解析JSONに保存します。区間を変えると古い計測は無効になります。
+
+不完全周期・欠測・大きな跳躍を除くため、候補区間の実際の全周期数ではありません。速い揺れの幅は音程推定の時間窓で小さくなる場合があります。トリル/トリッロ・意図的な揺れとの区別や歌唱品質の採点は行いません。窓ごとのCVと周期ごとのCVは別の測定値です。
+
+```sh
+node tests/periodic-cycle-probe.test.cjs
+node tests/periodic-cycle-integration.test.cjs
+node tests/periodic-cycle-probe.cjs /local/app.json /local/reference.csv
+```
