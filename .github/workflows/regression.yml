@@ -75,3 +75,29 @@ jobs:
       - run: python tests/warped-vowel-probe.test.py
       - run: python tests/paired-egg-warp-probe.test.py
       - run: python tests/paired-egg-glide-probe.test.py
+  edge-independent-diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/glide-edge-independent-probe.cjs --analytic
+      - run: node tests/glide-edge-independent-probe.cjs --controls
+      - run: node tests/glide-edge-independent-probe.cjs --pcm
+      - run: node tests/glide-edge-independent-probe.cjs --pcm-controls
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.3.5 scipy==1.17.0 praat-parselmouth==0.4.7
+      - name: Selective synchronized EGG diagnostic (temporary isolated exercise)
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          curl -fsSL --max-time 60 --remove-on-error 'https://github.com/ElsevierSoftwareX/SOFTX-D-24-00022/raw/5abe7ea5812288d8f56871a9e30acd095d56ade4/Test%20files/test_Voice_EGG.wav' -o "$d/egg.wav"
+          test "$(git hash-object "$d/egg.wav")" = "932dbcb98cddcf2b8fa88603645e2a377315581b"
+          python tests/paired-egg-glide-probe.py "$d/egg.wav" "$d/paired"
+          node tests/glide-edge-egg-probe.cjs "$d/paired" 1
+          node tests/glide-edge-egg-probe.cjs "$d/paired" 8
