@@ -412,3 +412,11 @@ node tests/higher-harmonic-low-energy-probe.cjs --synthetic
 node tests/higher-harmonic-low-energy-probe.cjs --holdout --two-partials
 node tests/higher-harmonic-low-energy-probe.cjs /private/paired-harmonic-folder --two-partials
 ```
+
+### 音程移動の反復練習履歴（0.3.28）
+個人目標との比較後、同じ練習条件名を入れて試行の集計値を端末内の独立履歴に保存できる。符号付き移動幅・動的時間の観測中央値/試行間SD、軸別の比較可能件数と保留、保存日ごとの比較を表示。録音前の目標、設定、選択区間種、別の音目標は混ぜない。JSONバックアップ/追加復元は明示的操作のみ。音声・個々のF0は含まない。未検出/保留は不合格ではない。
+
+```sh
+node tests/glide-history-integration.test.cjs
+node tests/glide-history-compare.cjs /private/paired-glide-folder 8
+```

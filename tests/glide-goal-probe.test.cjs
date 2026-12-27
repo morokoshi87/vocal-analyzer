@@ -53,16 +53,16 @@ for(const base of [110,220,440])for(const kind of ['leading','trailing','interio
  if(kind.startsWith('interior'))assert.equal(v.target_timing_status,'measured');
 }
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
-const ids=['glideCandidate','glideStart','glideEnd','glideUseView','glideAdjustWindow','glideAnalyze','glideSeek','glideResult','glideFromNote','glideToNote','glideGoalTolerance','glideGoalHold','glideSinglePlan','glideIntervalPlan','glideRangeWidthMin','glideRangeWidthMax','glideRangeTimeMin','glideRangeTimeMax','glideRangeHold','glideRangeTolerance','glideRangePlanEnabled','glideRangePlanStatus','glideRangeRecorded','glideRangeUsePlan','start','offlineRun','shareBundle'];
+const ids=['glideCandidate','glideStart','glideEnd','glideUseView','glideAdjustWindow','glideAnalyze','glideSeek','glideResult','glideFromNote','glideToNote','glideGoalTolerance','glideGoalHold','glideSinglePlan','glideIntervalPlan','glideRangeWidthMin','glideRangeWidthMax','glideRangeTimeMin','glideRangeTimeMax','glideRangeHold','glideRangeTolerance','glideRangePlanEnabled','glideRangePlanStatus','glideRangeRecorded','glideRangeUsePlan','glideHistorySave','glideHistorySaveStatus','start','offlineRun','shareBundle'];
 function el(){return {children:[],value:'',textContent:'',style:{},disabled:false,replaceChildren(){this.children=[];this.value=''},append(o){this.children.push(o)}}}
 const e=Object.fromEntries(ids.map(k=>[k,el()]));e.glideGoalTolerance.value='25';e.glideGoalHold.value='.1';
 const u=html.slice(html.indexOf('// BEGIN GLIDE OBSERVATION UI'),html.indexOf('// END GLIDE OBSERVATION UI'));
 const parse=html.slice(html.indexOf('function parseNote('),html.indexOf('// END TARGET PRACTICE'));
 const h=new Function('$','document','formatPitchCenter',core+parse+u+`
-let offlineResult=null,running=false,referenceToneBusy=false,detailSpan=0,detailStart=0;function seekAnalysisEvent(){}
+let offlineResult=null,sessionId="test-session",running=false,referenceToneBusy=false,detailSpan=0,detailStart=0;function seekAnalysisEvent(){}
 return {set(r){offlineResult=r;resetGlideUI()},get(){return offlineResult?.glideObservation},busy(v){running=v;refreshGlideControls()}}
 `)(id=>e[id],{createElement:el},c=>c.toFixed(1)+'c');
-h.set(null);assert.equal(e.glideFromNote.disabled,true);assert.equal(e.glideIntervalPlan.disabled,true);assert.equal(e.glideRangeWidthMin.disabled,false);assert.equal(e.glideRangeUsePlan.disabled,true);
+h.set(null);assert.equal(e.glideHistorySave.disabled,true);assert.equal(e.glideFromNote.disabled,true);assert.equal(e.glideIntervalPlan.disabled,true);assert.equal(e.glideRangeWidthMin.disabled,false);assert.equal(e.glideRangeUsePlan.disabled,true);
 const offline={frames,hopSamples:120,sampleRate:12000,duration:2.1,techniques:[],pitchCenters:{movements:[]},intervalPracticePlan:pair};
 h.set(offline);assert.equal(e.glideIntervalPlan.disabled,false);assert.equal(e.glideSinglePlan.disabled,true);
 e.glideIntervalPlan.onclick();assert.equal(e.glideFromNote.value,'A3');assert.equal(e.glideToNote.value,'C4');
@@ -84,9 +84,9 @@ glidePracticePlan:{measurement:'declared-glide-practice-plan-v1',target:rangeTar
 h.set(rangeOffline);assert.equal(e.glideRangeUsePlan.disabled,false);e.glideRangeUsePlan.onclick();
 assert.equal(e.glideRangeWidthMin.value,'280');assert.equal(e.glideRangeHold.value,'.1');
 e.glideStart.value=String(w.start_s);e.glideEnd.value=String(w.end_s);e.glideAnalyze.onclick();
-assert.equal(h.get().practice_range.target_origin,'prospective_matched');assert.match(e.glideResult.textContent,/移動幅・時間の個人目標/);
-e.glideRangeWidthMin.value='';e.glideRangeWidthMin.oninput();assert.equal(h.get(),undefined);e.glideAnalyze.onclick();assert.match(e.glideResult.textContent,/両方/);assert.ok(h.get());assert.equal(h.get().practice_range,undefined);
+assert.equal(h.get().practice_range.target_origin,'prospective_matched');assert.equal(e.glideHistorySave.disabled,false);assert.match(e.glideResult.textContent,/移動幅・時間の個人目標/);
+e.glideRangeWidthMin.value='';e.glideRangeWidthMin.oninput();assert.equal(h.get(),undefined);assert.equal(e.glideHistorySave.disabled,true);e.glideAnalyze.onclick();assert.match(e.glideResult.textContent,/両方/);assert.ok(h.get());assert.equal(h.get().practice_range,undefined);
 e.glideRangeWidthMin.value='250';e.glideRangeWidthMin.oninput();e.glideAnalyze.onclick();assert.equal(h.get().practice_range.target_origin,'retrospective_or_changed');
-h.busy(true);assert.equal(e.glideRangeWidthMin.disabled,true);assert.equal(e.glideRangeUsePlan.disabled,true);h.busy(false);
+h.busy(true);assert.equal(e.glideHistorySave.disabled,true);assert.equal(e.glideRangeWidthMin.disabled,true);assert.equal(e.glideRangeUsePlan.disabled,true);h.busy(false);
 h.set(null);assert.equal(e.glideSinglePlan.disabled,true);assert.equal(e.glideFromNote.value,'');
 console.log('PASS glide goal: known 360 shapes, 12 PCM, wrong direction/note, incomplete or recovered endpoints, independent timing, plan provenance and UI');
