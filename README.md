@@ -139,3 +139,11 @@ python tests/octave-evidence-probe.test.py
 python tests/octave-evidence-probe.py /private/exercise.wav /private/app.json
 ```
 複数のWAV/JSONペアを指定可能。NumPy/Parselmouthが必要。個別録音名を含むローカル集計を出力するが音声・音程系列を出力しない。
+
+### 同一目標の反復練習比較（ローカル診断・未実装）
+`target-repeat-summary-v1` は同じ目標音・意図・条件・推定器の複数試行について、試行ごとの符号付き中心偏差とその絶対値、試行間の標準偏差・中央値からの絶対偏差、試行内の揺れ、検出率を別々にまとめる。全試行を同じ重みで扱い、未測定・注意付き試行を記録する。注意付き試行を除外した参考集合は別出力。1試行では再現性を計測しない。条件IDは利用者による宣言で、実際の母音や録音条件を自動確認するものではない。
+```sh
+node tests/practice-repeat-probe.cjs A3 steady middle task1 app-v7 /private/take1.json 0.1 1.3 /private/take2.json 0.2 1.4
+node tests/practice-repeat-probe.test.cjs
+```
+同一ファイル内の重複する区間を拒否。短い単音区間・条件を揃えて選択し、異なる目標音・意図・アルゴリズムは分ける。歌唱力の採点や学習効果の証明ではない。
