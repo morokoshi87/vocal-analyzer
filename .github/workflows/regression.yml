@@ -68,6 +68,7 @@ jobs:
       - run: node tests/voice-reference.test.cjs
       - run: node tests/sustained-range.test.cjs
       - run: node tests/range-practice-history.test.cjs
+      - run: node tests/practice-guide.test.cjs
   timbre-diagnostic:
     runs-on: ubuntu-latest
     steps:

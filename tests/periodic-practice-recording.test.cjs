@@ -19,6 +19,7 @@ class Recorder{constructor(){}start(){started++}}
 const rig=new Function('$','navigator','AudioContext','MediaRecorder','URL','requestAnimationFrame','performance',logic+ui+glideCore+glideUI+handler+`
 let running=false,referenceToneBusy=false,offlineResult=null,recordedBlob=null,sessionId='',sessionMeta={},recordStart=0,detailStart=0,detailSpan=0,detailUrl='',stream,ctx,an,rec,raf,last=0,t0=0,
  chunks=[],points=[],markers=[],activeMarker=null,anchor=null,pending=[],rejected=0,url='';
+let recordedPitchDisplayMode=null;function readPracticeFeedbackMode(){return "visible"} function refreshPracticeGuide(){}
 function periodicCycleBusy(){return running||$('start').disabled||$('offlineRun').disabled}
 function readPracticePlan(){return {measurement:'declared-practice-plan-v1',target_hz:220}}
 function readIntervalPracticePlan(){return {measurement:'declared-interval-plan-v1',first_hz:220,second_hz:330}}

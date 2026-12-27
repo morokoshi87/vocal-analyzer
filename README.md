@@ -472,3 +472,10 @@ node tests/range-practice-history.test.cjs
 ```sh
 node tests/range-practice-pcm-probe.cjs /local/old-checkout/tests/reanalyze.cjs
 ```
+
+### 練習の流れ・録音中の音程表示（0.3.32）
+上部の「単音持続を準備」は既存の単音目標・ロングトーンを選択する（他の事前目標がある場合は変更しない）。録音中の音程表示は通常または終了まで非表示を選択でき、録音・音程推定・入力音量は同じ。終了後には今回の表示条件を確認できる。異なる表示条件は履歴の条件名を分ける。実際に画面を見たかや学習効果は判定しない。単音の体感・聴き直し・再解析へのボタン、保存前の持続観測プレビュー（保存と同一条件・計測、画面表示のみ）を追加。録音・保存・共有は手動。
+
+```sh
+node tests/practice-guide.test.cjs
+```
