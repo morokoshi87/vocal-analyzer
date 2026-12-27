@@ -288,14 +288,14 @@ node tests/input-support-offline-run.test.cjs
 node tests/input-support-probe.cjs /local/recording.wav /local/reference.csv
 ```
 
-### 周期変動の速度・全幅の練習目標（Ver.0.3.21）
+### 周期変動の速度・全幅の練習目標（Ver.0.3.21〜0.3.22）
 上部「周期変動の速度・幅を練習する」から、速度（Hz）と全幅（cent、山・谷間の局所線基準の幅）の下限・上限を任意で指定できます。片方だけでも構いません。「次の録音にこの練習目標を記録する」を選ぶと、録音開始時に単音・2音の目標とは独立して設定を固定します。後からの変更もできますが、事前目標とは区別します。
 
 録音後、高密度再解析し、既存の周期変動候補から1区間を選んで1周期ずつ測り、「設定した速度・幅と比較」を押します。山→山、谷→谷それぞれで、観測できた完全周期に対する速度/全幅の下限未満・範囲内・上限超、両方指定時には両方/速度のみ/幅のみ/どちらも範囲外の件数を別表示します。完全周期の観測支持時間、補正および低い別周期との重複を示します。
 
-**速い揺れの全幅比較は保留します。** 7.5Hz以上（候補のガイド速度または個別周期）の幅は、時間窓による過小推定の反証があるため範囲比較の分母・分子から外します。速度の比較と元の幅の参考値は維持し、幅が保留になった周期を失敗とは扱いません。これは測定上の制限で、歌唱技法の良し悪しや優れたビブラートの速度を定義する閾値ではありません。7.5Hz未満でも境界付近の値には誤差があり、検出できなかった周期は範囲外としません。
+**全幅比較の保留を強化しました（0.3.22）。** 6Hz以上（候補のガイド速度または個別周期）の幅は、時間窓による過小推定の反証があるため範囲比較の分母・分子から外します。6Hz未満でも、測定幅±max(10cent, 測定幅の10%)（下限は0）を当てはめたときに目標の境界にまたがるなら、幅に関する範囲分類を保留。保留理由は別々に表示し、全幅・両軸の分母には含めません。速度の比較と元の幅の参考値は維持します。この余裕は検証に基づく暫定的な表示条件であり、真値の信頼区間や誤差保証ではありません。未検出・保留は失敗ではなく、良い歌唱の速度や品質を定義するものでもありません。
 
-録音前目標は `periodicPracticePlan`、実際の比較は `periodicCycleDetail.practiceTarget` として個別再解析JSONに保存します。候補・入力目標・新しい解析の変更に伴い以前の比較は無効になります。反復練習履歴への保存は今後の拡張です。自動評価・外部送信・音程推定器の変更はありません。
+録音前目標は `periodicPracticePlan`、実際の比較は `periodicCycleDetail.practiceTarget`（0.3.22は `periodic-practice-range-v2`）として個別再解析JSONに保存します。候補・入力目標・新しい解析の変更に伴い以前の比較は無効になります。反復練習履歴への保存は今後の拡張です。自動評価・外部送信・音程推定器の変更はありません。
 
 ```sh
 node tests/periodic-practice-probe.test.cjs
@@ -304,4 +304,18 @@ node tests/periodic-practice-recording.test.cjs
 node tests/periodic-practice-probe.cjs --known-grid
 node tests/periodic-practice-probe.cjs /local/recording.wav /local/reference.csv
 node tests/periodic-practice-probe.cjs --paired-egg /local/paired-warp-folder --gain 8
+```
+
+周期幅の測定の反証診断（アプリ本体には代替測定経路を適用していません）：
+```sh
+node tests/periodic-width-alternatives.test.cjs
+node tests/periodic-width-alternatives.cjs --known
+node tests/periodic-width-alternatives.cjs --known --independent
+node tests/periodic-width-alternatives.cjs --known --boundary
+node tests/periodic-width-alternatives.cjs --known --holdout
+node tests/periodic-width-alternatives.cjs --dynamic
+node tests/periodic-width-alternatives.cjs --negative
+node tests/periodic-width-alternatives.cjs --paired /local/paired-warp-folder 8
+node tests/periodic-width-alternatives.cjs --warped /local/warped-vowel-folder
+node tests/periodic-width-alternatives.cjs /local/exercise.wav /local/reference.csv
 ```

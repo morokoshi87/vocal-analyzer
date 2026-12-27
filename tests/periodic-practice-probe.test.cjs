@@ -1,5 +1,5 @@
 'use strict';
-const assert=require('node:assert/strict'),{measurePeriodicPractice,validatePeriodicTarget,periodicTargetsEqual,report,combine}=require('./periodic-practice-probe.cjs');
+const assert=require('node:assert/strict'),{measurePeriodicPractice,validatePeriodicTarget,periodicTargetsEqual,report,combine,classifyPeriodicWidth,PERIODIC_WIDTH_MAX_RATE_EXCLUSIVE_HZ}=require('./periodic-practice-probe.cjs');
 const {measureCycles}=require('./periodic-cycle-probe.cjs'),{analyzePCM}=require('./reanalyze.cjs'),{synthFM}=require('./f0-dynamic-response-probe.cjs');
 const target={rate_hz:{min:4,max:6},extent_cent:{min:100,max:200}},plan={measurement:'declared-periodic-plan-v1',target,declared_before_recording:true};
 function basis(pairs,start=.1){
@@ -12,21 +12,23 @@ const detail={measurement:'local-extrema-cycle-v1',event_index:0,window:{start_s
 const copy=JSON.stringify(detail),r=measurePeriodicPractice(detail,target,plan,{events:[{direction:'lower',start_s:.34,end_s:.36}]});
 assert.equal(r.target_origin,'prospective_matched');
 assert.deepEqual(r.crest_to_crest.rate_hz,{below:1,within:4,above:1});
-assert.deepEqual(r.crest_to_crest.extent_cent,{below:1,within:3,above:2});
-assert.deepEqual(r.crest_to_crest.joint,{both_within:2,rate_only:2,extent_only:1,neither_within:1});
-assert.equal(r.crest_to_crest.width_comparison_cycles,6);assert.equal(r.crest_to_crest.width_deferred_fast_cycles,0);assert.equal(r.crest_to_crest.recovered_cycle_count,1);assert.equal(r.crest_to_crest.lower_period_overlap_count,2);
-assert.deepEqual(r.trough_to_trough.joint,{both_within:2,rate_only:1,extent_only:1,neither_within:1});
+assert.deepEqual(r.crest_to_crest.extent_cent,{below:0,within:1,above:1});
+assert.deepEqual(r.crest_to_crest.joint,{both_within:0,rate_only:1,extent_only:1,neither_within:0});
+assert.equal(r.measurement,'periodic-practice-range-v2');assert.equal(r.crest_to_crest.width_comparison_cycles,2);assert.equal(r.crest_to_crest.width_deferred_fast_cycles,2);assert.equal(r.crest_to_crest.width_deferred_boundary_cycles,2);assert.equal(r.crest_to_crest.recovered_cycle_count,1);assert.equal(r.crest_to_crest.lower_period_overlap_count,2);
+assert.deepEqual(r.trough_to_trough.joint,{both_within:0,rate_only:0,extent_only:0,neither_within:0});assert.equal(r.trough_to_trough.width_deferred_boundary_cycles,3);
 assert.equal(JSON.stringify(detail),copy);assert.deepEqual(JSON.parse(JSON.stringify(r)),r);
-const mixed={...detail,window:{...detail.window,guide_rate_hz:6},crest_to_crest:basis([[6,150],[8,150],[5,100]])};
+const mixed={...detail,window:{...detail.window,guide_rate_hz:5.5},crest_to_crest:basis([[5.9,150],[6,150],[5,100],[5,60]])};
 const caution=measurePeriodicPractice(mixed,target,plan,null);
-assert.equal(caution.crest_to_crest.observed_complete_cycles,3);
-assert.equal(caution.crest_to_crest.rate_hz.above,1);
+assert.equal(caution.crest_to_crest.observed_complete_cycles,4);
+assert.equal(caution.crest_to_crest.rate_hz.above,0);
 assert.equal(caution.crest_to_crest.width_comparison_cycles,2);
 assert.equal(caution.crest_to_crest.width_deferred_fast_cycles,1);
-assert.equal(caution.crest_to_crest.joint.both_within,2);
-const fastGuide=measurePeriodicPractice({...mixed,window:{...mixed.window,guide_rate_hz:7.5}},target,plan,null);
+assert.equal(caution.crest_to_crest.width_deferred_boundary_cycles,1);assert.equal(caution.crest_to_crest.joint.both_within,1);
+const fastGuide=measurePeriodicPractice({...mixed,window:{...mixed.window,guide_rate_hz:6}},target,plan,null);
 assert.equal(fastGuide.crest_to_crest.width_comparison_cycles,0);
-assert.equal(fastGuide.crest_to_crest.width_deferred_fast_cycles,3);
+assert.equal(fastGuide.crest_to_crest.width_deferred_fast_cycles,4);assert.equal(fastGuide.crest_to_crest.width_deferred_boundary_cycles,0);
+assert.equal(PERIODIC_WIDTH_MAX_RATE_EXCLUSIVE_HZ,6);
+for(const [w,expected] of [[89,'below'],[90,'uncertain'],[100,'uncertain'],[112,'within'],[181,'within'],[182,'uncertain'],[223,'above']])assert.equal(classifyPeriodicWidth(w,target.extent_cent),expected);
 const rateOnly=measurePeriodicPractice(detail,{rate_hz:{min:4,max:6}},plan,null);
 assert.equal(rateOnly.target_origin,'retrospective_or_changed');assert.equal(rateOnly.crest_to_crest.extent_cent,null);assert.equal(rateOnly.crest_to_crest.joint,null);
 assert.equal(rateOnly.crest_to_crest.lower_period_overlap_count,null);
@@ -45,11 +47,11 @@ let known=0;
 for(const rate of [2.8,3.5,5.4,8,10.2])for(const width of [30,80,250,400]){
   const frames=Array.from({length:501},(_,i)=>{const t=i/100;return {t,f:220*2**((width/2*Math.sin(2*Math.PI*rate*t+.65))/1200)}});
   const candidate={start_s:.1,end_s:4.9,rate_hz:rate,depth_cent:width},d=measureCycles(frames,candidate);
-  const b={rate_hz:{min:rate-.2,max:rate+.2},extent_cent:{min:width*.94,max:width*1.06}};
+  const b={rate_hz:{min:rate-.2,max:rate+.2},extent_cent:{min:Math.max(0,width-Math.max(20,width*.25)),max:width+Math.max(20,width*.25)}};
   const q=measurePeriodicPractice(d,b,null,null);
   for(const mode of ['crest_to_crest','trough_to_trough']){
     assert.ok(q[mode].observed_complete_cycles>8);
-    if(rate>=7.5){assert.equal(q[mode].width_comparison_cycles,0);assert.equal(q[mode].width_deferred_fast_cycles,q[mode].observed_complete_cycles);assert.equal(q[mode].joint.both_within,0)}
+    if(rate>=6){assert.equal(q[mode].width_comparison_cycles,0);assert.equal(q[mode].width_deferred_fast_cycles,q[mode].observed_complete_cycles);assert.equal(q[mode].joint.both_within,0)}
     else assert.equal(q[mode].joint.both_within,q[mode].observed_complete_cycles);
   }known++;
 }
@@ -61,8 +63,8 @@ for(const [base,rate,extent] of [[110,3.5,250],[220,5,80],[440,7.8,50],[220,10,2
   const q=measurePeriodicPractice(d,t,null,a.octaveAlternatives);
   for(const mode of ['crest_to_crest','trough_to_trough']){
     assert.equal(q[mode].observed_complete_cycles,d[mode].count);
-    assert.ok(q[mode].joint.both_within<=q[mode].width_comparison_cycles);
-    if(rate>=7.5)assert.equal(q[mode].width_comparison_cycles,0);
+    assert.ok(q[mode].joint.both_within<=q[mode].width_comparison_cycles);assert.equal(q[mode].width_comparison_cycles+q[mode].width_deferred_fast_cycles+q[mode].width_deferred_boundary_cycles,q[mode].observed_complete_cycles);
+    if(rate>=6)assert.equal(q[mode].width_comparison_cycles,0);
   }
   pcmCases.push({base,rate,extent,appDetectedCandidates:a.periodicMotion.length,crest:q.crest_to_crest,trough:q.trough_to_trough});
 }
