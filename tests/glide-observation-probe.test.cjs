@@ -30,12 +30,12 @@ for(const [base,kind,d] of [[110,'leading',.20],[330,'trailing',.45],[220,'inter
  const q=spec(kind,base,180,d,'cosine'),p=synth(q),analyzed=analyzePCM(p.x,p.sr),z=observe(analyzed.frames,contextFixed(q,'observed_endpoints'),analyzed.octaveAlternatives,analyzed.periodicMotion);
  assert.equal(z.status,'measured');near(z.duration_10_90_s,q.truth.crossing_90_s-q.truth.crossing_10_s,.025);near(z.change_cent,q.truth.to_cent-q.truth.from_cent,40);
 }
-const ids=['glideCandidate','glideStart','glideEnd','glideUseView','glideAdjustWindow','glideAnalyze','glideSeek','glideResult','glideFromNote','glideToNote','glideGoalTolerance','glideGoalHold','glideSinglePlan','glideIntervalPlan','start','offlineRun','shareBundle'];
+const ids=['glideCandidate','glideStart','glideEnd','glideUseView','glideAdjustWindow','glideAnalyze','glideSeek','glideResult','glideFromNote','glideToNote','glideGoalTolerance','glideGoalHold','glideSinglePlan','glideIntervalPlan','glideRangeWidthMin','glideRangeWidthMax','glideRangeTimeMin','glideRangeTimeMax','glideRangeHold','glideRangeTolerance','glideRangePlanEnabled','glideRangePlanStatus','glideRangeRecorded','glideRangeUsePlan','start','offlineRun','shareBundle'];
 function el(){return {children:[],value:'',textContent:'',style:{},disabled:false,replaceChildren(){this.children=[];this.value=''},append(o){this.children.push(o)}}}
 const e=Object.fromEntries(ids.map(k=>[k,el()]));
 const ui=html.slice(html.indexOf('// BEGIN GLIDE OBSERVATION UI'),html.indexOf('// END GLIDE OBSERVATION UI'));
 const h=new Function('$','document','formatPitchCenter',core+ui+`
-let offlineResult=null,running=false,detailSpan=0,detailStart=0,seek=null;function seekAnalysisEvent(e,l){seek={e,l}}
+let offlineResult=null,running=false,referenceToneBusy=false,detailSpan=0,detailStart=0,seek=null;function seekAnalysisEvent(e,l){seek={e,l}}
 return {set(r){offlineResult=r;resetGlideUI()},get(){return offlineResult?.glideObservation},busy(v){running=v;refreshGlideControls()},seek(){return seek},view(start,span){detailStart=start;detailSpan=span}}
 `)(id=>e[id],{createElement:el},c=>c.toFixed(1)+'c');
 h.set(null);assert.equal(e.glideAnalyze.disabled,true);assert.match(e.glideResult.textContent,/高密度/);

@@ -19,7 +19,7 @@ const ui=html.slice(html.indexOf('// BEGIN INPUT SUPPORT UI'),html.indexOf('// E
 const handler=html.slice(html.indexOf("$('offlineRun').onclick=async"),html.indexOf("$('offlineSave').onclick"));
 let seek=null;
 const test=new Function('$','document','AudioContext','URL','confirm','blob','seek',alg+ui+handler+`
-let running=false,referenceToneBusy=false,recordedBlob=blob,offlineResult=null,sessionMeta={periodicPracticePlan:{measurement:'declared-periodic-plan-v1',target:{rate_hz:{min:4,max:6},extent_cent:null},declared_before_recording:true}},detailUrl='';
+let running=false,referenceToneBusy=false,recordedBlob=blob,offlineResult=null,sessionMeta={glidePracticePlan:{measurement:'declared-glide-practice-plan-v1',target:{change_cent:{min:100,max:300},duration_ms:null,edge_hold_s:.1,edge_tolerance_cent:25},declared_before_recording:true},periodicPracticePlan:{measurement:'declared-periodic-plan-v1',target:{rate_hz:{min:4,max:6},extent_cent:null},declared_before_recording:true}},detailUrl='';
 function resetTargetPracticeUI(){} function renderTechniques(){renderInputSupport()}
 function drawOffline(){} function setExport(){} function setTargetPracticeControls(){}
 function refreshPracticePlanControls(){refreshInputSupportControls()} function seekAnalysisEvent(e){seek(e)}
@@ -32,14 +32,14 @@ return {get(){return offlineResult},blob(){return recordedBlob}};
   e.sens.value='0.008';
   await first;
   const previous=test.get();
-  assert.equal(previous.sensitivity,.005);assert.equal(previous.periodicPracticePlan.target.rate_hz.min,4);assert.equal(previous.inputSupport.counts.detected,0);
+  assert.equal(previous.sensitivity,.005);assert.equal(previous.glidePracticePlan.target.change_cent.min,100);assert.equal(previous.periodicPracticePlan.target.rate_hz.min,4);assert.equal(previous.inputSupport.counts.detected,0);
   assert.ok(previous.inputSupport.below_gate_high_eligible_count>180);
   assert.equal(e.sens.disabled,false);assert.equal(e.offlineSave.disabled,false);
   assert.equal(e.inputSupportRetryHigh.disabled,false);assert.match(e.offlineStatus.textContent,/音量条件未満/);
   e.inputSupportRuns.children[0].onclick();assert.ok(seek.start_s>=0);
   const retry=e.inputSupportRetryHigh.onclick();assert.equal(e.sens.value,'0.0025');assert.equal(e.sens.disabled,true);
   await retry;
-  const current=test.get();assert.equal(current.sensitivity,.0025);assert.deepEqual(current.periodicPracticePlan,previous.periodicPracticePlan);
+  const current=test.get();assert.equal(current.sensitivity,.0025);assert.deepEqual(current.glidePracticePlan,previous.glidePracticePlan);assert.deepEqual(current.periodicPracticePlan,previous.periodicPracticePlan);
   assert.ok(current.inputSupport.counts.detected>180);
   assert.equal(current.higherHarmonicAlternatives.algorithm,'contextual-higher-harmonic-v1');assert.equal(current.higherHarmonicAlternatives.events.length,0);
   assert.ok(current.sensitivityComparison.current_only>180);

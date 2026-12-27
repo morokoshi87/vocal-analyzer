@@ -395,3 +395,12 @@ python tests/paired-egg-harmonic-probe.test.py
 python tests/paired-egg-harmonic-probe.py /private/paired-exercise.wav /private/new-diagnostic-folder
 node tests/paired-egg-harmonic-compare.cjs /private/new-diagnostic-folder
 ```
+
+### 音程移動の個人練習目標（0.3.27）
+録音前/後に符号付き移動幅（cent、上行＋/下行−）と動的10–90%時間（ms）の任意範囲を指定。両端の本人指定観測条件と独立した通過根拠を満たした場合に比較する。基準が異なる既存の参考移動/目標2音の測定は保持。保留や範囲外は歌唱技術の良否の判定ではない。録音前の任意プランは `glidePracticePlan`、比較済みの結果は `glideObservation.practice_range` に保存、履歴追加は別途。
+
+```sh
+node tests/glide-practice-range.test.cjs
+node tests/glide-practice-range-probe.cjs
+node tests/glide-practice-range-probe.cjs --paired /private/paired-glide-folder 8
+```

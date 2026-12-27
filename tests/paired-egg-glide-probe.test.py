@@ -28,4 +28,10 @@ with TemporaryDirectory() as tmp:
         exact=125*2**(r["sign"]*r["extent"]*(progress-.5)/1200)
         assert np.mean(1200*np.abs(np.log2(ref[valid,1]/exact))) < 10
         assert r["masked"]<=r["direct"]<=r["n"]
+with TemporaryDirectory() as tmp:
+    folder=Path(tmp);f=folder/"test.wav";wavfile.write(f,sr,np.column_stack((mic,egg)).astype(np.float32))
+    report=p.create(f,folder,holdout=True)
+    assert len(report["conditions"])==12
+    assert {r["extent"] for r in report["conditions"]}=={85,235,430}
+    assert all(r["kind"] in ("interior_up","interior_down") for r in report["conditions"])
 print("PASS synchronized glide probe: common analytic time map, direct physical reference")

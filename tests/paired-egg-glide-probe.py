@@ -43,7 +43,7 @@ def glide_map(t,start,extent,duration,kind):
     return s,dict(kind=kind,extent=extent,start_s=a,end_s=a+duration,sign=sign)
 
 
-def create(source,output):
+def create(source,output,holdout=False):
     sr,pcm=wavfile.read(source)
     if pcm.ndim!=2 or pcm.shape[1]!=2 or not 16000<=sr<=96000:
         raise ValueError("Expected synchronized stereo WAV, microphone then EGG")
@@ -59,9 +59,9 @@ def create(source,output):
     interp=CubicSpline(np.arange(len(x))/sr,filtered,axis=0,extrapolate=False)
     conditions=[]
     for region in regions:
-        for extent in (150,300):
-            for duration in (.12,.28):
-                for kind in ("leading","trailing","interior_up","interior_down"):
+        for extent in ((85,235,430) if holdout else (150,300)):
+            for duration in ((.18,.34) if holdout else (.12,.28)):
+                for kind in (("interior_up","interior_down") if holdout else ("leading","trailing","interior_up","interior_down")):
                     s,meta=glide_map(t,region["start_s"]+.1,extent,duration,kind)
                     if s[-1]>region["end_s"]-.1:
                         raise ValueError("Insufficient selected source support")
@@ -85,13 +85,13 @@ def create(source,output):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("source",type=Path);p.add_argument("output",type=Path)
+    p.add_argument("source",type=Path);p.add_argument("output",type=Path);p.add_argument("--holdout",action="store_true")
     args=p.parse_args()
     if not args.source.is_file() or args.source.suffix.lower()!=".wav":
         p.error("Input must be a local isolated exercise WAV")
     if args.output.exists() and any(args.output.iterdir()):
         p.error("Output must be new or empty")
     args.output.mkdir(parents=True,exist_ok=True)
-    report=create(args.source,args.output)
+    report=create(args.source,args.output,args.holdout)
     (args.output/"manifest.json").write_text(json.dumps(report,indent=2))
     print(json.dumps({"selected":report["selected_regions"],"conditions":len(report["conditions"])}))
