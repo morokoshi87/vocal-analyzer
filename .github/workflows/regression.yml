@@ -35,3 +35,12 @@ jobs:
       - run: node tests/pitch-center-probe.test.cjs
       - run: node tests/target-practice-probe.test.cjs
       - run: node tests/target-practice-integration.test.cjs
+  timbre-diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.3.5 praat-parselmouth==0.4.7
+      - run: python tests/timbre-recording-probe.test.py

@@ -114,3 +114,11 @@ node tests/target-practice-probe.test.cjs
 node tests/target-practice-integration.test.cjs
 ```
 診断CSVは10ms間隔の `time_s,f0_hz`、無声は0。目標音を最寄りの音やオクターブへ自動補正しない。明示的な欠測・未観測区間は0誤差に含めず、データ不足では推定値なし。大きな跳躍・広い変動は別音程や追跡誤りの可能性を示す注意表示であり、品質の合否ではない。
+
+### 声質の録音条件依存性（ローカル診断、アプリ未実装）
+明示的に許諾された単音・基礎練習WAVを入力し、元波形と減衰、現在のF0用ブロック平均、Opus 32kbps再符号化、帯域制限のシミュレーションを同一時刻の窓で比較する。CPPS・2–4kHz/低域および4–8kHz/低域のエネルギー比・dBFSの変化を集計する。声質・生理・歌唱力の判定ではない。元のPraatで有声支持のある窓のみを使うため、囁き・フライ等には適用できない場合がある。音声も音程系列も出力しない。FFmpeg（libopus対応）、NumPy、Parselmouthが必要。
+```sh
+python -m pip install numpy==2.3.5 praat-parselmouth==0.4.7
+python tests/timbre-recording-probe.test.py
+python tests/timbre-recording-probe.py /private/exercise1.wav /private/exercise2.wav
+```
