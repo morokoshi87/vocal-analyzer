@@ -1,7 +1,7 @@
 // Local-only F0 candidate diagnosis on previously unvoiced frames.
 // Reference-labelled candidate reachability is NOT a validated recovery algorithm.
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
-const {parseReference,compare}=require('./pitch-compare.cjs');
+const {parseReference,compare,alignMutual}=require('./pitch-compare.cjs');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const source=html.slice(html.indexOf('function centeredCandidates'),html.indexOf('// A shorter period'));
 if(!source.includes('d[k]>.24')||!source.includes('return out.slice(0,8)'))throw Error('Candidate diagnostic no longer matches app');
@@ -20,7 +20,6 @@ function readWav(file){
  for(let i=0;i<x.length;i++){let v=0;for(let j=0;j<step;j++)v+=b.readFloatLE(4*(i*step+j));x[i]=v/step;}
  return {x,sr:rate/step};
 }
-function nearest(a,b){let j=0;return a.map(p=>{while(j+1<b.length&&Math.abs(b[j+1].t-p.t)<Math.abs(b[j].t-p.t))j++;return j;});}
 // Local model f(t)=f0 exp(k*t); integrate phase to u=(exp(k*t)-1)/k.
 // Evaluate original waveform at t=log(1+k*u)/k so its pitch is locally stationary.
 // Unlike a reference interpolation, this transform still needs waveform support.
@@ -72,14 +71,14 @@ function diagnose(x,sr,app,ref,referenceKind){
  const data=app.offlineAnalysis||app,frames=data.frames,gate=data.sensitivity??.005;
  if(!Number.isFinite(gate)||gate<=0||!Number.isFinite(data.sampleRate)||Math.abs(sr-data.sampleRate)>1e-6)throw Error('PCM and analysis sample rate/sensitivity mismatch');
  if(Number.isFinite(data.duration)&&Math.abs(data.duration-x.length/sr)>.03)throw Error('PCM and analysis duration mismatch');
- const ar=nearest(frames,ref),ra=nearest(ref,frames),aInfo=anchors(frames);
+ const pairs=alignMutual(frames,ref,6),aInfo=anchors(frames);
  const out={reference_kind:referenceKind,missing:0,neither:0,edge32ms:0,belowGate32ms:0,existingUnknown:0,existingEmpty:0,existingNear:0,existingOther:0,
   bySpec:Object.fromEntries(specs.map(s=>[s,{nearQ76:0,nearQ65:0,nearQ50:0,extraQ76:0,extraQ65:0}])),
   anchored:{missing:0,neither:0,priorNear50:0,shortReachable:0,warpedReachable:0,shortSelected:0,shortNear50:0,warpedSelected:0,warpedNear50:0,shortOnNeither:0,warpedOnNeither:0}};
  const rms=[],speeds=[];
  function quant(v){const a=[...v].sort((a,b)=>a-b);return a.length?[.1,.5,.9].map(p=>a[Math.min(a.length-1,Math.floor(a.length*p))]):null;}
- for(let i=0;i<frames.length;i++){
-  const p=frames[i],j=ar[i],r=ref[j];if(ra[j]!==i||Math.abs(r.t-p.t)>.00600000001||p.f>0||r.f===null)continue;
+ for(const {i,j} of pairs){
+  const p=frames[i],r=ref[j];if(p.f>0||r.f===null)continue;
   const target=r.f>0;out[target?'missing':'neither']++;
   const c=Math.round(p.t*sr),half=Math.round(sr*.016),hi=Math.ceil(sr/40);
   if(target){

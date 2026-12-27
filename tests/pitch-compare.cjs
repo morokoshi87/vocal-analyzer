@@ -55,6 +55,17 @@ function nearest(from, to, preferLater) {
     return j;
   });
 }
+// Inputs must already pass validateTimes. Shared with the gap diagnostic.
+function alignMutual(app,ref,maxDeltaMs=6){
+  const preferLater=app[0].t<=ref[0].t;
+  const ar=nearest(app,ref,preferLater),ra=nearest(ref,app,!preferLater);
+  const pairs=[];
+  for(const [i,j] of ar.entries()){
+    const dt=Math.abs(app[i].t-ref[j].t)*1000;
+    if(ra[j]===i&&dt<=maxDeltaMs+1e-8)pairs.push({i,j,dt});
+  }
+  return pairs;
+}
 function cents(a,b) { return 1200 * (Math.log2(a) - Math.log2(b)); }
 function quantile(values, p) {
   if (!values.length) return null;
@@ -72,13 +83,10 @@ function rawStats() {
 }
 function accumulate(out, app, ref, maxDeltaMs) {
   validateTimes(app,'app'); validateTimes(ref,'reference');
-  const preferLater=app[0].t<=ref[0].t;
-  const ar = nearest(app,ref,preferLater), ra = nearest(ref,app,!preferLater);
   let aligned=0;
   out.app_frames+=app.length; out.reference_frames+=ref.length;
-  for (const [i,j] of ar.entries()) {
-    const a=app[i], b=ref[j], dt=Math.abs(a.t-b.t)*1000;
-    if (ra[j]!==i || dt>maxDeltaMs+1e-8) continue;
+  for (const {i,j,dt} of alignMutual(app,ref,maxDeltaMs)) {
+    const a=app[i], b=ref[j];
     aligned++; out.aligned++; out.time_deltas.push(dt);
     // Blank reference is unknown, not evidence of silence. Null app means no f0 estimated.
     if (b.f===null) {out.reference_missing++;continue;}
@@ -154,4 +162,4 @@ if(require.main===module) {
   try {console.log(JSON.stringify(cli(process.argv.slice(2)),null,2));}
   catch(error){console.error('Pitch comparison failed: '+error.message);process.exitCode=1;}
 }
-module.exports={parseReference,compare};
+module.exports={parseReference,compare,alignMutual};

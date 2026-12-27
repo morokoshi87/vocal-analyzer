@@ -42,6 +42,11 @@ assert.equal(report.neither,2);assert.equal(report.missing,0);
 const old=diagnose(new Float32Array(sr),sr,{sampleRate:sr,frames:[{t:0,f:null},{t:.01,f:null}]},[{t:0,f:220},{t:.01,f:220}],'known');
 assert.equal(old.existingUnknown,2);assert.equal(old.existingEmpty,0);
 assert.throws(()=>diagnose(new Float32Array(sr),11025,data,[{t:0,f:0},{t:.01,f:0}],'known'),/mismatch/);
+// Both diagnostics must use the exact same alignment, including half-hop ties.
+const grid={sampleRate:sr,sensitivity:.005,frames:Array.from({length:100},(_,i)=>({t:i*.01,f:null,candidates:[]}))};
+const half=Array.from({length:96},(_,i)=>({t:.025+i*.01,f:i%2?0:220}));
+const halfReport=diagnose(new Float32Array(sr),sr,grid,half,'known');
+assert.equal(halfReport.neither,48);assert.equal(halfReport.missing,48);
 console.log('PASS warped chirp candidate recovery, anchor validity, silence/noise/click, alignment and input checks');
 
 // A known-phase FM stress suite, independent of the recorded examples.
