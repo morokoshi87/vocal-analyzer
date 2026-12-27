@@ -15,5 +15,12 @@ jobs:
           node-version: '22'
       - run: node tests/regression.cjs
       - run: node tests/replay.test.cjs
-      - run: ffmpeg -version && ffprobe -version
+      - name: Ensure FFmpeg is installed
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - run: node tests/reanalyze.test.cjs
