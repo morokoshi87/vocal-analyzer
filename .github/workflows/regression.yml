@@ -1,4 +1,4 @@
-name: Vocal Analyzer independent source diagnostic (branch only)
+name: Vocal Analyzer higher-harmonic diagnostic (branch only)
 on:
   push:
     branches:
@@ -6,54 +6,33 @@ on:
 permissions:
   contents: read
 jobs:
-  paired-egg:
+  higher-harmonic-diagnostic:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node tests/higher-harmonic-reachability-probe.cjs --synthetic
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: python -m pip install numpy==2.3.5 scipy==1.17.0 praat-parselmouth==0.4.7
-      - name: Paired exercise diagnostic (aggregate only)
-        run: |
-          set -euo pipefail
-          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; fi
-          d="$(mktemp -d)"
-          trap 'rm -rf "$d"' EXIT
-          curl -fsSL --max-time 60 --remove-on-error 'https://raw.githubusercontent.com/ElsevierSoftwareX/SOFTX-D-24-00022/5abe7ea5812288d8f56871a9e30acd095d56ade4/Test%20files/test_Voice_EGG.wav' -o "$d/egg.wav"
-          test "$(git hash-object "$d/egg.wav")" = "932dbcb98cddcf2b8fa88603645e2a377315581b"
-          python tests/paired-egg-glide-probe.py "$d/egg.wav" "$d/paired"
-          node tests/glide-edge-egg-probe.cjs "$d/paired" 1
-          node tests/glide-edge-egg-probe.cjs "$d/paired" 8
-  hfa-isolated-exercise-pilot:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: python -m pip install numpy==2.3.5 scipy==1.17.0 praat-parselmouth==0.4.7
-      - name: Selected CC BY-NC 4.0 isolated exercise pilot (aggregate only)
+      - name: Selected source analysis, no audio or frame-sequence artifacts
         run: |
           set -euo pipefail
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; fi
           d="$(mktemp -d)"
           trap 'rm -rf "$d"' EXIT
           over='https://huggingface.co/datasets/Harmonic-Frontier-Audio/Overtone_Singing_Preview/resolve/96f4d3853acec41a8eebf0a6211508bd6baf63d3/Audio'
-          sub='https://huggingface.co/datasets/Harmonic-Frontier-Audio/Subharmonic_Phonation_Vocal_Fry_Preview/resolve/b81030233e49eb289503077f33250eed95c0cf50/Audio'
-          for name in HFA_OvertoneSinging_Sustain_A3_Interval_h5toh6.wav HFA_OvertoneSinging_Sustain_Bflat3_Interval_h6toh7.wav HFA_OvertoneSinging_Sustain_D4_Glissando_h3toh8.wav HFA_OvertoneSinging_Sustain_F3_Scale_h8_h9_h10.wav; do
-            if curl -fsSL --max-time 45 --remove-on-error "$over/$name" -o "$d/$name"; then sha256sum "$d/$name"; else echo "Unavailable $name"; fi
-          done
-          for name in HFA_SubhanrmonicPhonation_Sustain_D_OSound_AlternatingFryandStandard.wav HFA_SubharmonicPhonation_Sustain_A_OSound.wav HFA_SubharmonicPhonation_Sustain_E_CycleThroughvowelsAEIOU.wav HFA_SubharmonicPhonation_Sustain_F_ESound.wav; do
-            if curl -fsSL --max-time 45 --remove-on-error "$sub/$name" -o "$d/$name"; then sha256sum "$d/$name"; else echo "Unavailable $name"; fi
-          done
-          shopt -s nullglob
+          fetch_one() {
+            name="$1"; hash="$2"
+            curl -fsSL --max-time 45 --remove-on-error "$over/$name" -o "$d/$name"
+            echo "$hash  $d/$name" | sha256sum -c -
+          }
+          fetch_one HFA_OvertoneSinging_Sustain_D4_Glissando_h3toh8.wav e0974c63e45c303b0d03f13ee2d088a74fdf956abeea756d56ccdb0a237a16f7
+          fetch_one HFA_OvertoneSinging_Sustain_A3_Interval_h5toh6.wav 5f608f469dd06fc1c0a626c7f3f02f0ce44392a653e439437ca36e6cf5c9d901
+          fetch_one HFA_OvertoneSinging_Sustain_F3_Scale_h8_h9_h10.wav ef8bd80ee60e311f7691e83b2ac54f4f3bc2f3c4c59cbf2f40f47fe0d50a9825
           args=()
           for file in "$d"/*.wav; do
             stem="${file%.wav}"
@@ -61,5 +40,4 @@ jobs:
             python tests/praat-reference.py "$file" --floor 60 > "$stem-60.csv"
             args+=("$file" "$stem-40.csv" "$stem-60.csv")
           done
-          test "${#args[@]}" -gt 0
-          node tests/extended-vocal-source-probe.cjs "${args[@]}"
+          node tests/higher-harmonic-reachability-probe.cjs "${args[@]}"
