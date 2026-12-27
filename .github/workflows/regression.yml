@@ -30,3 +30,4 @@ jobs:
       - run: node tests/voicing-benchmark.test.cjs
       - run: node tests/periodic-motion-probe.test.cjs
       - run: node tests/periodic-motion-integration.test.cjs
+      - run: node tests/f0-gap-probe.test.cjs
