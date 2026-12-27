@@ -232,3 +232,17 @@ node tests/periodic-cycle-probe.test.cjs
 node tests/periodic-cycle-integration.test.cjs
 node tests/periodic-cycle-probe.cjs /local/app.json /local/reference.csv
 ```
+
+### 時間応答と独立EGGの追加診断（本体変更なし）
+短時間のF0推定候補を現行F0に置換する3案を検証する研究用コマンドです。既知の人工信号では改善する一方、実歌唱や独立EGGとの一致は改善せず、本体には適用していません。
+
+```sh
+node tests/f0-dynamic-response-probe.test.cjs
+node tests/f0-dynamic-response-probe.cjs --grid
+node tests/f0-dynamic-response-probe.cjs --source-filter-grid
+node tests/f0-dynamic-response-probe.cjs /local/voice.wav /local/reference.csv
+python tests/egg-cycle-reference.py /local/egg.wav --rapt-json /local/rapt.json > /local/egg-reference.csv
+python tests/egg-cycle-reference.test.py
+```
+
+EGG診断にはNumPy、SciPyを使用し、録音の声帯接触信号を物理的な選択参照に用います。同期マイク/EGGの権利を確認したローカル音源を使用してください。RAPT JSONは10msフレームの4列配列（Hz、voicing、RMS、相関）。声帯接触信号は歌唱の質・知覚音高を直接示しません。
