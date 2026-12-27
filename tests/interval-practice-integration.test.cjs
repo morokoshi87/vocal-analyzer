@@ -4,7 +4,7 @@ const {measureIntervalPractice,parseNote}=require('./interval-practice-probe.cjs
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(match[1]);
 function el(){return {value:'',disabled:false,textContent:'',children:[],replaceChildren(){this.children=[]},append(x){this.children.push(x)},pause(){}}}
-const ids=['intervalPlanEnabled','intervalPlanStatus','intervalNote1','intervalNote2','intervalPlay1','intervalPlay2','intervalStart1','intervalStart2','intervalEnd1','intervalEnd2','intervalView1','intervalView2','intervalSeek1','intervalSeek2','intervalCenter','intervalCenter1','intervalCenter2','intervalPhase','intervalAnalyze','intervalResult','intervalToneStatus','start','offlineRun','motionLayer','shareBundle','audio','detailAudio'];
+const ids=['intervalHistorySaveStatus','intervalPlanEnabled','intervalPlanStatus','intervalNote1','intervalNote2','intervalPlay1','intervalPlay2','intervalStart1','intervalStart2','intervalEnd1','intervalEnd2','intervalView1','intervalView2','intervalSeek1','intervalSeek2','intervalCenter','intervalCenter1','intervalCenter2','intervalPhase','intervalAnalyze','intervalResult','intervalToneStatus','start','offlineRun','motionLayer','shareBundle','audio','detailAudio'];
 const e=Object.fromEntries(ids.map(id=>[id,el()]));e.intervalNote1.value='A3';e.intervalNote2.value='C4';e.intervalPhase.value='whole';e.motionLayer.value='legacy';
 const a=html.indexOf('// BEGIN INTERVAL PRACTICE UI'),b=html.indexOf('// END INTERVAL PRACTICE UI');
 const harness=new Function('$','document','measureIntervalPractice','parseNote',html.slice(a,b)+`
@@ -41,7 +41,7 @@ return {readIntervalPracticePlan,applyRecordedIntervalPlan,set(r){offlineResult=
  e.intervalSeek2.onclick();assert.equal(harness.seek().e.start_s,harness.get().second.start_s);assert.equal(harness.seek().layer,'legacy');
  const result=harness.get();
  assert.deepEqual(JSON.parse(JSON.stringify(result)),result);
- e.intervalPhase.value='middle';e.intervalPhase.onchange();assert.equal(harness.get(),undefined);
+ e.intervalHistorySaveStatus.textContent='saved';e.intervalPhase.value='middle';e.intervalPhase.onchange();assert.equal(harness.get(),undefined);assert.equal(e.intervalHistorySaveStatus.textContent,'');
  e.intervalAnalyze.onclick();assert.equal(harness.get().task.phase,'middle');
  assert.notEqual(harness.get().first.start_s,result.first.start_s);
  // Input changes clear old measurement but do not overwrite unrelated fields.

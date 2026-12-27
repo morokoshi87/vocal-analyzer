@@ -1280,6 +1280,7 @@ function refreshIntervalPracticeControls(){
   $('intervalCenter1').disabled=$('intervalCenter2').disabled=!chosen;refreshIntervalHistorySave();
 }
 function clearIntervalPractice(){
+  $('intervalHistorySaveStatus').textContent='';
   if(offlineResult?.targetIntervalPractice){delete offlineResult.targetIntervalPractice;$('shareBundle').disabled=true;}
   $('intervalResult').textContent=offlineResult?'2つの目標音と、時間順の重ならない単音区間を選んでください。':'高密度再解析後に比較できます。';
   refreshIntervalPracticeControls();
