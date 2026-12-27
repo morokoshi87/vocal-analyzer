@@ -338,3 +338,24 @@ node tests/periodic-history-compare.cjs /local/exercise.wav /local/reference.csv
 node tests/openglot-known-source-probe.test.cjs
 node tests/openglot-known-source-probe.cjs /local/repository-I-wav-folder
 ```
+
+### 音程移動の区間計測（Ver.0.3.24・参考）
+上部「音程移動を詳しく測る」から、本人指定の短い区間、または既存のしゃくり/フォール候補・音程中心間の候補を選んで計測します。本人指定区間は最初と最後の有声3点の中央値、中心間の候補は既存の平滑中心を参考の前後音程に使います。従来候補が出なくても本人指定区間を計測できます。
+
+- 前後の観測音程差、隣接点の最大変化、基準を越えた変化、移動の10〜90%の通過時刻・所要時間・平均方向速度を表示します。音符/発声の始終端や知覚上の滑走時間とは別です。
+- 30cent未満、欠測、速すぎる変化/跳躍、10%・90%の境界未観測や複数回通過、著しい折り返し、急変補正点への依存などは移動時間を保留。測定は3点中央値平滑・観測隣接点間の線形交差、欠測を跨がない暫定参考方式です。保留は失敗でなく、技法の分類/歌唱品質の判定ではありません。周期変動・別周期・急変補正の参考を表示します。
+- 候補の端が実際の音程変化を含み切らない場合は自分で区間を見直せます。参考計測は再解析JSONの `glideObservation` に記録し、区間や再解析を変更すると以前の参考計測は無効になります。既存F0、既存候補、履歴、自動送信は変更していません。
+
+```sh
+node tests/glide-observation-probe.test.cjs
+node tests/glide-observation-probe.cjs --analytic
+node tests/glide-observation-probe.cjs --analytic --holdout
+node tests/glide-observation-probe.cjs --controls
+node tests/glide-observation-probe.cjs --carrier /local/openglot-repository-I-wav
+node tests/glide-observation-probe.cjs --carrier /local/openglot-repository-I-wav --holdout
+node tests/glide-observation-probe.cjs --pcm-controls /local/openglot-repository-I-wav
+python tests/paired-egg-glide-probe.py /local/authorized-paired-exercise.wav /local/paired-glides
+node tests/glide-observation-probe.cjs --paired-egg /local/paired-glides 1
+node tests/glide-observation-probe.cjs --paired-egg /local/paired-glides 8
+node tests/glide-observation-probe.cjs /local/exercise.wav /local/reference.csv
+```

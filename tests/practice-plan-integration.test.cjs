@@ -16,7 +16,7 @@ class AudioMock{
 }
 let cleared=0;
 // App global running is initialized before the extracted block.
-const h=new Function('$','parseNote','clearTargetPractice','window','let running=false;function refreshHistorySave(){} function refreshIntervalPracticeControls(){} function refreshPeriodicCycleControls(){} function refreshInputSupportControls(){}'+html.slice(start,end)+`
+const h=new Function('$','parseNote','clearTargetPractice','window','let running=false;function refreshHistorySave(){} function refreshIntervalPracticeControls(){} function refreshPeriodicCycleControls(){} function refreshInputSupportControls(){} function refreshGlideControls(){}'+html.slice(start,end)+`
 return {readPracticePlan,applyRecordedPracticePlan,playPracticeReference,renderReferenceTone,refreshPracticePlanControls,
  setRunning(v){running=v;refreshPracticePlanControls()},busy(){return referenceToneBusy}};
 `)(id=>el[id],parseNote,()=>cleared++,{AudioContext:AudioMock});

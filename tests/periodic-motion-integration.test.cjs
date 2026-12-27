@@ -7,7 +7,7 @@ for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))ne
 function el(){return {children:[],textContent:'',style:{},value:'',src:'',replaceChildren(){this.children=[]},append(child){this.children.push(child)}};}
 const e=Object.fromEntries(['motionResults','techResults','motionStatus','techStatus','motionLayer','detailAudio','detailZoom','detailPosition'].map(id=>[id,el()]));
 const start=html.indexOf('function seekAnalysisEvent'),end=html.indexOf('let detailStart=',start);
-const ui=html.slice(start,end)+'\nfunction resetPeriodicCycleUI(){} function renderInputSupport(){}';
+const ui=html.slice(start,end)+'\nfunction resetPeriodicCycleUI(){} function renderInputSupport(){} function resetGlideUI(){}';
 const harness=new Function('$','document',ui+`
 let offlineResult=null,detailSpan=0,detailStart=0,calls=0;
 function drawOffline(){calls++} function renderPitchSummary(){} function renderOctaveAlternatives(){} function renderPitchCenters(){}

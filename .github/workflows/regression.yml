@@ -42,6 +42,7 @@ jobs:
       - run: node tests/periodic-practice-integration.test.cjs
       - run: node tests/periodic-practice-recording.test.cjs
       - run: node tests/periodic-history-integration.test.cjs
+      - run: node tests/glide-observation-probe.test.cjs
       - run: node tests/openglot-known-source-probe.test.cjs
       - run: node tests/f0-dynamic-response-probe.test.cjs
       - run: node tests/local-period-probe.test.cjs
@@ -72,3 +73,4 @@ jobs:
       - run: python tests/egg-cycle-reference.test.py
       - run: python tests/warped-vowel-probe.test.py
       - run: python tests/paired-egg-warp-probe.test.py
+      - run: python tests/paired-egg-glide-probe.test.py
