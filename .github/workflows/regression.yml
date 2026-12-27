@@ -15,3 +15,5 @@ jobs:
           node-version: '22'
       - run: node tests/regression.cjs
       - run: node tests/replay.test.cjs
+      - run: ffmpeg -version && ffprobe -version
+      - run: node tests/reanalyze.test.cjs
