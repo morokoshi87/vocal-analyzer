@@ -3,11 +3,11 @@ const {measureTargetPractice,parseNote}=require('./target-practice-probe.cjs');
 const {analyzePCM}=require('./reanalyze.cjs');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(match[1]);
-const ids=['targetUseView','targetAnalyze','targetStart','targetEnd','targetNote','targetIntent','targetResult','start','offlineRun','shareBundle'];
+const ids=['targetUseView','targetAnalyze','targetStart','targetEnd','targetNote','targetIntent','targetResult','targetOctaveNotice','start','offlineRun','shareBundle'];
 const elements=Object.fromEntries(ids.map(id=>[id,{value:'',disabled:false,textContent:''}]));
 const a=html.indexOf('// BEGIN TARGET PRACTICE UI'),b=html.indexOf('// END TARGET PRACTICE UI');
 const harness=new Function('$','measureTargetPractice','parseNote',html.slice(a,b)+`
-let offlineResult=null,detailSpan=0,detailStart=0,running=false;function refreshHistorySave(){}
+let offlineResult=null,detailSpan=0,detailStart=0,running=false;function refreshHistorySave(){} function formatOctaveNotice(){return ''}
 return {reset(x){offlineResult=x;resetTargetPracticeUI()},view(start,span){detailStart=start;detailSpan=span},result(){return offlineResult?.targetPractice}};
 `)(id=>elements[id],measureTargetPractice,parseNote);
 harness.reset(null);assert.equal(elements.targetAnalyze.disabled,true);

@@ -39,6 +39,8 @@ jobs:
       - run: node tests/practice-repeat-probe.test.cjs
       - run: node tests/practice-plan-integration.test.cjs
       - run: node tests/practice-history-integration.test.cjs
+      - run: node tests/octave-alternative-probe.test.cjs
+      - run: node tests/octave-alternative-integration.test.cjs
   timbre-diagnostic:
     runs-on: ubuntu-latest
     steps:
