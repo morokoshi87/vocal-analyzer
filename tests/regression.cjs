@@ -9,3 +9,16 @@ check('audio vibrato end to end',()=>{let e=detect(audio(t=>220*2**(50*Math.sin(
 console.log(count+' total tests passed');
 for(const d of [-300,300])check('interior glide '+d,()=>assert.equal(detect(make(t=>d*Math.max(0,Math.min(1,(t-.5)/.3)))).length,0));
 console.log(count+' total tests passed');
+// Glide event bounds remain trimmed; estimate total pitch change from the stable candidate endpoints.
+for(const magnitude of [200,300,500])for(const duration of [.15,.3,.5])for(const dir of [1,-1])check('glide amplitude '+magnitude+' '+duration+' '+dir,()=>{
+ const start=1.99-duration;
+ const f=dir>0?t=>Math.min(magnitude,t*magnitude/duration):t=>-Math.max(0,t-start)*magnitude/duration;
+ const events=detect(make(f)),e=events.find(e=>e.type===(dir>0?'しゃくり候補':'フォール候補'));
+ assert.ok(e);assert.equal(events.length,1);
+ assert.ok(Math.abs(e.change_cent-dir*magnitude)<=magnitude*.08);
+ assert.ok(e.estimate_start_s<=e.start_s&&e.estimate_end_s>=e.end_s);
+ assert.ok(Math.abs(e.duration_s-(e.end_s-e.start_s))<1e-9);
+});
+// Interior legato motion and a rapid jump should not become edge techniques.
+for(const dir of [1,-1])for(const delay of [.25,.5,1])check('interior negative '+dir+' '+delay,()=>assert.equal(detect(make(t=>dir*300*Math.max(0,Math.min(1,(t-delay)/.3)))).length,0));
+console.log(count+' total tests passed');
