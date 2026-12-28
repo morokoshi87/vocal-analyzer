@@ -33,7 +33,7 @@ class Recorder{
  stop(){this.state='inactive';this.ondataavailable({data:new Blob(['mock'])});queueMicrotask(()=>this.onstop())}
 }
 const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm','setTimeout',script+`
-return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipTargetSnapshot,clipTargetPairStatus,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
+return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipTargetSnapshot,clipTargetPairStatus,quickPreviousText,quickRepeatReference,quickPrevious:()=>quickPrevious,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
 (doc,{addEventListener(k,f){(winListeners[k]??=[]).push(f)},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(blob){if(blob?.type==='application/json')downloaded=blob;return 'blob:mock'},revokeObjectURL(){}},()=>true,(f,ms)=>setTimeout(f,ms===30000?0:ms));
 const hidden=()=>doc.body.classList.values.has('pitch-feedback-hidden');
 async function begin(mode){
@@ -404,11 +404,42 @@ async function end(){
  assert.equal(e('intervalPlanEnabled').checked,true);assert.match(e('quickStatus').textContent,/別の練習目標/);
  e('intervalPlanEnabled').checked=false;e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;
  e('quickLower').onclick();assert.equal(e('quickNote').value,'G#3');e('quickHigher').onclick();assert.equal(e('quickNote').value,'A3');
+ for(let i=0;i<pcm.length;i++)pcm[i]=.16*Math.sin(2*Math.PI*220*i/sr);
  e('quickFocus').value='target:center';e('guideFeedback').value='visible';now=0;
  const qStart=e('quickStart').onclick();releaseMic();await qStart;assert.ok(rig.state().running);assert.equal(e('quickCheck').disabled,true);
  await end();assert.equal(e('quickCheck').disabled,false);await e('quickCheck').onclick();
  assert.equal(e('quickResultPanel').hidden,false);assert.match(e('quickResult').textContent,/同じ高さ|半音|十分に測れません/);
  e('quickFocus').value='target:width';e('quickFocus').onchange();assert.match(e('quickResult').textContent,/揺れ|十分に測れません/);
+ // Repeat only after explicitly selecting a supported reference. No recording,
+ // history, audio pin or export is triggered by this button.
+ assert.equal(e('quickRepeat').hidden,false);
+ const firstSession=rig.state().sessionId,firstBlob=rig.currentBlob(),firstMic=mic;
+ e('quickRepeat').onclick();assert.equal(mic,firstMic);assert.equal(rig.currentBlob(),firstBlob);
+ assert.equal(e('quickPractice').scrolled,true);assert.match(e('quickStatus').textContent,/同じ音・同じ/);
+ const repeat=e('quickStart').onclick();releaseMic();await repeat;
+ assert.notEqual(rig.state().sessionId,firstSession);assert.equal(e('quickPreviousResult').hidden,true);
+ await end();await e('quickCheck').onclick();
+ assert.equal(e('quickPreviousResult').hidden,false);assert.match(e('quickPreviousResult').textContent,/前回の参考値.*揺れ/);
+ assert.match(e('quickPreviousResult').textContent,/2回の結果だけで上達は判断できません/);
+ const ref=rig.quickPrevious().reference;
+ assert.deepEqual(Object.keys(ref).sort(),['high','note','partial','session','snapshot']);
+ assert.equal(rig.clipReference(),null);
+ assert.equal(JSON.stringify(rig.json()).includes('quickPrevious'),false);
+ const current={session:rig.state().sessionId,note:ref.note,snapshot:ref.snapshot,scope:''};
+ assert.equal(rig.quickPreviousText(ref,{...current,session:ref.session},'target:center'),'');
+ assert.equal(rig.quickPreviousText(ref,{...current,note:'C4'},'target:center'),'');
+ assert.match(rig.quickPreviousText(ref,{...current,scope:'partial'},'target:center'),/直接比べない/);
+ assert.match(rig.quickPreviousText(ref,{...current,snapshot:{...ref.snapshot,duration_s:ref.snapshot.duration_s+.1}},'target:center'),/直接比べない/);
+ assert.match(rig.quickPreviousText(ref,{...current,snapshot:{...ref.snapshot,estimator:'different'}},'target:center'),/直接比べない/);
+ assert.match(rig.quickPreviousText(ref,{...current,snapshot:{...ref.snapshot,uncertain:true}},'target:center'),/十分に測れず/);
+
+ e('quickFocus').value='target:center';e('quickFocus').onchange();
+ assert.match(e('quickPreviousResult').textContent,/前回の参考値.*目標音/);
+ // A note change cancels the selected reference. A new recording taken without
+ // the repeat button must never show a stale previous value.
+ e('quickRepeat').onclick();e('quickHigher').onclick();e('quickLower').onclick();
+ const n=e('quickStart').onclick();releaseMic();await n;await end();await e('quickCheck').onclick();
+ assert.equal(e('quickPreviousResult').hidden,true);
  assert.equal(JSON.stringify([...storage]),iStorage);
  console.log('PASS quick practice: note shifts, conflicts, real recording/reanalysis, plain result, no storage');
  console.log('PASS interval A/B actual UI: two elementary pitches, middle ranges and gap, phase invalidation, octave shift held, guide, prior/current playback and privacy');

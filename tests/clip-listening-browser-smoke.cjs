@@ -67,6 +67,10 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   // does not record again, and restores the prior selected sensitivity.
   await page.evaluate(()=>window.__quickFixture='quiet');
   await page.locator('#quickFocus').selectOption('target:center');
+  const beforeRepeat=await page.evaluate(()=>window.__syntheticCount);
+  await page.locator('#quickRepeat').click();
+  assert.match(await page.locator('#quickStatus').innerText(),/同じ音・同じ/);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),beforeRepeat);
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
   await page.waitForTimeout(1900);await page.locator('#quickStop').click();
@@ -74,17 +78,23 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#quickCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
   assert.equal(await page.locator('#quickRetryHigh').isVisible(),true);
+  assert.match(await page.locator('#quickPreviousResult').innerText(),/今回は十分に測れず/);
   const micBefore=await page.evaluate(()=>window.__syntheticCount),senseBefore=await page.locator('#sens').inputValue();
   await page.locator('#quickRetryHigh').click();
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
   assert.equal(await page.locator('#quickRetryHigh').isVisible(),false);
   assert.match(await page.locator('#quickSensitivityNote').innerText(),/参考値/);
+  // High sensitivity may become supported, but it is not comparable to the
+  // previous standard-sensitivity and selected-span reference.
+  assert.match(await page.locator('#quickPreviousResult').innerText(),/前回の参考値/);
+  assert.match(await page.locator('#quickPreviousResult').innerText(),/直接比べない|十分に測れず/);
   assert.equal(await page.locator('#sens').inputValue(),senseBefore);
   assert.equal(await page.evaluate(()=>window.__syntheticCount),micBefore);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   await page.evaluate(()=>window.__syntheticContext?.close());
 
   await page.reload();
+  assert.equal(await page.locator('#quickPreviousResult').isVisible(),false);
   await page.setViewportSize({width:1280,height:720});
   await page.locator('#advancedWorkspace > summary').click();
   assert.equal(await page.locator('#start').isVisible(),true);
