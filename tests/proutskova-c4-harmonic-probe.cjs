@@ -129,7 +129,7 @@ function livePoint(s,r,ref,a,b,alt,off){
  for(const k in choices)if(choices[k])s.gates[k][big?'largeHeld':same?'correctNoteHeld':'otherHeld']++;
 }
 function run(x,rate,gate,ref60,ref90,lo=x.length/rate/2-.4,hi=x.length/rate/2+.4){
- const a=analyzePCM(x,rate,gate),st=stageStats(),ds=displayStats();
+ const a=analyzePCM(x,rate,gate,true,false),st=stageStats(),ds=displayStats();
  const step=Math.max(1,Math.floor(rate/12000)),sr=rate/step,y=new Float32Array(Math.floor(x.length/step));
  for(let i=0;i<y.length;i++){let sum=0;for(let j=0;j<step;j++)sum+=x[i*step+j];y[i]=sum/step}
  const events=[...a.octaveAlternatives.events,...a.higherHarmonicAlternatives.events];let consecutive=0;

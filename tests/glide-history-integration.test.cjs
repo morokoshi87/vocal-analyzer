@@ -17,6 +17,8 @@ const A=fixture(200),B=fixture(250),C=fixture(215),D=fixture(200,{gap:true}),E=f
 const a=make(A,'s1','same',date()),b=make(B,'s2','same',date()),c=make(C,'s3','same',date('2026-01-02')),d=make(D,'s4','same',date('2026-01-02')),e=make(E,'s5','same',date('2026-01-02'));
 assert.deepEqual(a,canonical(copy(a)));assert.equal(a.target_origin,'prospective_matched');assert.equal(a.change_comparison.status,'within_observed_range');assert.equal(b.change_comparison.status,'above_range');assert.equal(c.change_comparison.status,'boundary_deferred');assert.equal(d.status,'observation_deferred');assert.equal(e.status,'alternative_period_context');
 assert.equal(d.change_cent,null);assert.equal(e.duration_ms,null);
+const newV8=make({...A,algorithm:'centered-yin-v8-octave-continuity'},'new-v8','same',date());
+assert.equal(groups([a,newV8]).size,2);assert.deepEqual(merge([a],{schema,entries:[newV8]}).entries,[a,newV8]);
 const entries=[a,b,c,d,e],s=summary(entries);
 assert.equal(s.attempt_count,5);assert.equal(s.measured_count,3);assert.equal(s.change_goal.comparable,2);assert.equal(s.change_goal.within,1);assert.equal(s.change_goal.within_pct,50);assert.equal(s.change_goal.boundary_deferred,1);assert.equal(s.change_goal.unobserved,2);
 assert.equal(s.time_goal.comparable,3);assert.equal(s.time_goal.within,3);assert.ok(Math.abs(s.change.median-215)<1e-6);assert.ok(s.change.sd>0);

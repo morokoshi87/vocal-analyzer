@@ -28,5 +28,5 @@ allow=true;e.inputSupportRetryHigh.onclick();assert.equal(calls,1);assert.equal(
 h.set({...analyzePCM(pcm,sr,.0025),sensitivityComparison:{previous_sensitivity:.005,current_sensitivity:.0025,current_only:285,current_only_previous_below_gate:285,previous_only:0,shared_detected:0}});assert.match(e.inputSensitivityCompare.textContent,/285/);assert.equal(e.inputSupportRetryHigh.disabled,true);assert.match(e.inputSupportStatus.textContent,/高（0.0025）/);
 h.set(null);assert.equal(e.inputSensitivityCompare.textContent,'');assert.equal(e.inputSupportRuns.children.length,0);assert.equal(e.inputSupportRetryHigh.disabled,true);
 assert.ok(html.includes('inputSupport=measureInputSupport(x,sr,frames,hop,gate,buf.duration)'));
-assert.ok(html.includes("offlineResult={algorithm:'centered-yin-v7-rapid-gap-evidence',inputSupport,"));
+assert.ok(html.includes("offlineResult={algorithm:'centered-yin-v8-octave-continuity',inputSupport,"));
 console.log('PASS input support UI: no analysis, original level, seeking, busy/confirmation guards, high sensitivity retry, reset, snapshot');

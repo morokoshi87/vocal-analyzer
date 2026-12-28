@@ -6,14 +6,14 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const start = html.indexOf('function centeredCandidates');
 const end = html.indexOf('function renderPitchSummary');
 if (start < 0 || end <= start) throw Error('Offline algorithm not found in index.html');
-const { offlineFrame, trackOffline, spectralRefine, detectTechniques, summarizePitch, detectPeriodicMotion, recoverRapidPitchGaps, detectOctaveAlternatives, detectHigherHarmonicAlternatives, detectPitchCenters, measureInputSupport } =
+const { offlineFrame, trackOffline, spectralRefine, detectTechniques, summarizePitch, detectPeriodicMotion, recoverRapidPitchGaps, detectOctaveAlternatives, detectHigherHarmonicAlternatives, detectPitchCenters, measureInputSupport, correctOctaveContinuity, OCTAVE_CORRECTION_ALGORITHM } =
   new Function(html.slice(start, end) +
-    ';return {offlineFrame,trackOffline,spectralRefine,detectTechniques,summarizePitch,detectPeriodicMotion,recoverRapidPitchGaps,detectOctaveAlternatives,detectHigherHarmonicAlternatives,detectPitchCenters,measureInputSupport}')();
+    ';return {offlineFrame,trackOffline,spectralRefine,detectTechniques,summarizePitch,detectPeriodicMotion,recoverRapidPitchGaps,detectOctaveAlternatives,detectHigherHarmonicAlternatives,detectPitchCenters,measureInputSupport,correctOctaveContinuity,OCTAVE_CORRECTION_ALGORITHM}')();
 
 const algorithmMatch = html.match(/offlineResult=\{algorithm:'([^']+)'/);
 if (!algorithmMatch) throw Error('Offline algorithm identifier not found in index.html');
 
-function analyzePCM(source, sourceRate, sensitivity = .005, includeRapidRecovery = true, researchCorrection = null) {
+function analyzePCM(source, sourceRate, sensitivity = .005, includeRapidRecovery = true, includeOctaveCorrection = true) {
   if (!(source instanceof Float32Array) || !Number.isInteger(sourceRate) || sourceRate < 8000 || sourceRate > 192000 ||
       !Number.isFinite(sensitivity) || sensitivity <= 0) throw Error('Invalid PCM, sample rate or sensitivity');
   if (source.length < 1) throw Error('Empty audio');
@@ -32,14 +32,15 @@ function analyzePCM(source, sourceRate, sensitivity = .005, includeRapidRecovery
   trackOffline(frames);
   for (const frame of frames) spectralRefine(x,sr,frame);
   const gapRecoveryCount=includeRapidRecovery?recoverRapidPitchGaps(x,sr,frames,sensitivity):0;
-  // Optional diagnostic hook is local-only. Normal CLI and app-mirror calls unchanged.
-  if(researchCorrection!==null&&(!includeRapidRecovery||typeof researchCorrection!=='function'))throw Error('Invalid research correction');
-  const octaveCorrectionCount=researchCorrection?researchCorrection(x,sr,frames):0;
+  // Explicit historical controls: v6 omits rapid recovery, v7 includes
+  // rapid recovery but not the new octave correction. Default mirrors app.
+  const correct=includeRapidRecovery&&includeOctaveCorrection;
+  const octaveCorrectionCount=correct?correctOctaveContinuity(x,sr,frames):0;
   const periodicMotion=detectPeriodicMotion(frames);
   return {
-    algorithm: researchCorrection?algorithmMatch[1]+'-research-octave-continuity':includeRapidRecovery?algorithmMatch[1]:"centered-yin-v6-harmonic-evidence",
+    algorithm: correct?algorithmMatch[1]:includeRapidRecovery?'centered-yin-v7-rapid-gap-evidence':'centered-yin-v6-harmonic-evidence',
     ...(includeRapidRecovery?{gapRecoveryAlgorithm:"rapid-gap-warp-v1",gapRecoveryCount}:{}), sampleRate:sr, hopSamples:hop, sensitivity,
-    ...(researchCorrection?{octaveCorrectionCount}:{}),
+    ...(correct?{octaveCorrectionAlgorithm:OCTAVE_CORRECTION_ALGORITHM,octaveCorrectionCount}:{}),
     duration:source.length/sourceRate,
     timeReference:'decoded first audio stream, channel 0; decoder timing may differ from browser',
     frames,pitchSummary:summarizePitch(frames),techniques:detectTechniques(frames),
@@ -51,7 +52,7 @@ function analyzePCM(source, sourceRate, sensitivity = .005, includeRapidRecovery
   };
 }
 
-function analyzeFile(input, {seconds, sensitivity = .005, includeRapidRecovery = true} = {}) {
+function analyzeFile(input, {seconds, sensitivity = .005, includeRapidRecovery = true, includeOctaveCorrection = true} = {}) {
   // Local audio files only; a path beginning with a protocol is not forwarded to FFmpeg.
   const file = path.resolve(input);
   if (!fs.statSync(file).isFile()) throw Error('Input must be a local file');
@@ -71,16 +72,16 @@ function analyzeFile(input, {seconds, sensitivity = .005, includeRapidRecovery =
   if (bytes.length%4) throw Error('Truncated float PCM');
   const source = new Float32Array(bytes.length/4);
   for (let i=0;i<source.length;i++) source[i]=bytes.readFloatLE(i*4);
-  return analyzePCM(source,rate,sensitivity,includeRapidRecovery);
+  return analyzePCM(source,rate,sensitivity,includeRapidRecovery,includeOctaveCorrection);
 }
 
 if(require.main===module){
   try{
     const [input,...args]=process.argv.slice(2);
-    if(!input)throw Error('Usage: node tests/reanalyze.cjs input.wav [--seconds 15] [--sensitivity 0.005] [--baseline]');
+    if(!input)throw Error('Usage: node tests/reanalyze.cjs input.wav [--seconds 15] [--sensitivity 0.005] [--baseline | --pre-octave]');
     const options={};
     while(args.length){
-      const flag=args.shift();if(flag==="--baseline"){options.includeRapidRecovery=false;continue;}const value=args.shift();
+      const flag=args.shift();if(flag==="--baseline"){options.includeRapidRecovery=false;continue;}if(flag==="--pre-octave"){options.includeOctaveCorrection=false;continue;}const value=args.shift();
       if(!['--seconds','--sensitivity'].includes(flag)||value===undefined)throw Error('Invalid option');
       options[flag.slice(2)]=Number(value);
     }

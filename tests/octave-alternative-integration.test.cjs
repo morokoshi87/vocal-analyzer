@@ -26,14 +26,14 @@ assert.equal(evidence.events.length,1);assert.deepEqual(evidence.directions,['lo
 ui.set(r);assert.match(elements.octaveResults.children[0].textContent,/220\.0 Hz・別周期 110\.0 Hz/);
 elements.octaveResults.children[0].onclick();assert.equal(ui.click().layer,'legacy');
 assert.equal(ui.click().e.start_s,evidence.events[0].start_s);
-assert.match(ui.notice(r,{start_s:.2,end_s:.8}),/元の推定音程のまま/);
+assert.match(ui.notice(r,{start_s:.2,end_s:.8}),/この参考計測だけでは音程を変更しません/);
 assert.equal(ui.notice(r,{start_s:2,end_s:3}),'');
 assert.equal(ui.notice({}, {start_s:0,end_s:2}),'');
 assert.equal(ui.notice({octaveAlternatives:null}, {start_s:0,end_s:2}),'');
 // Same PCM input, same sampling, actual algorithm result used unchanged.
 const full=analyzePCM(pcm,sr);assert.deepEqual(full.octaveAlternatives,detectOctaveAlternatives(pcm,sr,full.frames,full.hopSamples/sr));
 assert.deepEqual(JSON.parse(JSON.stringify(full.octaveAlternatives)),full.octaveAlternatives);
-assert.equal(full.algorithm,'centered-yin-v7-rapid-gap-evidence');
+assert.equal(full.algorithm,'centered-yin-v8-octave-continuity');
 assert.equal(classify(100,100,100),'all_within_25');assert.equal(classify(200,100,100),'app_octave_higher_than_both');
 assert.equal(classify(100,200,200),'app_octave_lower_than_both');assert.equal(classify(50,50,100),'floors_octave_disagree');
 assert.equal(classify(null,100,100),'not_joint_voiced');

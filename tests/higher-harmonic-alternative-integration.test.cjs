@@ -25,7 +25,7 @@ function wave(mixed){
  assert.deepEqual(r,detectHigherHarmonicAlternatives(x,sr,a.frames,a.hopSamples/sr));
  const progress=[];assert.deepEqual(await detectHigherHarmonicAlternativesAsync(x,sr,a.frames,a.hopSamples/sr,v=>progress.push(v)),r);
  assert.equal(progress.at(-1),1);assert.equal(JSON.stringify(a.frames),before);
- assert.equal(a.algorithm,'centered-yin-v7-rapid-gap-evidence');
+ assert.equal(a.algorithm,'centered-yin-v8-octave-continuity');
  assert.ok(r.events.every(e=>e.ratio>=3&&e.ratio<=8&&e.start_s>=0&&e.end_s<=d&&e.frame_count>=5&&e.normalized_peak>=.015));
  assert.equal(analyzePCM(wave(false),sr).higherHarmonicAlternatives.events.length,0);
  const pure=Float32Array.from({length:sr*d},(_,i)=>.15*Math.sin(2*Math.PI*f*5*i/sr));

@@ -26,6 +26,8 @@ assert.deepEqual(canonical(copy(a)),a);assert.equal(a.target_origin,'prospective
 assert.equal(a.crest_to_crest.width_comparison_cycles,2);assert.equal(a.crest_to_crest.recovered_cycle_count,1);assert.equal(a.crest_to_crest.lower_period_overlap_count,1);
 assert.equal(b.crest_to_crest.width_deferred_fast_cycles,6);assert.equal(c.crest_to_crest.width_deferred_boundary_cycles,3);assert.equal(c.crest_to_crest.lower_period_overlap_count,null);
 assert.equal(d.crest_to_crest.rate_median_hz,null);
+const newV8=make({...A,algorithm:'centered-yin-v8-octave-continuity'},'new-v8','same',date());
+assert.equal(groups([a,newV8]).size,2);assert.deepEqual(merge([a],{schema,entries:[newV8]}).entries,[a,newV8]);
 const entries=[a,b,c,d],s=summary(entries,'crest_to_crest');
 assert.equal(s.attempt_count,4);assert.equal(s.observed_attempt_count,3);assert.equal(s.rate.attempt_count,3);
 assert.equal(s.rate.mean_within_pct,(50+100+100)/3);assert.equal(s.extent.mean_within_pct,50);assert.equal(s.extent.attempt_count,1);

@@ -23,6 +23,8 @@ assert.equal(summary([d]).interval.count,0);assert.equal(summary([d]).interval.s
 assert.equal(summary([d]).interval.mean_abs_center_error_cent,null);
 assert.equal(summary([c]).no_caution_paired.count,0);assert.equal(summary([c]).interval.mean_abs_center_error_cent,0);near(summary([c]).first.mean_abs_center_error_cent,1200);
 assert.equal(days(entries,d=>d.slice(0,10)).length,2);
+const oldV7=makeEntry(0,0,'old-v7','same',task(),{algorithm:'centered-yin-v7-rapid-gap-evidence'}),newV8=makeEntry(0,0,'new-v8','same',task(),{algorithm:'centered-yin-v8-octave-continuity'});
+assert.equal(groups([oldV7,newV8]).size,2);assert.deepEqual(merge([oldV7],{schema,entries:[newV8]}).entries,[oldV7,newV8]);
 assert.equal(groups([a,makeEntry(0,0,'1','different'),makeEntry(0,0,'2','same',task('middle')),makeEntry(0,0,'3','same',task('whole','C4','A3')),makeEntry(0,0,'4','same',task(),{sensitivity:.008})]).size,5);
 const plan={measurement:'declared-interval-plan-v1',declared_before_recording:true,tuning_a4_hz:440,first_target_hz:220,second_target_hz:parseNote('C4')};
 const pre=makeEntry(0,0,'pre','same',task(),{intervalPracticePlan:plan});assert.equal(pre.target_origin,'prospective_matched');assert.equal(groups([a,pre]).size,2);assert.equal(makeEntry(0,0,'edited','same',task(),{intervalPracticePlan:{...plan,second_target_hz:440}}).target_origin,'retrospective');

@@ -13,6 +13,10 @@ function offline(c,start=0,end=1,intent='steady',hz=220,extra={}){
 }
 const entry=(c,id,condition='same',...args)=>make(offline(c,...args),id,condition,new Date('2026-01-01'));
 const a=entry(30,'record1'),b=entry(-30,'record2'),n=entry(null,'record3');
+const historical=entry(0,'old-v7','same',0,1,'steady',220,{algorithm:'centered-yin-v7-rapid-gap-evidence'}),current=entry(0,'new-v8','same',0,1,'steady',220,{algorithm:'centered-yin-v8-octave-continuity'});
+assert.equal(groups([historical,current]).size,2);assert.throws(()=>summary([historical,current],'middle'));
+const stored=mergeHistory([historical],{schema:'practice-history-v1',entries:[current]});
+assert.deepEqual(stored.entries,[historical,current]);assert.equal(stored.added,1);assert.equal(stored.skipped,0);
 const trials=[a,b,n];assert.equal(read(storage).length,0);write(storage,trials);assert.deepEqual(read(storage),trials);
 let s=summary(read(storage),'middle');assert.equal(s.attempt_count,3);assert.equal(s.measured_count,2);
 assert.ok(Math.abs(s.all_measured.mean_abs_center_error_cent-30)<1e-6);assert.ok(Math.abs(s.all_measured.sample_sd_cent-Math.sqrt(1800))<1e-6);

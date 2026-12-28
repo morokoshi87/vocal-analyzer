@@ -4,7 +4,7 @@
 // change. Reference is used only for evaluation, never to choose F0.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {html,voiced,dist,nearest,filesFor,referencesFor,readResampled}=require('./quick-live-probe-input.cjs');
-const {analyzePCM}=require('./reanalyze.cjs'),{applyOctaveContinuityCandidate}=require('./octave-continuity-candidate.cjs');
+const {analyzePCM}=require('./reanalyze.cjs');
 const {waveCandidate,runSupport,rejectNewJumpBlocks,variantStats,variantPoint,continuity}=require('./proutskova-c4-harmonic-probe.cjs');
 const {loadFiles,median}=require('./proutskova-c4-probe.cjs');
 const {measureCycles}=require('./periodic-cycle-probe.cjs');
@@ -100,8 +100,8 @@ function advanced(x,rate,base,next,r1,r2,target,out){
  }
 }
 function compare(x,rate,gate,r1,r2,target,stats){
- const t0=performance.now(),base=analyzePCM(x,rate,gate),t1=performance.now();
- const next=analyzePCM(x,rate,gate,true,applyOctaveContinuityCandidate),t2=performance.now();
+ const t0=performance.now(),base=analyzePCM(x,rate,gate,true,false),t1=performance.now();
+ const next=analyzePCM(x,rate,gate),t2=performance.now();
  stats.recordings++;stats.timingMs.baseline+=Math.round(t1-t0);stats.timingMs.candidate+=Math.round(t2-t1);
  stats.correctedFrames+=next.octaveCorrectionCount;stats.correctedRecordings+=+(next.octaveCorrectionCount>0);
  assert.deepEqual(next.inputSupport,base.inputSupport);

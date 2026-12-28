@@ -68,7 +68,7 @@ function doQuick(a){
   highEligible:allowHigh(a,whole,p),reason:selected?.warning||'',scope:p||r};
 }
 function run(x,rate,gate,ref60,ref90){
- const a=analyzePCM(x,rate,gate),q=doQuick(a),live=liveProbe(gate),N=8192,hop=Math.round(rate*.02);
+ const a=analyzePCM(x,rate,gate,true,false),q=doQuick(a),live=liveProbe(gate),N=8192,hop=Math.round(rate*.02);
  const lo=x.length/rate/2-.4,hi=x.length/rate/2+.4;
  const tables={offline:stats(),liveAll:stats(),live95:stats(),selectedFrames:stats()};
  const referenceHz=[],appHz=[],selectionRef=[];

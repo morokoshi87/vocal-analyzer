@@ -22,6 +22,8 @@ assert.equal(pair(a,b),'same');assert.ok(Object.isFrozen(a));assert.ok(!Object.v
 const differentIntent=take(analytic(),{...task,intent:'vibrato'});
 const differentTarget=take(analytic(),{...task,target_hz:230});
 const differentEstimator=take(analytic(),task,{sensitivity:.003});
+const newEstimator=take(analytic(),task,{algorithm:'centered-yin-v8-octave-continuity'});
+assert.equal(pair(a,newEstimator),'different');
 const differentPlan=take(analytic(),task,{practicePlan:{declared_before_recording:true,target_hz:220,intent:'steady',tuning_a4_hz:440}});
 for(const x of [differentIntent,differentTarget,differentEstimator,differentPlan,take(analytic(),{...task,end_s:1.3})])assert.equal(pair(a,x),'different');
 assert.equal(pair(a,take(analytic(),{...task,end_s:1.21})),'same'); // within one hop

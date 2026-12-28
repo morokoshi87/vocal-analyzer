@@ -12,6 +12,8 @@ const base={...meta,algorithm:'centered-yin-v7-rapid-gap-evidence',sampleRate:12
 assert.deepEqual(c.rangeHistoryPlan(meta),{note_midi:57,intent:'steady'});assert.equal(c.rangeHistoryPlan({...meta,periodicPracticePlan:{}}),null);
 assert.equal(c.rangeHistoryPlan({practicePlan:{...meta.practicePlan,target_hz:221}}),null);
 const e=c.rangeHistoryEntry(base,meta,'session-a','あ・2秒',settings,report,now);assert.equal(e.observation.status,'supported');assert.ok(Math.abs(e.observation.longest_s-2)<1e-7);assert.equal(e.effort_timing,'before_analysis');assert.equal(e.discomfort_timing,'after_analysis');assert.equal(JSON.stringify(e).includes('frames'),false);
+const newV8=c.rangeHistoryEntry({...base,algorithm:'centered-yin-v8-octave-continuity'},meta,'new-v8','あ・2秒',settings,report,now);
+assert.equal(c.rangeHistoryGroups([e,newV8]).size,2);assert.deepEqual(c.rangeHistoryMerge([e],{schema:c.RANGE_HISTORY_SCHEMA,entries:[newV8]}).entries,[e,newV8]);
 const short=c.rangeHistoryEntry({...base,frames:frames.map((p,i)=>({...p,f:i<50?220:null}))},meta,'session-b','あ・2秒',settings,none,now);assert.equal(short.observation.status,'short_observation');
 const withhold=c.rangeHistoryEntry({...base,higherHarmonicAlternatives:{events:[{start_s:0,end_s:2}]}},meta,'session-c','あ・2秒',settings,none,now);assert.equal(withhold.observation.status,'withheld');
 const unavailable=c.rangeHistoryEntry({...base,higherHarmonicAlternatives:null},meta,'session-d','あ・2秒',settings,report,now);assert.equal(unavailable.observation.status,'alternative_evidence_unavailable');assert.equal(unavailable.observation.longest_s,null);
