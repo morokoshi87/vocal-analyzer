@@ -56,3 +56,4 @@ h.set(null);assert.equal(e.glideSeek.disabled,true);assert.equal(h.get(),undefin
 assert.ok(html.includes('glideSnapshot!==offlineResult?.glideObservation'));
 assert.ok(html.includes('offlineResult?.periodicCycleDetail||offlineResult?.glideObservation'));
 console.log('PASS glide observation: '+known+' analytic shapes, independent PCM, explicit support and uncertainty, UI reset/seek/share');
+require('./glide-independent-scale-windows.cjs').selfTest();

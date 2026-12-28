@@ -48,6 +48,12 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
        osc.frequency.exponentialRampToValueAtTime(261.625565,begin+1.75);
        gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);gain.gain.setValueAtTime(0,begin+3.05);
      }else if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
+     else if(window.__quickFixture==='zero'){gain.gain.value=0}
+     else if(window.__quickFixture==='noise'){
+       gain.gain.value=0;let seed=12345;const buffer=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),data=buffer.getChannelData(0);
+       for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=(seed/2**32*2-1)*.04}
+       const noise=ac.createBufferSource();noise.buffer=buffer;noise.loop=true;noise.connect(dest);noise.start();
+     }
      else if(window.__quickFixture){const begin=ac.currentTime;gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.65);gain.gain.setValueAtTime(0,begin+2.1)}
      osc.start();
      window.__syntheticContext=ac;return dest.stream;
@@ -60,11 +66,15 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
   assert.equal(await page.locator('#start').isVisible(),false);
   assert.equal(await page.locator('#quickStart').isVisible(),true);
+  assert.equal(await page.locator('#quickMic').isVisible(),false);
   await page.evaluate(()=>window.__quickFixture=true);
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
   assert.equal(await page.locator('#quickCheck').isEnabled(),false);
-  await page.waitForTimeout(2850);await page.locator('#quickStop').click();
+  assert.equal(await page.locator('#quickMic').isVisible(),true);
+  assert.match(await page.locator('#quickMic').innerText(),/周りの音にも反応.*無理に声を大きく/s);
+  await Promise.all([page.waitForTimeout(2850),page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('音に反応しています'))]);
+  await page.locator('#quickStop').click();assert.equal(await page.locator('#quickMic').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
   await page.locator('#quickCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
@@ -105,7 +115,9 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.evaluate(()=>window.__syntheticCount),beforeRepeat);
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
-  await page.waitForTimeout(1900);await page.locator('#quickStop').click();
+  // Quiet input can still trigger the mic hint while the normal pitch gate holds.
+  await Promise.all([page.waitForTimeout(1900),page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('音に反応しています'))]);
+  await page.locator('#quickStop').click();assert.equal(await page.locator('#quickMic').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
   await page.locator('#quickCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
@@ -145,7 +157,9 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#quickPairStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
   assert.equal(await page.locator('#quickMode').isEnabled(),false);
-  await page.waitForTimeout(3730);await page.locator('#quickPairStop').click();
+  assert.equal(await page.locator('#quickPairMic').isVisible(),true);assert.equal(await page.locator('#quickMic').isVisible(),false);
+  await Promise.all([page.waitForTimeout(3730),page.waitForFunction(()=>document.querySelector('#quickPairMicText').textContent.includes('音に反応しています'))]);
+  await page.locator('#quickPairStop').click();assert.equal(await page.locator('#quickPairMic').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
   await page.locator('#quickPairCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
@@ -183,7 +197,9 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    await page.evaluate(v=>window.__quickFixture=v,fixture);await page.locator('#quickPeriodicStart').click();
    await page.waitForFunction(()=>document.querySelector('#quickPeriodicStatus').textContent.includes('録音中'));
    assert.equal(await page.locator('#quickMode').isEnabled(),false);
-   await page.waitForTimeout(3700);await page.locator('#quickPeriodicStop').click();
+   assert.equal(await page.locator('#quickPeriodicMic').isVisible(),true);
+   await Promise.all([page.waitForTimeout(3700),page.waitForFunction(()=>document.querySelector('#quickPeriodicMicText').textContent.includes('音に反応しています'))]);
+   await page.locator('#quickPeriodicStop').click();assert.equal(await page.locator('#quickPeriodicMic').isVisible(),false);
    await page.waitForFunction(()=>!document.querySelector('#quickPeriodicCheck').disabled);await page.locator('#quickPeriodicCheck').click();
    await page.waitForFunction(()=>!document.querySelector('#quickPeriodicResultPanel').hidden,{},{timeout:20000});
    assert.equal(await page.locator('#quickMode').isEnabled(),true);
@@ -223,7 +239,9 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.evaluate(()=>window.__quickFixture='glide');await page.locator('#quickPairStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
   assert.equal(await page.locator('#quickMode').isEnabled(),false);
-  await page.waitForTimeout(3500);await page.locator('#quickPairStop').click();
+  assert.equal(await page.locator('#quickPairMic').isVisible(),true);
+  await Promise.all([page.waitForTimeout(3500),page.waitForFunction(()=>document.querySelector('#quickPairMicText').textContent.includes('音に反応しています'))]);
+  await page.locator('#quickPairStop').click();assert.equal(await page.locator('#quickPairMic').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
   await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
   assert.match(await page.locator('#quickPairResult').innerText(),/録音時の見本音：A3 → C4.*半音上がりました.*中央80%/s);
@@ -241,6 +259,22 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.evaluate(()=>window.__syntheticContext?.close());
   console.log('PASS simplified continuous glide, shared controls and isolated recording intent, no fake goal or history, mobile layout');
   await page.locator('#quickMode').selectOption('single');
+  // A separate real MediaRecorder fixture distinguishes no response and
+  // noise; a mic response must not make an unsupported pitch look measured.
+  for(const [fixture,expected] of [['zero','小さい'],['noise','音に反応しています']]){
+   await page.evaluate(v=>window.__quickFixture=v,fixture);
+   await page.locator('#quickStart').click();
+   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+   await Promise.all([page.waitForTimeout(1600),page.waitForFunction(v=>document.querySelector('#quickMicText').textContent.includes(v),expected)]);
+   const micBounds=await page.locator('#quickMic').evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
+   assert.ok(micBounds.left>=-1&&micBounds.right<=361);
+   await page.locator('#quickStop').click();assert.equal(await page.locator('#quickMic').isVisible(),false);
+   await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
+   await page.locator('#quickCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+   assert.match(await page.locator('#quickOutcome').innerText(),/十分に測れません/);
+   await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
+  }
+  console.log('PASS mic response hint for all quick modes, quiet and noise are not pitch success, zero and stop reset');
   // Only this isolated negative fixture rejects mic permission and returns
   // zero audio chunks. Production browser tests above still use native
   // MediaRecorder and decode. Native phone hardware is not covered.
@@ -250,7 +284,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   });
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音を開始できません'));
-  assert.equal(await page.locator('#quickStart').isEnabled(),true);
+  assert.equal(await page.locator('#quickStart').isEnabled(),true);assert.equal(await page.locator('#quickMic').isVisible(),false);
   await page.evaluate(()=>{
    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:window.__previousTestMic,configurable:true});
    window.MediaRecorder=class {
@@ -264,7 +298,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#quickStop').click();await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音の音声データがありません'));
   assert.equal(await page.locator('#quickCheck').isEnabled(),false);assert.equal(await page.locator('#quickListen').isEnabled(),false);
   assert.equal(await page.locator('#shareAudio').isEnabled(),false);assert.equal(await page.locator('#audio').getAttribute('src'),null);
-  assert.equal(await page.locator('#quickStart').isEnabled(),true);assert.equal(await page.locator('#quickResultPanel').isVisible(),false);
+  assert.equal(await page.locator('#quickStart').isEnabled(),true);assert.equal(await page.locator('#quickResultPanel').isVisible(),false);assert.equal(await page.locator('#quickMic').isVisible(),false);
   await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
   console.log('PASS denial and empty recording fault simulation, no stale audio or bogus result');
 

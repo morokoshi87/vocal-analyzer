@@ -7,6 +7,7 @@ const logic=html.slice(html.indexOf('// BEGIN PERIODIC PRACTICE\n'),html.indexOf
 const ui=html.slice(html.indexOf('// BEGIN PERIODIC PRACTICE UI'),html.indexOf('// END PERIODIC PRACTICE UI'));
 const glideCore=html.slice(html.indexOf('// BEGIN GLIDE OBSERVATION\n'),html.indexOf('// END GLIDE OBSERVATION\n'));
 const glideUI=html.slice(html.indexOf('// BEGIN GLIDE OBSERVATION UI'),html.indexOf('// END GLIDE OBSERVATION UI'));
+const micUI=html.slice(html.indexOf('// BEGIN QUICK MIC RESPONSE'),html.indexOf('// END QUICK MIC RESPONSE'));
 const handler=html.slice(html.indexOf("$('start').onclick=async"),html.indexOf("$('stop').onclick="));
 const els=new Map();
 function $(id){if(!els.has(id))els.set(id,{value:'',checked:false,disabled:false,style:{},textContent:'',children:[],pause(){},load(){},removeAttribute(){},getContext(){return {clearRect(){}}},scrollIntoView(){this.scrolled=true},replaceChildren(){this.children=[]}});return els.get(id)}
@@ -16,7 +17,7 @@ const stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
 const nav={mediaDevices:{getUserMedia:async()=>{micCalls++;await Promise.resolve();return stream}}};
 class Audio{constructor(){this.sampleRate=12000;this.state='running'}async resume(){}createAnalyser(){return {}}createMediaStreamSource(){return {connect(){}}}async close(){}}
 class Recorder{constructor(){}start(){started++}}
-const rig=new Function('$','navigator','AudioContext','MediaRecorder','URL','requestAnimationFrame','performance',logic+ui+glideCore+glideUI+handler+`
+const rig=new Function('$','navigator','AudioContext','MediaRecorder','URL','requestAnimationFrame','performance',logic+ui+glideCore+glideUI+micUI+handler+`
 let running=false,referenceToneBusy=false,offlineResult=null,recordedBlob=null,sessionId='',sessionMeta={},recordStart=0,captureIssue='',detailStart=0,detailSpan=0,detailUrl='',stream,ctx,an,rec,raf,last=0,t0=0,
  chunks=[],points=[],markers=[],activeMarker=null,anchor=null,pending=[],rejected=0,url='';
 let recordedPitchDisplayMode=null;function readPracticeFeedbackMode(){return "visible"} function refreshPracticeGuide(){}
@@ -46,6 +47,6 @@ return {get(){return sessionMeta},running(){return running}};
   assert.deepEqual(meta.glidePracticePlan,{measurement:'declared-glide-practice-plan-v1',target:{change_cent:{min:100,max:300},duration_ms:null,edge_hold_s:.1,edge_tolerance_cent:25},declared_before_recording:true});
   assert.match($('glideRangeRecorded').textContent,/100〜300cent/);assert.equal(meta.practicePlan.target_hz,220);assert.equal(meta.intervalPracticePlan.second_hz,330);
   assert.match($('periodicRecordedPlan').textContent,/4〜6Hz/);
-  assert.equal(started,1);assert.equal(rig.running(),true);
+  assert.equal(started,1);assert.equal(rig.running(),true);assert.equal($('quickMic').hidden,false);assert.match($('quickMicText').textContent,/確認中/);
   console.log('PASS actual recording-start handler: validation before mic, frozen periodic plan, independent other plans, mock recorder');
 })().catch(e=>{console.error(e);process.exitCode=1});
