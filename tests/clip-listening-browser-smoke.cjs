@@ -156,6 +156,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.deepEqual(errors,[]);
   console.log('PASS actual Chrome periodic A/B: measured FM intervals, mismatch refusal, old/new source playback and fast width hold');
   // Two more original, isolated tones with opposite directed pitch glides.
+  await page.setViewportSize({width:390,height:844});
   await page.locator('#guideTask').selectOption('glide');await page.locator('#guidePrepare').click();
   async function glideRecording(){
    await page.locator('#start').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('測定中'));
@@ -176,6 +177,16 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   const gb=await page.locator('#clipMeasurementStatus').innerText();
   assert.match(gb,/参照A：音程移動/);assert.match(gb,/現在B：音程移動/);assert.match(gb,/符号付き幅 -([23][0-9]{2})\.[0-9]cent/);
   assert.match(gb,/移動方向.*異なります/);
+  // Check the new controls and summary in narrow mobile-size layouts
+  // without using the user's physical device or a real microphone.
+  for(const width of [390,360]){
+   await page.setViewportSize({width,height:844});
+   for(const id of ['guideCompare','glideClipCompare','clipUseGlide','clipPinGlide','clipMeasurementStatus']){
+    const bounds=await page.locator('#'+id).evaluate(e=>({left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right,visible:e.getBoundingClientRect().width>0,scroll:e.scrollWidth,client:e.clientWidth}));
+    assert.ok(bounds.visible&&bounds.left>=-1&&bounds.right<=width+1,id+' clipped horizontally at '+width+': '+JSON.stringify(bounds));
+    if(id==='clipMeasurementStatus')assert.ok(bounds.scroll<=bounds.client+1,'summary horizontal overflow '+width);
+   }
+  }
   const nG=await page.evaluate(()=>window.__testStarts.length);
   await page.locator('#clipRefPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();
   await page.locator('#clipPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();

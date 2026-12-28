@@ -228,7 +228,7 @@ async function end(){
  // the old recording metadata. Different selection never silently copies it.
  await e('guideAnalyze').onclick();
  e('targetNote').value='A3';e('targetIntent').value='steady';e('targetStart').value='.2';e('targetEnd').value='1.2';e('targetAnalyze').onclick();
- assert.equal(e('clipPinMeasured').disabled,true);e('targetClipCompare').onclick();assert.equal(e('clipListeningPanel').scrolled,true);assert.equal(e('clipPinMeasured').disabled,false);
+ assert.equal(e('clipPinMeasured').disabled,true);selectTask('target');assert.equal(e('guideCompare').disabled,false);e('guideCompare').onclick();selectTask('steady');assert.equal(e('guideCompare').hidden,true);assert.equal(e('clipListeningPanel').scrolled,true);assert.equal(e('clipPinMeasured').disabled,false);
  const originalAnalysis=JSON.stringify(rig.json()),originalStorage=JSON.stringify([...storage]);
  e('clipPinMeasured').onclick();const captured=rig.clipReference(),snap=captured.measurement;
  assert.ok(Object.isFrozen(snap));assert.equal(snap.target_hz,220);assert.equal(snap.duration_s,1);
@@ -284,7 +284,7 @@ async function end(){
  assert.equal(e('periodicClipCompare').disabled,true);
  e('cycleCandidate').value='0';e('cycleCandidate').onchange();e('cycleAnalyze').onclick();
  assert.equal(e('periodicClipCompare').disabled,false);assert.equal(e('clipPinPeriodic').disabled,true);
- e('periodicClipCompare').onclick();
+ selectTask('periodic');assert.equal(e('guideCompare').disabled,false);e('guideCompare').onclick();selectTask('steady');
  const periodicA=rig.state().analysis.periodicCycleDetail;
  assert.equal(+e('clipStart').value,periodicA.window.start_s);assert.equal(+e('clipEnd').value,periodicA.window.end_s);
  assert.equal(e('clipPinPeriodic').disabled,false);
