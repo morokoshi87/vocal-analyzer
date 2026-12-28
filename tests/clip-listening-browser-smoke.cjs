@@ -151,6 +151,8 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
   assert.match(await page.locator('#quickPairResult').innerText(),/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
   assert.match(await page.locator('#quickPairScope').innerText(),/実際に2つの音/);
+  assert.match(await page.locator('#quickPairNextText').innerText(),/同じ2音/);assert.equal(await page.locator('#quickPairListen').isVisible(),false);assert.equal(await page.locator('#quickPairReviewListen').isVisible(),true);
+  assert.equal(await page.locator('#quickPairNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickPairResult').getBoundingClientRect().top),true);
   await page.locator('#quickPairHigher').click();
   assert.notEqual(await page.locator('#quickPairNote1').inputValue(),'A3');
   assert.match(await page.locator('#quickPairResult').innerText(),/A3 → E4/);
@@ -189,6 +191,8 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await quickPeriodicRecord('periodicSlow');
   assert.match(await page.locator('#quickPeriodicResult').innerText(),/録音時の見本音：A3.*1秒あたり約/s);
   assert.match(await page.locator('#quickPeriodicScope').innerText(),/録音全体の判定ではありません/);
+  assert.match(await page.locator('#quickPeriodicNextText').innerText(),/揺れの速さ/);assert.equal(await page.locator('#quickPeriodicListen').isVisible(),false);
+  assert.equal(await page.locator('#quickPeriodicNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickPeriodicFocus').getBoundingClientRect().top),true);
   await page.locator('#quickPeriodicFocus').selectOption('width');assert.match(await page.locator('#quickPeriodicResult').innerText(),/半音分/);
   await page.locator('#quickPeriodicHigher').click();assert.notEqual(await page.locator('#quickPeriodicNote').inputValue(),'A3');
   assert.match(await page.locator('#quickPeriodicResult').innerText(),/録音時の見本音：A3/);
@@ -201,7 +205,9 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.evaluate(()=>window.__syntheticContext?.close());
   await quickPeriodicRecord('periodicFast');
   assert.match(await page.locator('#quickPeriodicResult').innerText(),/幅の表示を保留/);
-  await page.locator('#quickPeriodicFocus').selectOption('rate');assert.match(await page.locator('#quickPeriodicResult').innerText(),/1秒あたり約/);
+  assert.equal(await page.locator('#quickPeriodicShowRate').isVisible(),true);assert.match(await page.locator('#quickPeriodicNextText').innerText(),/再録音は不要/);
+  const fastCount=await page.evaluate(()=>window.__syntheticCount);await page.locator('#quickPeriodicShowRate').click();
+  assert.equal(await page.locator('#quickPeriodicFocus').inputValue(),'rate');assert.match(await page.locator('#quickPeriodicResult').innerText(),/1秒あたり約/);assert.equal(await page.evaluate(()=>window.__syntheticCount),fastCount);
   for(const id of ['quickPeriodicPane','quickPeriodicNote','quickPeriodicTone','quickPeriodicStart','quickPeriodicStop','quickPeriodicCheck','quickPeriodicResultPanel','quickPeriodicDetails']){
    const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
    assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));
@@ -221,7 +227,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
   await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
   assert.match(await page.locator('#quickPairResult').innerText(),/録音時の見本音：A3 → C4.*半音上がりました.*中央80%/s);
-  assert.match(await page.locator('#quickPairScope').innerText(),/前後の測れなかった部分/);
+  assert.match(await page.locator('#quickPairScope').innerText(),/前後の測れなかった部分/);assert.match(await page.locator('#quickPairNextText').innerText(),/録音を聞く.*意図して高さ/s);
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#glideRangePlanEnabled').isChecked(),false);
   await page.locator('#quickPairHigher').click();assert.match(await page.locator('#quickPairResult').innerText(),/A3 → C4/);
   const glideRecordCount=await page.evaluate(()=>window.__syntheticCount);await page.locator('#quickPairRepeat').click();

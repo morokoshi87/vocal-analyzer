@@ -18,15 +18,21 @@ const block=k=>between('// BEGIN '+k,'// END '+k);
 // Execute the actual app's snapshot, next-focus and render functions, not
 // a separately maintained translation or handwritten reproduction of advice.
 const app=new Function([
- between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),block('PERIODIC PRACTICE'),
- ...['CLIP TARGET SNAPSHOT','CLIP PERIODIC SNAPSHOT','CLIP GLIDE SNAPSHOT','CLIP INTERVAL SNAPSHOT','PRACTICE NEXT FOCUS','QUICK PRACTICE SUPPORT','QUICK INTERVAL SUPPORT','QUICK PERIODIC SUPPORT'].map(block),
+ between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),block('PERIODIC PRACTICE'),block('GLIDE OBSERVATION'),block('TARGET PRACTICE'),
+ ...['CLIP TARGET SNAPSHOT','CLIP PERIODIC SNAPSHOT','CLIP GLIDE SNAPSHOT','CLIP INTERVAL SNAPSHOT','PRACTICE NEXT FOCUS','QUICK PRACTICE SUPPORT','QUICK INTERVAL SUPPORT','QUICK PERIODIC SUPPORT','QUICK GLIDE SUPPORT'].map(block),
  `return {target:clipTargetSnapshot,periodic:clipPeriodicSnapshot,glide:clipGlideSnapshot,interval:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,renderQuickPeriodic(note,selection,snapshot,key,labels,disclaimer){
  const focus=key.endsWith('_width')?'width':'rate';
- const states=['crest','trough'].map(b=>practiceNextFocus('periodic:'+b+'_'+focus,null,snapshot).status);
- return {status:states.every(x=>x==='single')?'single':'held',text:quickPeriodicResultText(snapshot,focus,note,selection.reason),guide_hint:[quickPeriodicScope(selection),...labels,disclaimer].filter(Boolean).join('\\n')};
+ const action=quickPeriodicAction(snapshot,focus,note),state=quickPeriodicSupported(snapshot,focus)?'single':'held';
+ const controls=[action.kind==='rate'?labels.rate:'',labels.listen,action.kind!=='rate'&&note?labels.repeat:''];
+ return {status:state,text:[action.outcome,'次にすること',action.text,...controls,'測った内容',quickPeriodicResultText(snapshot,focus,note,selection.reason)].filter(Boolean).join('\\n'),guide_hint:[quickPeriodicScope(selection),labels.details,disclaimer].filter(Boolean).join('\\n')};
  },intervalRanges:quickIntervalRanges,renderQuickInterval(plan,selection,snapshot,labels,disclaimer){
- const state=practiceNextFocus('interval:spacing',null,snapshot).status;
- return {status:state,text:quickIntervalResultText(snapshot,plan,selection.reason),guide_hint:[quickIntervalScope(selection),...labels,disclaimer].filter(Boolean).join('\\n')};
+ const action=quickIntervalAction(snapshot),state=practiceNextFocus('interval:spacing',null,snapshot).status;
+ return {status:state,text:[action.outcome,'次にすること',action.text,...labels,'測った内容',quickIntervalResultText(snapshot,plan,selection.reason)].filter(Boolean).join('\\n'),guide_hint:[quickIntervalScope(selection),disclaimer].filter(Boolean).join('\\n')};
+ },glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideEnds:quickGlideEndpoints,
+ renderQuickGlide(plan,selection,snapshot,endpoints,labels,disclaimer){
+ const action=quickGlideAction(snapshot,endpoints);
+ const state=['glide:width','glide:time'].every(k=>practiceNextFocus(k,null,snapshot)?.status==='single')?'single':'held';
+ return {status:state,text:[action.outcome,'次にすること',action.text,...(plan?labels:labels.slice(0,1)),'測った内容',quickGlideResultText(snapshot,plan,selection.reason,endpoints)].filter(Boolean).join('\\n'),guide_hint:[quickGlideScope(selection),disclaimer].filter(Boolean).join('\\n')};
  },render(key,a,b,sameRecording){
  const nodes={clipFocusSelect:{value:key},clipFocusStatus:{},guideFocusHint:{}},$=id=>nodes[id];
  const recordedBlob={},clipReference=a?{measurement:a,blob:sameRecording?recordedBlob:{}}:null,clipState=null,guideBusy=()=>false;
@@ -54,16 +60,16 @@ const quickLabels=Object.fromEntries(['quickReviewListen','quickUseDetected','qu
 }));
 const quickDisclaimer=between('<div id="quickResultPanel"','</section>').match(/<small>(1半音[^<]*)<\/small>/)?.[1];
 if(!quickDisclaimer)throw Error('Quick disclosure unavailable');
-const pairLabels=['quickPairListen','quickPairRepeat'].map(id=>{
+const pairLabels=['quickPairReviewListen','quickPairRepeat'].map(id=>{
  const label=html.match(new RegExp('<button id="'+id+'"[^>]*>([^<]+)</button>'))?.[1];
  if(!label)throw Error('Quick pair button unavailable');return label;
 });
 const pairDisclaimer=between('<div id="quickPairResultPanel"','</section>').match(/<small>(1半音[^<]*)<\/small>/)?.[1];
 if(!pairDisclaimer)throw Error('Quick pair disclosure unavailable');
-const periodicLabels=['quickPeriodicListen','quickPeriodicRepeat','quickPeriodicDetails'].map(id=>{
+const periodicLabels=Object.fromEntries([['rate','quickPeriodicShowRate'],['listen','quickPeriodicReviewListen'],['repeat','quickPeriodicRepeat'],['details','quickPeriodicDetails']].map(([k,id])=>{
  const label=html.match(new RegExp('<button id="'+id+'"[^>]*>([^<]+)</button>'))?.[1];
- if(!label)throw Error('Quick periodic button unavailable');return label;
-});
+ if(!label)throw Error('Quick periodic button unavailable');return [k,label];
+}));
 const periodicDisclaimer=between('<div id="quickPeriodicResultPanel"','</section>').match(/<small>(1半音[^<]*)<\/small>/)?.[1];
 if(!periodicDisclaimer)throw Error('Quick periodic disclosure unavailable');
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
@@ -135,6 +141,12 @@ function makeSnapshot(analysis,row){
   analysis.targetPractice=measureTargetPractice(analysis.frames,{...whole,target_hz,intent:row.intent,hop_s:analysis.hopSamples/analysis.sampleRate});
   return {snapshot:app.target(analysis,whole),range:whole,analysis};
  }
+ if(row.surface==='quickGlide'){
+  const plan=glidePlan(row.reference_notes),selection=app.glideSelect(analysis);
+  const snapshot=app.glideSnap(analysis,selection),endpoints=app.glideEnds(analysis,selection,plan);
+  if(selection.range&&!snapshot)fail('Quick glide snapshot unavailable');
+  return {snapshot,range:selection.range,selection,endpoints,plan,analysis};
+ }
  if(row.task==='glide'){
   // The evaluation window is explicitly specified before any F0 analysis,
   // relative to the actual cropped stimulus (never an app-selected candidate).
@@ -163,11 +175,20 @@ function makeSnapshot(analysis,row){
  const r={start_s:w.start_s,end_s:w.end_s,duration_s:w.end_s-w.start_s};
  return {snapshot:app.periodic(analysis,r),range:r};
 }
+function validGlideNotes(notes){
+ if(notes===null)return true;
+ if(!Array.isArray(notes)||notes.length!==2||notes.some(n=>typeof n!=='string'))return false;
+ try{return Number.isFinite(parseNote(notes[0]))&&Number.isFinite(parseNote(notes[1]))&&parseNote(notes[0])!==parseNote(notes[1])}catch{return false}
+}
+function glidePlan(notes){
+ if(!validGlideNotes(notes))fail('Invalid glide reference notes');
+ return notes===null?null:{first_note:notes[0],second_note:notes[1]};
+}
 function validateRow(r){
  const keys=['case_id','singer_group','source_group','split','task','stratum','focus_key','context','target_note','intent','file','start_s','end_s','gain','compare_original'];
  const glideKeys=['glide_start_s','glide_end_s'];
  const intervalKeys=['second_file','second_start_s','second_end_s','second_target_note','second_gain','gap_s','phase'];
- if(!(r.task==='interval'?(exact(r,[...keys,...intervalKeys])||exact(r,[...keys,...intervalKeys,'surface'])):r.task==='glide'?exact(r,[...keys,...glideKeys]):exact(r,keys)||exact(r,[...keys,'surface'])||exact(r,[...keys,'surface','reference_note']))||!id(r.case_id)||!id(r.singer_group)||!id(r.source_group)||!['development','holdout'].includes(r.split)||
+ if(!(r.task==='interval'?(exact(r,[...keys,...intervalKeys])||exact(r,[...keys,...intervalKeys,'surface'])):r.task==='glide'?(exact(r,[...keys,...glideKeys])||exact(r,[...keys,'surface','reference_notes'])):exact(r,keys)||exact(r,[...keys,'surface'])||exact(r,[...keys,'surface','reference_note']))||!id(r.case_id)||!id(r.singer_group)||!id(r.source_group)||!['development','holdout'].includes(r.split)||
   !['target','periodic','interval','glide'].includes(r.task)||!['representative','boundary'].includes(r.stratum)||typeof r.focus_key!=='string'||!Object.hasOwn(FOCUS,r.focus_key)||!FOCUS[r.focus_key].startsWith(r.task+':')||
   typeof r.context!=='string'||!r.context.trim()||r.context.length>500||typeof r.file!=='string'||
   !Number.isFinite(r.start_s)||!Number.isFinite(r.end_s)||r.start_s<0||r.end_s-r.start_s<.1||r.end_s-r.start_s>15||
@@ -175,8 +196,9 @@ function validateRow(r){
  if(Object.hasOwn(r,'surface')&&!((r.surface==='quick'&&r.task==='target'&&r.intent==='direct'&&!r.compare_original)||
   (r.surface==='quickInterval'&&r.task==='interval'&&r.phase==='whole'&&!r.compare_original&&r.focus_key==='interval:spacing')||
   (r.surface==='quickPeriodic'&&r.task==='periodic'&&!r.compare_original&&['periodic:crest_rate','periodic:crest_width'].includes(r.focus_key)&&
-   Object.hasOwn(r,'reference_note')&&(r.reference_note===null||typeof r.reference_note==='string'&&Number.isFinite(parseNote(r.reference_note))))))fail('Invalid quick study surface');
- if(Object.hasOwn(r,'reference_note')&&r.surface!=='quickPeriodic')fail('Unexpected reference note');
+   Object.hasOwn(r,'reference_note')&&(r.reference_note===null||typeof r.reference_note==='string'&&Number.isFinite(parseNote(r.reference_note))))||
+  (r.surface==='quickGlide'&&r.task==='glide'&&!r.compare_original&&Object.hasOwn(r,'reference_notes')&&validGlideNotes(r.reference_notes))))fail('Invalid quick study surface');
+ if(Object.hasOwn(r,'reference_note')&&r.surface!=='quickPeriodic'||Object.hasOwn(r,'reference_notes')&&r.surface!=='quickGlide')fail('Unexpected reference note');
  if(r.task==='target'){
   if(typeof r.target_note!=='string'||!['steady','direct'].includes(r.intent)||!Number.isFinite(parseNote(r.target_note)))fail('Invalid target task');
  }else if(r.task==='interval'){
@@ -187,8 +209,8 @@ function validateRow(r){
    !Number.isFinite(r.second_gain)||r.second_gain<=0||r.second_gain>1||
    !Number.isFinite(r.gap_s)||r.gap_s<.1||r.gap_s>2||!['whole','middle'].includes(r.phase))fail('Invalid separated two-note task');
  }else if(r.task==='glide'){
-  if(r.target_note!==null||r.intent!==null||![r.glide_start_s,r.glide_end_s].every(Number.isFinite)||
-   r.glide_start_s<0||r.glide_end_s-r.glide_start_s<.05||r.glide_end_s>r.end_s-r.start_s+1e-8)fail('Invalid fixed glide observation window');
+  if(r.target_note!==null||r.intent!==null||r.surface!=='quickGlide'&&(![r.glide_start_s,r.glide_end_s].every(Number.isFinite)||
+   r.glide_start_s<0||r.glide_end_s-r.glide_start_s<.05||r.glide_end_s>r.end_s-r.start_s+1e-8))fail('Invalid fixed glide observation window');
  }else if(r.target_note!==null||r.intent!==null)fail('Periodic task must not invent a numeric goal');
 }
 function prepare(spec,sourceRoot,outRoot){
@@ -222,11 +244,11 @@ function prepare(spec,sourceRoot,outRoot){
    const bfile=path.join(bd,'B.wav'),b=second?intervalStimulus(p,second.path,bfile,r):makeSnapshot(crop(p,bfile,r.start_s,r.end_s,r.gain),r);
    let a=null;const afile=path.join(bd,'A.wav');
    if(r.compare_original)a=makeSnapshot(crop(p,afile,r.start_s,r.end_s,1),r);
-   const rendered=r.surface==='quickPeriodic'?app.renderQuickPeriodic(r.reference_note,b.selection,b.snapshot,r.focus_key,periodicLabels,periodicDisclaimer):r.surface==='quickInterval'?app.renderQuickInterval({first_note:r.target_note,second_note:r.second_target_note},b.selection,b.snapshot,pairLabels,pairDisclaimer):r.surface==='quick'?app.renderQuick(r.focus_key,r.target_note,b.analysis,b.snapshot,quickLabels,quickDisclaimer):app.render(r.focus_key,a?.snapshot,b.snapshot,false);
+   const rendered=r.surface==='quickGlide'?app.renderQuickGlide(b.plan,b.selection,b.snapshot,b.endpoints,pairLabels,pairDisclaimer):r.surface==='quickPeriodic'?app.renderQuickPeriodic(r.reference_note,b.selection,b.snapshot,r.focus_key,periodicLabels,periodicDisclaimer):r.surface==='quickInterval'?app.renderQuickInterval({first_note:r.target_note,second_note:r.second_target_note},b.selection,b.snapshot,pairLabels,pairDisclaimer):r.surface==='quick'?app.renderQuick(r.focus_key,r.target_note,b.analysis,b.snapshot,quickLabels,quickDisclaimer):app.render(r.focus_key,a?.snapshot,b.snapshot,false);
    // The first-stage description excludes all app metrics, chosen focus,
    // strata, source identifiers, review groups and the actual cue.
    const task={task:r.task,context:r.context,target_note:r.target_note,intent:r.intent,
-    recording_relation:second?'別々に収録した同じ歌手の単母音2音を無音で連結した測定対照。自然な音程移動や連続歌唱ではない。':r.compare_original?'A/Bは同じ発声の録音レベルだけを変えた対照。別試行ではない。':'現在Bの単独の録音。',...(second?{second_target_note:r.second_target_note,interval_windows:b.windows}:r.surface==='quickPeriodic'?{reference_note:r.reference_note}:r.task==='glide'?{glide_window:{start_s:r.glide_start_s,end_s:r.glide_end_s},observation_basis:'指定した区間の両端の観測。目標音や技法の正解を指定したものではない。'}:{})};
+    recording_relation:second?'別々に収録した同じ歌手の単母音2音を無音で連結した測定対照。自然な音程移動や連続歌唱ではない。':r.compare_original?'A/Bは同じ発声の録音レベルだけを変えた対照。別試行ではない。':'現在Bの単独の録音。',...(second?{second_target_note:r.second_target_note,interval_windows:b.windows}:r.surface==='quickPeriodic'?{reference_note:r.reference_note}:r.surface==='quickGlide'?{reference_notes:r.reference_notes,observation_basis:'録音全体を聞いて、意図した高さの変化を確認する課題。見本音は指定された場合だけ参考にする。'}:r.task==='glide'?{glide_window:{start_s:r.glide_start_s,end_s:r.glide_end_s},observation_basis:'指定した区間の両端の観測。目標音や技法の正解を指定したものではない。'}:{})};
    save(path.join(bd,'task.json'),task);
    const material_sha256=jsonHash({task_sha256:hash(fs.readFileSync(path.join(bd,'task.json'))),b:hash(fs.readFileSync(bfile)),a:a?hash(fs.readFileSync(afile)):null});
    const presentation={app_version:version,app_html_sha256:appHash,focus_key:r.focus_key,
@@ -238,7 +260,7 @@ function prepare(spec,sourceRoot,outRoot){
    const m={case_id,singer_group:r.singer_group,source_group:r.source_group,split:r.split,task:r.task,stratum:r.stratum,repeat_of:null,material_sha256};
    const c={case_id,focus_key:r.focus_key,app_status:rendered.status,presentation_sha256:hash(fs.readFileSync(path.join(cd,'presentation.json')))};
    manifest.records.push(m);cues.records.push(c);
-   audit.push({case_id,source_sha256,source_file:r.file,start_s:r.start_s,end_s:r.end_s,gain:r.gain,compare_original:r.compare_original,...(r.surface?{surface:r.surface}:{}),...(r.surface==='quickPeriodic'?{reference_note:r.reference_note}:{}),...(r.task==='glide'?{glide_start_s:r.glide_start_s,glide_end_s:r.glide_end_s}:{}),...(second?{second_source_sha256:second.source_sha256,second_source_file:r.second_file,second_start_s:r.second_start_s,second_end_s:r.second_end_s,second_gain:r.second_gain,gap_s:r.gap_s,phase:r.phase}:{})});
+   audit.push({case_id,source_sha256,source_file:r.file,start_s:r.start_s,end_s:r.end_s,gain:r.gain,compare_original:r.compare_original,...(r.surface?{surface:r.surface}:{}),...(r.surface==='quickPeriodic'?{reference_note:r.reference_note}:{}),...(r.surface==='quickGlide'?{reference_notes:r.reference_notes}:r.task==='glide'?{glide_start_s:r.glide_start_s,glide_end_s:r.glide_end_s}:{}),...(second?{second_source_sha256:second.source_sha256,second_source_file:r.second_file,second_start_s:r.second_start_s,second_end_s:r.second_end_s,second_gain:r.second_gain,gap_s:r.gap_s,phase:r.phase}:{})});
    built.set(case_id,{m,c,bd,cd});
   }
   for(const [case_id,r] of rows)if(Object.hasOwn(r,'repeat_of')){
@@ -268,13 +290,15 @@ function verifyPackage(root){
   const t=path.join(bd,'task.json'),b=path.join(bd,'B.wav'),a=path.join(bd,'A.wav'),p=path.join(cd,'presentation.json');
   const task=read(t),presentation=read(p);
   const taskKeys=['task','context','target_note','intent','recording_relation'];
-  if(!(r.task==='interval'?exact(task,[...taskKeys,'second_target_note','interval_windows'])&&!fs.existsSync(a):r.task==='glide'?exact(task,[...taskKeys,'glide_window','observation_basis']):presentation.surface==='quickPeriodic'?r.task==='periodic'&&exact(task,[...taskKeys,'reference_note'])&&!fs.existsSync(a):exact(task,taskKeys))||task.task!==r.task||
+  if(!(r.task==='interval'?exact(task,[...taskKeys,'second_target_note','interval_windows'])&&!fs.existsSync(a):r.task==='glide'?(presentation.surface==='quickGlide'?exact(task,[...taskKeys,'reference_notes','observation_basis'])&&validGlideNotes(task.reference_notes)&&!fs.existsSync(a):exact(task,[...taskKeys,'glide_window','observation_basis'])):presentation.surface==='quickPeriodic'?r.task==='periodic'&&exact(task,[...taskKeys,'reference_note'])&&!fs.existsSync(a):exact(task,taskKeys))||task.task!==r.task||
    !(exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range'])||
      (presentation.surface==='quick'&&r.task==='target'&&task.intent==='direct'&&!fs.existsSync(a)&&
       exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range','surface']))||
      (presentation.surface==='quickInterval'&&r.task==='interval'&&task.interval_windows?.phase==='whole'&&presentation.focus_key==='interval:spacing'&&!fs.existsSync(a)&&
       exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range','surface','detected_ranges']))||
      (presentation.surface==='quickPeriodic'&&r.task==='periodic'&&['periodic:crest_rate','periodic:crest_width'].includes(presentation.focus_key)&&!fs.existsSync(a)&&
+      exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range','surface']))||
+     (presentation.surface==='quickGlide'&&r.task==='glide'&&['glide:width','glide:time'].includes(presentation.focus_key)&&!fs.existsSync(a)&&
       exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range','surface'])))||
    presentation.app_version!==c.app_version||presentation.focus_key!==q.focus_key||presentation.app_status!==q.app_status)fail('Package metadata changed');
   const material_sha256=jsonHash({task_sha256:hash(bytes(t)),b:hash(bytes(b)),a:fs.existsSync(a)?hash(bytes(a)):null});

@@ -105,7 +105,7 @@ try{
  const iqReport=prepare(iqSpec,src,iq);assert.equal(iqReport.primary,3);assert.equal(verifyPackage(iq).verified,4);
  const iqpres=id=>read(path.join(iq,'cue',id,'presentation.json'));
  assert.equal(iqpres('iq-a').surface,'quickInterval');assert.equal(iqpres('iq-a').app_status,'single');
- assert.match(iqpres('iq-a').focus_card,/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
+ assert.match(iqpres('iq-a').focus_card,/次にすること.*同じ2音.*測った内容.*録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
  assert.match(iqpres('iq-a').guide_hint,/前後や間の部分は含みません/);assert.equal(iqpres('iq-a').detected_ranges.length,2);
  assert.ok(iqpres('iq-a').detected_ranges[0].end_s<iqpres('iq-a').detected_ranges[1].start_s);
  assert.equal(iqpres('iq-b').app_status,'held');assert.equal(iqpres('iq-b').current_measurement_range,null);assert.equal(iqpres('iq-b').detected_ranges,null);
@@ -146,13 +146,28 @@ try{
  const pqpres=id=>read(path.join(pq,'cue',id,'presentation.json'));
  assert.equal(pqpres('pq-a').surface,'quickPeriodic');assert.equal(pqpres('pq-a').app_status,'single');
  assert.match(pqpres('pq-a').focus_card,/録音時の見本音：A3.*1秒あたり約/s);assert.match(pqpres('pq-a').guide_hint,/録音全体の判定ではありません/);
- assert.equal(pqpres('pq-b').app_status,'held');assert.match(pqpres('pq-b').focus_card,/幅の表示を保留/);
+ assert.equal(pqpres('pq-b').app_status,'held');assert.match(pqpres('pq-b').focus_card,/次にすること.*揺れの速さを見る（再録音不要）.*幅の表示を保留/s);
  assert.equal(pqpres('pq-c').app_status,'held');assert.equal(pqpres('pq-c').current_measurement_range,null);
  assert.match(pqpres('pq-c').focus_card,/指定した見本音なし.*揺れがないとは限りません/s);assert.deepEqual(pqpres('pq-b'),pqpres('pq-r'));
  const pqTask=read(path.join(pq,'blind','pq-a','task.json'));assert.equal(pqTask.reference_note,'A3');assert.equal(pqTask.target_note,null);
  assert.doesNotMatch(JSON.stringify(pqTask),/focus_key|surface|app_status/);
  for(const v of [{reference_note:'invalid'},{reference_note:3},{focus_key:'periodic:trough_width'},{surface:'quick'}]){
   const d=path.join(tmp,'bad-pq');assert.throws(()=>prepare({schema:SCHEMA,records:[{...pqSpec.records[0],...v}]},src,d));assert.ok(!fs.existsSync(d));
+ }
+ // Quick glide uses the actual all-pitch selection, independent note
+ // references, endpoint observations, and no invented manual window.
+ const gq=path.join(tmp,'glide-quick'),gqrow=(case_id,file,group,notes,over={})=>row(case_id,file,'glide','glide:width',group,'boundary',{surface:'quickGlide',reference_notes:notes,...over});
+ const gqSpec={schema:SCHEMA,records:[gqrow('gq-a','rise.wav','rise',['A3','B3']),gqrow('gq-b','straight.wav','a',null),gqrow('gq-c','fall.wav','fall',['E4','D4'],{gain:.001}),{case_id:'gq-r',repeat_of:'gq-a'}]};
+ assert.equal(prepare(gqSpec,src,gq).primary,3);assert.equal(verifyPackage(gq).verified,4);
+ const gqpres=id=>read(path.join(gq,'cue',id,'presentation.json'));
+ assert.equal(gqpres('gq-a').surface,'quickGlide');assert.equal(gqpres('gq-a').app_status,'single');
+ assert.match(gqpres('gq-a').focus_card,/次にすること.*録音を聞く.*測った内容.*録音時の見本音：A3 → B3.*中央80%.*端の高さ/s);
+ assert.equal(gqpres('gq-b').app_status,'held');assert.match(gqpres('gq-b').focus_card,/見本音の指定なし/);assert.doesNotMatch(gqpres('gq-b').focus_card,/端の高さ（参考）|同じ2音でもう一度/);
+ assert.equal(gqpres('gq-c').current_measurement_range,null);assert.equal(gqpres('gq-c').app_status,'held');assert.deepEqual(gqpres('gq-r'),gqpres('gq-a'));
+ const gqTask=read(path.join(gq,'blind','gq-a','task.json'));assert.deepEqual(gqTask.reference_notes,['A3','B3']);assert.equal(gqTask.target_note,null);
+ assert.doesNotMatch(JSON.stringify(gqTask),/focus_key|surface|app_status|glide_window|start_s|end_s/);
+ for(const v of [{reference_notes:['A3','A3']},{reference_notes:['bad','B3']},{reference_notes:'A3 B3'},{glide_start_s:.1,glide_end_s:1},{compare_original:true,gain:.5}]){
+  const d=path.join(tmp,'bad-gq');assert.throws(()=>prepare({schema:SCHEMA,records:[{...gqSpec.records[0],...v}]},src,d));assert.ok(!fs.existsSync(d));
  }
  const gwin={start_s:.3,end_s:1.3};
  const gref=(extent=200,gap=false)=>Array.from({length:161},(_,i)=>({t:i/100,hz:gap&&i===70?0:220*2**(extent*Math.min(1,Math.max(0,(i/100-.6)/.4))/1200)}));

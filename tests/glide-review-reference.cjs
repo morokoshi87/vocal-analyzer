@@ -37,6 +37,7 @@ function run(dir){
  verifyPackage(dir);const m=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8')),groups={};
  for(const row of m.records.filter(r=>r.task==='glide'&&!r.repeat_of)){
   const d=path.join(dir,'blind',row.case_id),task=JSON.parse(fs.readFileSync(path.join(d,'task.json'),'utf8')),wav=path.join(d,'B.wav'),w=task.glide_window;
+  if(!w)continue; // This diagnostic is for explicitly fixed windows, not quick selection.
   const s=makeSnapshot(analyzeFile(wav),{task:'glide',glide_start_s:w.start_s,glide_end_s:w.end_s}).snapshot;
   const ref=referenceAgreement([loadPraat(wav,60,1600),loadPraat(wav,90,800)],w);
   // These labels are derived from the frozen calibration descriptors, not F0.

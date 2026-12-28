@@ -458,7 +458,7 @@ async function end(){
  assert.ok(!rig.state().sessionMeta.practicePlan);
  await end();await e('quickPairCheck').onclick();
  assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
- assert.match(e('quickPairScope').textContent,/実際に2つの音/);
+ assert.match(e('quickPairScope').textContent,/実際に2つの音/);assert.match(e('quickPairNextText').textContent,/同じ2音/);assert.equal(e('quickPairListen').hidden,true);assert.equal(e('quickPairReviewListen').hidden,false);
  const pairMic=mic,pairBlob=rig.currentBlob();
  e('quickPairHigher').onclick();assert.notEqual(e('quickPairNote1').value,'A3');assert.match(e('quickPairResult').textContent,/A3 → E4/);
  e('quickPairRepeat').onclick();assert.equal(e('quickPairNote1').value,'A3');assert.equal(e('quickPairNote2').value,'E4');
@@ -467,7 +467,7 @@ async function end(){
  // A continuous single note cannot be split into the two intended pitches.
  for(let i=0;i<pcm.length;i++)pcm[i]=.16*Math.sin(2*Math.PI*220*i/sr);
  const badpr=e('quickPairStart').onclick();releaseMic();await badpr;await end();await e('quickPairCheck').onclick();
- assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/時間で分けて確認できません/);assert.equal(e('quickPairScope').hidden,true);
+ assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/時間で分けて確認できません/);assert.match(e('quickPairNextText').textContent,/録音を聞く.*何度も録り直す/s);assert.equal(e('quickPairScope').hidden,true);
  assert.equal(rig.state().analysis.targetIntervalPractice,undefined);
  e('quickMode').value='single';e('quickMode').change();assert.equal(e('quickPairPane').hidden,true);assert.equal(e('intervalPlanEnabled').checked,false);assert.equal(e('quickResultPanel').hidden,true);
  // Separately declared advanced goal must not be silently removed.
@@ -486,7 +486,7 @@ async function end(){
  assert.equal(e('quickMode').disabled,true);assert.equal(rig.state().sessionMeta.practicePlan.intent,'vibrato');assert.ok(!rig.state().sessionMeta.periodicPracticePlan);
  await end();await e('quickPeriodicCheck').onclick();
  assert.equal(e('quickMode').disabled,false);assert.equal(e('quickPeriodicResultPanel').hidden,false);assert.match(e('quickPeriodicResult').textContent,/録音時の見本音：A3.*1秒あたり約/s);
- assert.match(e('quickPeriodicScope').textContent,/録音全体の判定ではありません/);
+ assert.match(e('quickPeriodicScope').textContent,/録音全体の判定ではありません/);assert.match(e('quickPeriodicNextText').textContent,/揺れの速さ/);assert.equal(e('quickPeriodicListen').hidden,true);assert.equal(e('quickPeriodicReviewListen').hidden,false);
  e('quickPeriodicFocus').value='width';e('quickPeriodicFocus').onchange();assert.match(e('quickPeriodicResult').textContent,/半音分/);
  e('quickPeriodicHigher').onclick();assert.notEqual(e('quickPeriodicNote').value,'A3');assert.match(e('quickPeriodicResult').textContent,/録音時の見本音：A3/);
  const periodicMic=mic,periodicBlob=rig.currentBlob();e('quickPeriodicRepeat').onclick();
@@ -524,7 +524,7 @@ async function end(){
  assert.ok(!rig.state().sessionMeta.practicePlan&&!rig.state().sessionMeta.intervalPracticePlan&&!rig.state().sessionMeta.glidePracticePlan);
  await end();await e('quickPairCheck').onclick();
  assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/録音時の見本音：A3 → C4.*半音上がりました/s);
- assert.match(e('quickPairScope').textContent,/前後の測れなかった部分/);assert.match(e('quickPairResult').textContent,/端の高さ（参考）/);assert.ok(!rig.state().analysis.glideObservation);
+ assert.match(e('quickPairScope').textContent,/前後の測れなかった部分/);assert.match(e('quickPairNextText').textContent,/録音を聞く.*意図して高さ/s);assert.match(e('quickPairResult').textContent,/端の高さ（参考）/);assert.ok(!rig.state().analysis.glideObservation);
  const beforeGlideRepeat=mic,glideBlob=rig.currentBlob();
  e('quickPairHigher').onclick();assert.match(e('quickPairResult').textContent,/A3 → C4/);
  e('quickPairRepeat').onclick();assert.equal(e('quickPairNote1').value,'A3');assert.equal(e('quickPairNote2').value,'C4');

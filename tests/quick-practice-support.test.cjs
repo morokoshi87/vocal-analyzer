@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const between=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x+1);assert.ok(x>=0&&y>x);return html.slice(x,y)};
 const {analyzePCM}=require('./reanalyze.cjs'),{measureTargetPractice}=require('./target-practice-probe.cjs'),{measureIntervalPractice}=require('./interval-practice-probe.cjs'),{measureCycles}=require('./periodic-cycle-probe.cjs');
-const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,nextAction}=new Function([
+const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,nextAction,intervalAction,periodicAction,glideAction}=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),
  between('// BEGIN CLIP TARGET SNAPSHOT','// END CLIP TARGET SNAPSHOT'),
  between('// BEGIN QUICK PRACTICE SUPPORT','// END QUICK PRACTICE SUPPORT'),
@@ -20,7 +20,7 @@ const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,interval
  between('// BEGIN CLIP GLIDE SNAPSHOT','// END CLIP GLIDE SNAPSHOT'),
  between('// BEGIN QUICK GLIDE SUPPORT','// END QUICK GLIDE SUPPORT'),
  between('function quickObservedValue(','function refreshQuickPractice('),
- 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,nextAction:quickNextAction}'
+ 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,nextAction:quickNextAction,intervalAction:quickIntervalAction,periodicAction:quickPeriodicAction,glideAction:quickGlideAction}'
 ].join('\n'))();
 const sr=12000,pcm=(kind)=>Float32Array.from({length:4*sr},(_,i)=>{
  const t=i/sr,amp=kind==='quiet'?.001:kind==='noise'&&(t<.9||t>3.1)?.035: t>=.9&&t<3.1?.12:0;
@@ -93,11 +93,11 @@ assert.equal(pair.sel.reason,'selected');assert.ok(pair.s.prospective);assert.eq
 assert.ok(normal.frames.filter(f=>f.f>0).every(f=>pair.sel.ranges.some(r=>f.t>=r.start_s&&f.t<=r.end_s)));
 assert.ok(Math.abs(pair.s.interval_error_cent)<5);
 const msg=intervalText(pair.s,pairPlan,'selected');
-assert.match(msg,/録音時の目標音：A3 → E4/);assert.match(msg,/1音目：.*2音目：/s);assert.match(msg,/1回の結果だけでは上達は判断できません/);
+assert.match(msg,/録音時の目標音：A3 → E4/);assert.match(msg,/1音目：.*2音目：/s);assert.match(intervalAction(pair.s).outcome,/1回の結果だけでは上達は判断できません/);assert.equal(intervalAction(pair.s).kind,"repeat");
 for(const kind of ['contiguous','extra','noise','quietGap','quietSecond']){
  const a=analyzePCM(pairPCM(kind),sr),sel=intervalRanges(a);
  assert.equal(sel.ranges,null,kind+' should be held: '+JSON.stringify(sel));
- assert.match(intervalText(null,pairPlan,sel.reason),/録音を聞く/);
+ assert.match(intervalAction(null).text,/録音を聞く/);assert.equal(intervalAction(null).kind,"listen");
 }
 assert.equal(intervalRanges({...normal,inputSupport:null}).ranges,null);
 assert.equal(intervalRanges({...normal,inputSupport:{...normal.inputSupport,missing_run_count:normal.inputSupport.missing_runs.length+1}}).ranges,null);
@@ -107,7 +107,7 @@ assert.doesNotMatch(intervalText(octave.s,pairPlan,'selected'),/2音の関係：
 const period=pairMeasure(analyzePCM(pairPCM('periodic'),sr));
 assert.ok(period.sel.ranges&&period.s.paired&&period.s.warning);
 assert.match(intervalText(period.s,pairPlan,'selected'),/参考値.*保留/);
-assert.doesNotMatch(intervalText(period.s,pairPlan,'selected'),/上達は判断/);
+assert.doesNotMatch(intervalText(period.s,pairPlan,'selected'),/上達は判断/);assert.equal(intervalAction(period.s).kind,"listen");assert.match(intervalAction(period.s).outcome,/参考/);
 console.log('PASS quick interval support: all time-ordered pitches, two low-level-separated groups, no target-conditioned selection, noise/quiet/third group/continuous holds, independent cautions and simple result');
 
 // The periodic simple screen uses exactly one full pre-existing candidate,
@@ -136,6 +136,9 @@ const fastp=getPeriodic(analyzePCM(fm(7.5),sr));assert.ok(fastp.s&&!fastp.s.warn
  assert.match(periodicText(fastp.s,'rate','A3','selected'),/1秒あたり約/);
  assert.match(periodicText(fastp.s,'width','A3','selected'),/幅の表示を保留.*速い揺れが悪いという意味ではありません/);
  assert.doesNotMatch(periodicText(fastp.s,'width','A3','selected'),/半音分/);
+ assert.equal(periodicAction(fastp.s,'width','A3').kind,'rate');assert.match(periodicAction(fastp.s,'width','A3').text,/再録音は不要/);
+ const unrate={...fastp.s,crest:{...fastp.s.crest,count:1}};assert.equal(periodicAction(unrate,'width','A3').kind,'listen');
+ assert.equal(periodicAction(slow.s,'rate','A3').kind,'repeat');assert.equal(periodicAction(slow.s,'rate',null).kind,'listen');
 for(const a of [analyzePCM(fm(0),sr),analyzePCM(fm(4.5,45,'quiet'),sr)]){
  const p=periodicSelect(a);assert.equal(p.range,null);assert.match(periodicText(null,'rate','A3',p.reason),/揺れがないとは限りません/);
 }
@@ -198,3 +201,5 @@ assert.equal(wrong[0].uncertain,true);assert.equal(wrong[1].uncertain,false);
 assert.match(glideText(null,named,'selected',wrong),/移動の大きさ・時間を十分に測れません.*はじめの0.3秒：測定保留.*おわりの0.3秒：.*途中の移動/s);
 assert.doesNotMatch(glideText(null,named,'selected',wrong),/移動の時間：約/);
 assert.equal(glideEndpoints(g,{range:null},named),null);
+
+assert.equal(glideAction(gSnap,ends).kind,'listen');assert.match(glideAction(null,ends).outcome,/端の高さ.*参考/);assert.match(glideAction(null,null).text,/何度も録り直す必要はありません/);

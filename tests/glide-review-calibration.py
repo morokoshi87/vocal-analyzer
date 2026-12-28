@@ -56,12 +56,13 @@ def transform(source, output, extent, move):
     return dict(source_start_s=float(start),source_end_s=float(start+warp[-1]),injected_extent_cent=extent,
                 injected_start_s=.65,injected_duration_s=move)
 
-def generate(root):
+def generate(root,quick=False):
     records=[];provenance=[]
-    def row(cid,group,origin,file,start,end,lo,hi,context,focus):
+    def row(cid,group,origin,file,start,end,lo,hi,context,focus,notes=None):
         records.append(dict(case_id=cid,singer_group=group,source_group=origin,split="development",task="glide",
                             stratum="boundary",focus_key=focus,context=context,target_note=None,intent=None,
-                            file=file,start_s=start,end_s=end,gain=1,compare_original=False,glide_start_s=lo,glide_end_s=hi))
+                            file=file,start_s=start,end_s=end,gain=1,compare_original=False,
+                            **(dict(surface="quickGlide",reference_notes=notes) if quick else dict(glide_start_s=lo,glide_end_s=hi))))
     # Preflight all inputs before writing transforms.
     for i,sha in enumerate(VQS,1):checked(root/"vqs"/f"c1_a_normal_S{i}.wav",sha)
     for file,sha,_,_ in HFA:checked(root/file,sha)
@@ -70,30 +71,41 @@ def generate(root):
         relative=f"vqs/c1_a_normal_S{i}.wav";out=f"derived/warp-{i}.wav"
         extent=(150 if i<=2 else 300)*(1 if i%2 else -1);move=.12 if i<=2 else .28
         params=transform(root/relative,root/out,extent,move)
+        notes=["B3","C#4"] if i<=2 else ["A#3","D4"]
+        if i%2==0:notes.reverse()
         row(f"g{i:02}",f"vqs-{i}",f"vqs-origin-{i}",out,0,1.6,.65-.2,.65+move+.2,
             "元の単母音に人工的な時間変換を加えた音の移動。人が自然に歌った移動とは異なる測定対照。指定区間の音程変化だけを考える。",
-            "glide:width" if i%2 else "glide:time")
+            "glide:width" if i%2 else "glide:time",notes)
         provenance.append(dict(case=f"g{i:02}",source=relative,source_sha256=sha,derived=out,**params))
     for i,(file,sha,label,mode) in enumerate(HFA,5):
         sr,x=wavfile.read(root/file)
         duration=len(x)/sr
-        length=min(4,duration);start=0 if mode in ("onset","whole") else round((duration-length)/2,3)
+        length=min(12,duration) if quick else min(4,duration);start=0 if quick or mode in ("onset","whole") else round((duration-length)/2,3)
         # Fixed by container duration and declared type; not F0 or candidate.
         if length<.5:raise ValueError("Source too short")
         row(f"g{i:02}","hfa-dev-1",f"hfa-glide-origin-{i}",file,start,start+length,.1,length-.1,
-            "元の課題は"+label+"。指定範囲の観測だけを考え、歌唱技法の良否は判断しない。",
+            "元の課題は"+label+("。録音全体を聞き、音の高さの変化を観察する。" if quick else "。指定範囲の観測だけを考え、歌唱技法の良否は判断しない。"),
             "glide:time" if i%2 else "glide:width")
-        provenance.append(dict(case=f"g{i:02}",source=file,source_sha256=sha,selection=mode))
-    records.extend([dict(case_id="g09",repeat_of="g01"),dict(case_id="g10",repeat_of="g07")])
+        provenance.append(dict(case=f"g{i:02}",source=file,source_sha256=sha,selection="whole" if quick else mode))
+    if quick:
+        # Same original source group as each artificial warp, not independent singers.
+        for i,sha in enumerate(VQS,1):
+            file=f"vqs/c1_a_normal_S{i}.wav";sr,x=wavfile.read(root/file);duration=len(x)/sr;length=min(12,duration)
+            row(f"g{i+8:02}",f"vqs-{i}",f"vqs-origin-{i}",file,0,length,0,length,
+                "元の指定課題はC4の通常声質の単母音持続。音程移動を意図しない対照。", "glide:width")
+            provenance.append(dict(case=f"g{i+8:02}",source=file,source_sha256=sha,selection="whole"))
+        records.extend([dict(case_id="g13",repeat_of="g01"),dict(case_id="g14",repeat_of="g07")])
+    else:
+        records.extend([dict(case_id="g09",repeat_of="g01"),dict(case_id="g10",repeat_of="g07")])
     return dict(schema="practice-feedback-material-spec-v1",records=records),provenance
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("source",type=Path);p.add_argument("spec",type=Path);p.add_argument("provenance",type=Path);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("source",type=Path);p.add_argument("spec",type=Path);p.add_argument("provenance",type=Path);p.add_argument("--quick",action="store_true");a=p.parse_args()
     repo=Path(__file__).resolve().parent.parent
     if any(q.resolve()==repo or repo in q.resolve().parents for q in (a.source,a.spec,a.provenance)):
         raise ValueError("Use private paths outside repository")
     if a.spec.exists() or a.provenance.exists():raise ValueError("Output already exists")
     os.umask(0o077)
-    spec,provenance=generate(a.source.resolve())
+    spec,provenance=generate(a.source.resolve(),a.quick)
     with a.spec.open("x") as f:json.dump(spec,f,ensure_ascii=False,indent=2)
     with a.provenance.open("x") as f:json.dump(provenance,f,indent=2)
