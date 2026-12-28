@@ -98,6 +98,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#targetAnalyze').click();await page.locator('#targetClipCompare').click();
   assert.equal(await page.locator('#clipPinMeasured').isEnabled(),true);
   await page.locator('#clipPinMeasured').click();assert.match(await page.locator('#clipMeasurementStatus').innerText(),/参照A：A3/);
+  assert.match(await page.locator('#clipMeasurementHeading').innerText(),/A\/B計測要約/);assert.equal(await page.locator('#clipMeasurementHelp').evaluate(e=>e.open),false);
 
   assert.match(await page.locator('#clipRefStatus').innerText(),/現在の録音/);
   const countBefore=await page.evaluate(()=>window.__testStarts.length);
@@ -222,7 +223,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#clipRefPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();
   await page.locator('#clipPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();
   assert.equal(await page.evaluate(()=>window.__testStarts.length),nI+2);
-  for(const id of ['intervalClipCompare','clipUseInterval','clipPinInterval','clipMeasurementStatus']){
+  for(const id of ['intervalClipCompare','clipUseInterval','clipPinInterval','clipMeasurementHeading','clipMeasurementStatus']){
     const bounds=await page.locator('#'+id).evaluate(e=>({left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right,visible:e.getBoundingClientRect().width>0,scroll:e.scrollWidth,client:e.clientWidth}));
     assert.ok(bounds.visible&&bounds.left>=-1&&bounds.right<=361,id+' clipped horizontally: '+JSON.stringify(bounds));
     if(id==='clipMeasurementStatus')assert.ok(bounds.scroll<=bounds.client+1);

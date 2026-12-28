@@ -235,6 +235,7 @@ async function end(){
  assert.equal(snap.measured,true);assert.ok(Math.abs(snap.center_cent)<10);assert.equal(rig.clipTargetPairStatus(snap,snap),'same');
  assert.equal(JSON.stringify(rig.json()),originalAnalysis);assert.equal(JSON.stringify([...storage]),originalStorage);
  assert.match(e('clipMeasurementStatus').textContent,/計測設定・目標・区間長/);assert.match(e('clipMeasurementStatus').textContent,/中央値/);
+ assert.ok(html.indexOf('id="clipMeasurementHeading"')<html.indexOf('id="clipMeasurementStatus"'));assert.ok(html.indexOf('id="clipMeasurementStatus"')<html.indexOf('id="clipMeasurementHelp"'));
  e('clipEnd').value='1.1';e('clipEnd').oninput();assert.equal(e('clipPinMeasured').disabled,true);
  assert.match(e('clipMeasurementStatus').textContent,/Bにも/);e('clipPinMeasured').onclick();assert.equal(rig.clipReference(),captured);
  e('clipUseTarget').onclick();e('targetNote').value='C4';e('targetNote').oninput();assert.equal(e('clipPinMeasured').disabled,true);
