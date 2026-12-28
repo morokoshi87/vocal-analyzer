@@ -14,14 +14,14 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+port+'/')?r.continue():r.abort());
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
-   const Native=window.AudioContext;window.__testStarts=[];window.__testStops=0;
+   const Native=window.AudioContext;window.__testStarts=[];window.__testStops=0;window.__testPitches=[];window.__syntheticCount=0;
    window.AudioContext=class extends Native{
-    createBufferSource(){const n=super.createBufferSource(),start=n.start.bind(n),stop=n.stop.bind(n);n.start=(...args)=>{window.__testStarts.push(args);return start(...args)};n.stop=(...args)=>{window.__testStops++;return stop(...args)};return n}
+    createBufferSource(){const n=super.createBufferSource(),start=n.start.bind(n),stop=n.stop.bind(n);n.start=(...args)=>{window.__testStarts.push(args);const x=n.buffer?.getChannelData(0),sr=n.buffer?.sampleRate;if(x&&sr){let crossings=0;const lo=Math.round(.3*sr),hi=Math.min(x.length,Math.round(.7*sr));for(let i=lo+1;i<hi;i++)if(x[i-1]<=0&&x[i]>0)crossings++;window.__testPitches.push(crossings/((hi-lo)/sr))}return start(...args)};n.stop=(...args)=>{window.__testStops++;return stop(...args)};return n}
    };
    // Only this isolated fixture substitutes an original basic 220Hz signal.
    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
      const ac=new Native(),osc=ac.createOscillator(),gain=ac.createGain(),dest=ac.createMediaStreamDestination();
-     osc.frequency.value=220;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);await ac.resume();osc.start();
+     osc.frequency.value=window.__syntheticCount++===0?220:330;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);await ac.resume();osc.start();
      window.__syntheticContext=ac;return dest.stream;
    }});
   });
@@ -58,6 +58,30 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   const file=await download.path(),bytes=fs.readFileSync(file),doc=JSON.parse(bytes.toString('utf8'));
   assert.equal(doc.schema,'practice-history-backup-v1');assert.equal(doc.histories.steady.entries.length,1);
   assert.equal(doc.histories.steady.entries[0].condition_key,'synthetic smoke');assert.ok(!bytes.toString().includes('"frames"'));
+  // A retains the original 220Hz test recording while a new 330Hz test
+  // recording becomes B. This confirms actual selected source identity,
+  // not pitch grading. Neither reference nor its audio reaches storage.
+  await page.locator('#clipRepeat').selectOption('1');await page.locator('#clipPin').click();
+  assert.match(await page.locator('#clipRefStatus').innerText(),/現在の録音/);
+  const countBefore=await page.evaluate(()=>window.__testStarts.length);
+  await page.locator('#start').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('測定中'));
+  assert.equal(await page.locator('#clipRefPlay').isEnabled(),false);
+  await page.waitForTimeout(1600);await page.locator('#stop').click();
+  await page.waitForFunction(()=>document.querySelector('#exportStatus').textContent.includes('保存可能'));
+  assert.match(await page.locator('#clipRefStatus').innerText(),/以前の録音/);
+  assert.equal(await page.locator('#clipPlay').isEnabled(),false);
+  await page.locator('#clipRefPlay').click();
+  await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('終了'),{},{timeout:10000});
+  const ap=await page.evaluate(()=>window.__testPitches.at(-1));assert.ok(ap>180&&ap<260,'old source: '+ap);
+  await page.locator('#offlineRun').click();await page.waitForFunction(()=>document.querySelector('#offlineStatus').textContent.includes('完了'),{},{timeout:20000});
+  await page.locator('#clipStart').fill('.4');await page.locator('#clipStart').press('Tab');
+  await page.locator('#clipEnd').fill('.7');await page.locator('#clipEnd').press('Tab');
+  await page.locator('#clipPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('終了'),{},{timeout:10000});
+  const bp=await page.evaluate(()=>window.__testPitches.at(-1));assert.ok(bp>280&&bp<380,'new source: '+bp);
+  assert.equal(await page.evaluate(()=>window.__testStarts.length),countBefore+2);
+  await page.locator('#clipRefClear').click();assert.match(await page.locator('#clipRefStatus').innerText(),/なし/);
+  assert.equal(await page.evaluate(()=>localStorage.length),1);assert.deepEqual(errors,[]);
+  console.log('PASS actual Chrome previous/current recording A/B: two independent synthetic sources, no persistent reference');
   restoredContext=await browser.newContext();const other=await restoredContext.newPage();const otherErrors=[];
   other.on('pageerror',e=>otherErrors.push(e.message));await other.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+port+'/')?r.continue():r.abort());
   await other.goto('http://127.0.0.1:'+port+'/');await other.locator('#historyOverviewPanel summary').click();

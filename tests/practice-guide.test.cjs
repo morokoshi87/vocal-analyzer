@@ -11,6 +11,7 @@ const el=id=>({id,value:'',disabled:false,checked:false,textContent:'',innerHTML
  setAttribute(){},removeAttribute(){},click(){if(this.download)downloadName=this.download},remove(){},pause(){},load(){},scrollIntoView(){this.scrolled=true},classList:{values:new Set(),toggle(k,v){if(v)this.values.add(k);else this.values.delete(k)},add(){},remove(){}}});
 const ids=[...html.matchAll(/id="([^"]+)"/g)].map(m=>m[1]),els=new Map(ids.map(id=>[id,el(id)])),e=id=>{assert.ok(els.has(id),'unknown ID '+id);return els.get(id)};
 for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',rangeTolerance:'50',rangeMinimum:'1',rangePracticeTolerance:'50',rangePracticeMinimum:'1',planNote:'A3',planIntent:'direct',guideFeedback:'visible',guideTask:'steady',backupKind:'steady',clipRepeat:'1',markerType:'フォール',motionLayer:'periodic'}))e(id).value=val;
+const winListeners={};
 const doc={getElementById:e,createElement:el,addEventListener(){},querySelectorAll(){return []},body:el('body'),documentElement:el('html')};
 const storage=new Map(),localStorage={getItem:k=>{if(readFailure)throw Error('storage unavailable');return storage.get(k)??null},setItem:(k,v)=>{if(writeFailure)throw Error('quota');storage.set(k,v)}};
 let mic=0,micFailure=false,decodeFailure=false,releaseMic=null,now=0,recorder=null,clipDecodeDeferred=false,releaseClipDecode=null,clipNodes=[],clipContexts=[];
@@ -32,8 +33,8 @@ class Recorder{
  stop(){this.state='inactive';this.ondataavailable({data:new Blob(['mock'])});queueMicrotask(()=>this.onstop())}
 }
 const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm','setTimeout',script+`
-return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipCurrent:()=>clipState,selectClip:setClipRange,seekAnalysisEvent};`)
-(doc,{addEventListener(){},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(blob){if(blob?.type==='application/json')downloaded=blob;return 'blob:mock'},revokeObjectURL(){}},()=>true,(f,ms)=>setTimeout(f,ms===30000?0:ms));
+return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
+(doc,{addEventListener(k,f){(winListeners[k]??=[]).push(f)},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(blob){if(blob?.type==='application/json')downloaded=blob;return 'blob:mock'},revokeObjectURL(){}},()=>true,(f,ms)=>setTimeout(f,ms===30000?0:ms));
 const hidden=()=>doc.body.classList.values.has('pitch-feedback-hidden');
 async function begin(mode){
  e('guideFeedback').value=mode;e('guideFeedback').change();
@@ -215,6 +216,32 @@ async function end(){
  e('dynamicStart').value='0';e('dynamicEnd').value='2';e('dynamicClip').onclick();assert.equal(e('clipStart').value,'0');assert.equal(e('clipEnd').value,'2');assert.equal(clipNodes.length,noAuto);
  e('voiceRefStartA').value='';e('voiceClipA').onclick();assert.equal(e('clipPlay').disabled,true);e('dynamicClip').onclick();
  await e('clipPlay').onclick();const playing=clipNodes.at(-1);now=0;await begin('visible');assert.equal(playing.stopped,true);assert.equal(e('clipUseView').disabled,true);assert.equal(e('clipStart').value,'');e('stop').onclick();await Promise.resolve();assert.equal(e('clipPlay').disabled,true);
+ // Explicitly pin one immutable recording and range, then record a new
+ // trial. Prior audio is not written to storage or included in shared JSON.
+ assert.equal(e('clipRefPlay').disabled,true);await e('guideAnalyze').onclick();
+ rig.selectClip(.35,.65,{open:true});assert.equal(e('clipPin').disabled,false);
+ const referenceBlob=rig.currentBlob(),historyBeforeRef=JSON.stringify([...storage]),jsonBeforeRef=JSON.stringify(rig.json());
+ e('clipPin').onclick();assert.equal(rig.clipReference().blob,referenceBlob);assert.equal(rig.clipReference().range.start_s,.35);
+ assert.match(e('clipRefStatus').textContent,/現在の録音/);assert.equal(e('clipRefPlay').disabled,false);
+ assert.equal(JSON.stringify(rig.json()),jsonBeforeRef);assert.equal(JSON.stringify([...storage]),historyBeforeRef);
+ const noPlay=clipNodes.length;rig.selectClip(.5,1,{open:true});assert.equal(clipNodes.length,noPlay);
+ e('clipRepeat').value='1';await e('clipRefPlay').onclick();assert.equal(rig.clipCurrent().source,'reference');assert.equal(rig.clipCurrent().audio,referenceBlob);
+ assert.equal(clipNodes.at(-1).args[1],.35);assert.ok(Math.abs(clipNodes.at(-1).args[2]-.3)<1e-8);
+ const beforeNew=clipNodes.at(-1);now=0;await begin('visible');assert.equal(beforeNew.stopped,true);assert.equal(rig.clipReference().blob,referenceBlob);assert.equal(e('clipRefPlay').disabled,true);
+ e('stop').onclick();await Promise.resolve();assert.notEqual(rig.currentBlob(),referenceBlob);assert.equal(e('clipPlay').disabled,true);assert.equal(e('clipRefPlay').disabled,false);
+ assert.match(e('clipRefStatus').textContent,/以前の録音/);
+ await e('clipRefPlay').onclick();assert.equal(rig.clipCurrent().audio,referenceBlob);e('clipStop').onclick();
+ await e('guideAnalyze').onclick();rig.selectClip(.2,.75,{open:true});const newBlob=rig.currentBlob();
+ await e('clipPlay').onclick();assert.equal(rig.clipCurrent().source,'current');assert.equal(rig.clipCurrent().audio,newBlob);assert.equal(clipNodes.at(-1).args[1],.2);e('clipStop').onclick();
+ // A decode cancelled during preparation must not start after new input or hide.
+ clipDecodeDeferred=true;const pendingA=e('clipRefPlay').onclick();while(!releaseClipDecode)await new Promise(resolve=>setTimeout(resolve,0));e('clipStop').onclick();const nA=clipNodes.length;releaseClipDecode();await pendingA;clipDecodeDeferred=false;releaseClipDecode=null;assert.equal(clipNodes.length,nA);assert.equal(rig.clipReference().blob,referenceBlob);
+ // Invalid replacement preserves the earlier reference; valid replacement is explicit.
+ e('clipStart').value='';e('clipPin').onclick();assert.equal(rig.clipReference().blob,referenceBlob);
+ rig.selectClip(.1,.4,{open:true});e('clipPin').onclick();assert.equal(rig.clipReference().blob,newBlob);assert.equal(rig.clipReference().range.start_s,.1);
+ e('clipRefClear').onclick();assert.equal(rig.clipReference(),null);assert.equal(e('clipRefPlay').disabled,true);assert.match(e('clipRefStatus').textContent,/なし/);
+ e('clipPin').onclick();await e('clipRefPlay').onclick();const exiting=clipNodes.at(-1);for(const fn of winListeners.pagehide??[])fn();assert.equal(rig.clipReference(),null);assert.equal(rig.clipCurrent(),null);assert.equal(exiting.stopped,true);
+ assert.equal(JSON.stringify([...storage]),historyBeforeRef);assert.ok(!Object.hasOwn(rig.json(),'clipReference'));assert.ok(!Object.hasOwn(rig.json().settings,'clipReference'));
+ console.log('PASS memory-only A/B reference: explicit pin, different recording, exact old/new source and offset, busy/late decode cancellation, replacement, clear and pagehide, no export/storage');
  console.log('PASS bounded clip listening: exact offset and duration, three scheduled repeats, cancellation and interruption, no auto-play, no changes to analysis/history');
  console.log('PASS all-history overview and local backup: five real schema types, one-key restore, deduplication/conflicts, quota/corruption, stale file reads, recording interlock and privacy');
  console.log('PASS multi-task guide: target and 6 other navigation paths, history links, no auto-plan changes, conflict/validation, recording/analysis interlock');
