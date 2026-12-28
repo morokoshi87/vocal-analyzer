@@ -38,6 +38,11 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
        gain.gain.setValueAtTime(.12,begin+.3);gain.gain.setValueAtTime(0,begin+1.45);
        osc.frequency.setValueAtTime(329.6275569,begin+1.65);
        gain.gain.setValueAtTime(.12,begin+2.05);gain.gain.setValueAtTime(0,begin+3.25);
+     }else if(window.__quickFixture==='periodicSlow'||window.__quickFixture==='periodicFast'){
+       const begin=ac.currentTime,lfo=ac.createOscillator(),depth=ac.createGain();
+       osc.frequency.value=220;lfo.frequency.value=window.__quickFixture==='periodicFast'?7.5:4.5;depth.gain.value=60;
+       lfo.connect(depth);depth.connect(osc.detune);lfo.start();
+       gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);gain.gain.setValueAtTime(0,begin+3.25);
      }else if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
      else if(window.__quickFixture){const begin=ac.currentTime;gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.65);gain.gain.setValueAtTime(0,begin+2.1)}
      osc.start();
@@ -149,6 +154,49 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
   await page.evaluate(()=>window.__syntheticContext?.close());
   console.log('PASS simplified two-note recording, all two ranges, recorded goal, repeat without mic, clear own goal, mobile width and privacy');
+  // Third optional quick practice; rate and width are measured separately
+  // and only a unique candidate may be used. No universal ideal.
+  await page.locator('#quickMode').selectOption('periodic');
+  assert.equal(await page.locator('#quickStart').isVisible(),false);assert.equal(await page.locator('#quickPairStart').isVisible(),false);
+  assert.equal(await page.locator('#quickPeriodicStart').isVisible(),true);
+  const periodicRefMic=await page.evaluate(()=>window.__syntheticCount);
+  await page.locator('#quickPeriodicTone').click();await page.waitForFunction(()=>document.querySelector('#quickPeriodicStatus').textContent.includes('見本の音を再生しました'));
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),periodicRefMic);
+  async function quickPeriodicRecord(fixture){
+   await page.evaluate(v=>window.__quickFixture=v,fixture);await page.locator('#quickPeriodicStart').click();
+   await page.waitForFunction(()=>document.querySelector('#quickPeriodicStatus').textContent.includes('録音中'));
+   assert.equal(await page.locator('#quickMode').isEnabled(),false);
+   await page.waitForTimeout(3700);await page.locator('#quickPeriodicStop').click();
+   await page.waitForFunction(()=>!document.querySelector('#quickPeriodicCheck').disabled);await page.locator('#quickPeriodicCheck').click();
+   await page.waitForFunction(()=>!document.querySelector('#quickPeriodicResultPanel').hidden,{},{timeout:20000});
+   assert.equal(await page.locator('#quickMode').isEnabled(),true);
+  }
+  await quickPeriodicRecord('periodicSlow');
+  assert.match(await page.locator('#quickPeriodicResult').innerText(),/録音時の見本音：A3.*1秒あたり約/s);
+  assert.match(await page.locator('#quickPeriodicScope').innerText(),/録音全体の判定ではありません/);
+  await page.locator('#quickPeriodicFocus').selectOption('width');assert.match(await page.locator('#quickPeriodicResult').innerText(),/半音分/);
+  await page.locator('#quickPeriodicHigher').click();assert.notEqual(await page.locator('#quickPeriodicNote').inputValue(),'A3');
+  assert.match(await page.locator('#quickPeriodicResult').innerText(),/録音時の見本音：A3/);
+  const periodicMic=await page.evaluate(()=>window.__syntheticCount);
+  await page.locator('#quickPeriodicRepeat').click();assert.equal(await page.locator('#quickPeriodicNote').inputValue(),'A3');
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),periodicMic);
+  await page.locator('#quickPeriodicDetails').click();assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),true);
+  assert.equal(await page.locator('#periodicContextPanel').evaluate(el=>el.open),true);assert.equal(await page.locator('#periodicPlanEnabled').isChecked(),false);
+  await page.locator('#advancedWorkspace > summary').click();
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  await quickPeriodicRecord('periodicFast');
+  assert.match(await page.locator('#quickPeriodicResult').innerText(),/幅の表示を保留/);
+  await page.locator('#quickPeriodicFocus').selectOption('rate');assert.match(await page.locator('#quickPeriodicResult').innerText(),/1秒あたり約/);
+  for(const id of ['quickPeriodicPane','quickPeriodicNote','quickPeriodicTone','quickPeriodicStart','quickPeriodicStop','quickPeriodicCheck','quickPeriodicResultPanel','quickPeriodicDetails']){
+   const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
+   assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));
+  }
+  await page.locator('#quickMode').selectOption('single');assert.equal(await page.locator('#planEnabled').isChecked(),false);
+  assert.equal(await page.locator('#quickCheck').isEnabled(),false);assert.equal(await page.locator('#quickPeriodicStart').isVisible(),false);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  console.log('PASS simplified periodic recording, speed and width isolation, fast width held, context link, captured note, mobile width and privacy');
+
 
   await page.reload();
   assert.equal(await page.locator('#quickPreviousResult').isVisible(),false);

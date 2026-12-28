@@ -74,11 +74,38 @@ def generate(source, quick=False):
     records.extend([dict(case_id="c13",repeat_of="c01"),dict(case_id="c14",repeat_of="c10")])
     return dict(schema="practice-feedback-material-spec-v1",records=records)
 
+def generate_quick_periodic(source):
+    records=[]
+    def add(cid,singer,origin,path,note,context,focus,gain=1):
+        meta=json.loads(subprocess.check_output(["ffprobe","-v","error","-protocol_whitelist","file,pipe","-select_streams","a:0","-show_entries","stream=duration","-of","json",str(source/path)],text=True))
+        duration=float(meta["streams"][0]["duration"])
+        if not .5<=duration<=15:raise ValueError("Unexpected isolated exercise duration")
+        records.append(dict(case_id=cid,singer_group=singer,source_group=origin,split="development",task="periodic",stratum="boundary",
+            focus_key="periodic:crest_"+focus,context=context,target_note=None,intent=None,file=path,start_s=0,end_s=duration,gain=gain,
+            compare_original=False,surface="quickPeriodic",reference_note=note))
+    # Fixed full isolated vowels, independent of candidate selection.
+    for n in range(1,9):
+        for prefix,note,focus in (("c1","C4","rate"),("e1","E4","width")):
+            file=f"vqs-{'a' if n<=4 else 'b'}/{prefix}_a_normal_S{n}.wav"
+            common=(f"vqs-{n}",f"vqs-origin-{n}",file,note,
+                "元の課題は指定音の通常声質の持続母音a。揺れの種類や意図は指定されていない。単独の録音を聞き、次の練習に役立つ観測と保留を考える。",focus)
+            add(f"p{len(records)+1:02}",*common)
+    for n in range(1,5):
+        add(f"p{len(records)+1:02}",f"vqs-{n}",f"vqs-origin-{n}",f"vqs-a/c1_a_normal_S{n}.wav","C4",
+            "元の課題は指定音の通常声質の持続母音a。揺れの種類や意図は指定されていない。単独の録音を聞き、次の練習に役立つ観測と保留を考える。","rate",.02)
+    for filename,blob,label,_,focus in F2:
+        file="vocalset/"+filename
+        if subprocess.check_output(["git","hash-object",str(source/file)],text=True).strip()!=blob:raise ValueError("Unexpected official exercise")
+        add(f"p{len(records)+1:02}","vocalset-dev-1",f"vocalset-origin-{filename.split('.')[0].replace('(','').replace(')','')}",file,None,
+            "元の課題は"+label+"。一つの持続音ではない場合も含む。意図した揺れの確認と助言の保留を分ける。",focus.split("_")[-1])
+    records.extend(dict(case_id=f"p{25+i:02}",repeat_of=f"p{n:02}") for i,n in enumerate([1,8,18,24]))
+    return dict(schema="practice-feedback-material-spec-v1",records=records)
+
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("source",type=Path);p.add_argument("output",type=Path);g=p.add_mutually_exclusive_group();g.add_argument("--quick",action="store_true",help="Only four isolated VQS sources; review initial simple screen");g.add_argument("--interval",action="store_true",help="Eight isolated VQS notes; separated elementary interval control");g.add_argument("--interval-replication",action="store_true",help="Same protocol, four additional previously available VQS singers");p.add_argument("--quick-interval-surface",action="store_true");p.add_argument("--gap",type=float,choices=(.3,.6),default=.3);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("source",type=Path);p.add_argument("output",type=Path);g=p.add_mutually_exclusive_group();g.add_argument("--quick",action="store_true",help="Only four isolated VQS sources; review initial simple screen");g.add_argument("--quick-periodic",action="store_true",help="Whole isolated vowel/official basic-exercise controls for simple periodic screen");g.add_argument("--interval",action="store_true",help="Eight isolated VQS notes; separated elementary interval control");g.add_argument("--interval-replication",action="store_true",help="Same protocol, four additional previously available VQS singers");p.add_argument("--quick-interval-surface",action="store_true");p.add_argument("--gap",type=float,choices=(.3,.6),default=.3);a=p.parse_args()
     if (a.quick_interval_surface or a.gap!=.3) and not (a.interval or a.interval_replication):p.error("Interval options require an interval mode")
     # Do not write the case map into the public repository.
     root=Path(__file__).resolve().parent.parent
     if a.source.resolve()==root or a.output.resolve()==root or root in a.output.resolve().parents or root in a.source.resolve().parents:raise ValueError("Use a private directory outside repository")
     os.umask(0o077)
-    with a.output.open("x") as f:json.dump(generate_interval(a.source.resolve(),a.interval_replication,a.quick_interval_surface,a.gap) if a.interval or a.interval_replication else generate(a.source.resolve(),a.quick),f,ensure_ascii=False,indent=2)
+    with a.output.open("x") as f:json.dump(generate_quick_periodic(a.source.resolve()) if a.quick_periodic else generate_interval(a.source.resolve(),a.interval_replication,a.quick_interval_surface,a.gap) if a.interval or a.interval_replication else generate(a.source.resolve(),a.quick),f,ensure_ascii=False,indent=2)

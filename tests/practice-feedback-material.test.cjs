@@ -134,6 +134,26 @@ try{
  const grow=(case_id,file,focus_key,group,over={})=>row(case_id,file,'glide',focus_key,group,'boundary',{
   glide_start_s:.4,glide_end_s:1.6,...over});
  const gr=require('./glide-review-reference.cjs');
+ // The simplified periodic result uses a unique candidate only, both
+ // cycle bases and the existing fast-width hold. The independent reference
+ // note is not an invented periodic numeric target.
+ const pq=path.join(tmp,'periodic-quick'),pqSpec={schema:SCHEMA,records:[
+  row('pq-a','slow.wav','periodic','periodic:crest_rate','b','boundary',{surface:'quickPeriodic',reference_note:'A3'}),
+  row('pq-b','fast.wav','periodic','periodic:crest_width','c','boundary',{surface:'quickPeriodic',reference_note:'A3'}),
+  row('pq-c','straight.wav','periodic','periodic:crest_rate','a','boundary',{surface:'quickPeriodic',reference_note:null}),
+  {case_id:'pq-r',repeat_of:'pq-b'}]};
+ assert.equal(prepare(pqSpec,src,pq).primary,3);assert.equal(verifyPackage(pq).verified,4);
+ const pqpres=id=>read(path.join(pq,'cue',id,'presentation.json'));
+ assert.equal(pqpres('pq-a').surface,'quickPeriodic');assert.equal(pqpres('pq-a').app_status,'single');
+ assert.match(pqpres('pq-a').focus_card,/録音時の見本音：A3.*1秒あたり約/s);assert.match(pqpres('pq-a').guide_hint,/録音全体の判定ではありません/);
+ assert.equal(pqpres('pq-b').app_status,'held');assert.match(pqpres('pq-b').focus_card,/幅の表示を保留/);
+ assert.equal(pqpres('pq-c').app_status,'held');assert.equal(pqpres('pq-c').current_measurement_range,null);
+ assert.match(pqpres('pq-c').focus_card,/指定した見本音なし.*揺れがないとは限りません/s);assert.deepEqual(pqpres('pq-b'),pqpres('pq-r'));
+ const pqTask=read(path.join(pq,'blind','pq-a','task.json'));assert.equal(pqTask.reference_note,'A3');assert.equal(pqTask.target_note,null);
+ assert.doesNotMatch(JSON.stringify(pqTask),/focus_key|surface|app_status/);
+ for(const v of [{reference_note:'invalid'},{reference_note:3},{focus_key:'periodic:trough_width'},{surface:'quick'}]){
+  const d=path.join(tmp,'bad-pq');assert.throws(()=>prepare({schema:SCHEMA,records:[{...pqSpec.records[0],...v}]},src,d));assert.ok(!fs.existsSync(d));
+ }
  const gwin={start_s:.3,end_s:1.3};
  const gref=(extent=200,gap=false)=>Array.from({length:161},(_,i)=>({t:i/100,hz:gap&&i===70?0:220*2**(extent*Math.min(1,Math.max(0,(i/100-.6)/.4))/1200)}));
  const agreed=gr.referenceAgreement([gref(),gref(205)],gwin);assert.ok(agreed);assert.ok(Math.abs(agreed.width-200)<1e-5);

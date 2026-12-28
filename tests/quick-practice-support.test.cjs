@@ -4,15 +4,18 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const between=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x+1);assert.ok(x>=0&&y>x);return html.slice(x,y)};
-const {analyzePCM}=require('./reanalyze.cjs'),{measureTargetPractice}=require('./target-practice-probe.cjs'),{measureIntervalPractice}=require('./interval-practice-probe.cjs');
-const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow}=new Function([
+const {analyzePCM}=require('./reanalyze.cjs'),{measureTargetPractice}=require('./target-practice-probe.cjs'),{measureIntervalPractice}=require('./interval-practice-probe.cjs'),{measureCycles}=require('./periodic-cycle-probe.cjs');
+const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicText,periodicScope,periodicSnap}=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),
  between('// BEGIN CLIP TARGET SNAPSHOT','// END CLIP TARGET SNAPSHOT'),
  between('// BEGIN QUICK PRACTICE SUPPORT','// END QUICK PRACTICE SUPPORT'),
  between('// BEGIN CLIP INTERVAL SNAPSHOT','// END CLIP INTERVAL SNAPSHOT'),
  between('// BEGIN PRACTICE NEXT FOCUS','// END PRACTICE NEXT FOCUS'),
  between('// BEGIN QUICK INTERVAL SUPPORT','// END QUICK INTERVAL SUPPORT'),
- 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow}'
+ between('// BEGIN PERIODIC PRACTICE','// END PERIODIC PRACTICE'),
+ between('// BEGIN CLIP PERIODIC SNAPSHOT','// END CLIP PERIODIC SNAPSHOT'),
+ between('// BEGIN QUICK PERIODIC SUPPORT','// END QUICK PERIODIC SUPPORT'),
+ 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot}'
 ].join('\n'))();
 const sr=12000,pcm=(kind)=>Float32Array.from({length:4*sr},(_,i)=>{
  const t=i/sr,amp=kind==='quiet'?.001:kind==='noise'&&(t<.9||t>3.1)?.035: t>=.9&&t<3.1?.12:0;
@@ -94,3 +97,41 @@ assert.ok(period.sel.ranges&&period.s.paired&&period.s.warning);
 assert.match(intervalText(period.s,pairPlan,'selected'),/参考値.*保留/);
 assert.doesNotMatch(intervalText(period.s,pairPlan,'selected'),/上達は判断/);
 console.log('PASS quick interval support: all time-ordered pitches, two low-level-separated groups, no target-conditioned selection, noise/quiet/third group/continuous holds, independent cautions and simple result');
+
+// The periodic simple screen uses exactly one full pre-existing candidate,
+// both cycle bases, and the same width-support limit; never labels a
+// vibrato or chooses the best-fitting speed or depth.
+function fm(rate,extent=45,mode='normal'){
+ let phase=0;
+ return Float32Array.from({length:3.8*sr},(_,i)=>{
+  const t=i/sr,amp=mode==='quiet'?.001:mode==='split'&&t>=1.55&&t<2.25?0:.12;
+  const f=220*2**(extent*Math.sin(2*Math.PI*rate*t)/1200);phase+=2*Math.PI*f/sr;
+  return amp*Math.sin(phase);
+ });
+}
+function getPeriodic(a){
+ const p=periodicSelect(a);
+ if(!p.range)return {p,s:null};
+ a.periodicCycleDetail={event_index:p.index,...measureCycles(a.frames,a.periodicMotion[p.index])};
+ return {p,s:periodicSnap(a,p.range)};
+}
+const slow=getPeriodic(analyzePCM(fm(4.5),sr));assert.equal(slow.p.reason,'selected');assert.ok(slow.s&&!slow.s.warning);
+ assert.match(periodicText(slow.s,'rate','A3','selected'),/1秒あたり約/);
+ assert.match(periodicText(slow.s,'width','A3','selected'),/半音分/);
+ assert.match(periodicText(slow.s,'rate','A3','selected'),/ビブラートかどうかや歌の上手さを判定したものではありません/);
+ assert.match(periodicScope(slow.p),/録音全体の判定ではありません/);
+const fastp=getPeriodic(analyzePCM(fm(7.5),sr));assert.ok(fastp.s&&!fastp.s.warning);
+ assert.match(periodicText(fastp.s,'rate','A3','selected'),/1秒あたり約/);
+ assert.match(periodicText(fastp.s,'width','A3','selected'),/幅の表示を保留.*速い揺れが悪いという意味ではありません/);
+ assert.doesNotMatch(periodicText(fastp.s,'width','A3','selected'),/半音分/);
+for(const a of [analyzePCM(fm(0),sr),analyzePCM(fm(4.5,45,'quiet'),sr)]){
+ const p=periodicSelect(a);assert.equal(p.range,null);assert.match(periodicText(null,'rate','A3',p.reason),/揺れがないとは限りません/);
+}
+const multi=periodicSelect(analyzePCM(fm(4.5,45,'split'),sr));assert.equal(multi.reason,'multiple');assert.equal(multi.range,null);
+ assert.match(periodicText(null,'rate','A3',multi.reason),/複数.*保留/s);assert.equal(periodicScope(multi),'');
+const disagreement={...slow.s,crest:{...slow.s.crest,rate_hz:4.4},trough:{...slow.s.trough,rate_hz:4.9}};
+ assert.match(periodicText(disagreement,'rate','A3','selected'),/4.4 回.*4.9 回.*測り方2通り/);
+ assert.doesNotMatch(periodicText({...slow.s,warning:'別周期候補あり'},'rate','A3','selected'),/1秒あたり約/);
+ assert.match(periodicText({...slow.s,warning:'別周期候補あり'},'rate','A3','selected'),/保留/);
+assert.equal(periodicSelect({duration:3,periodicMotion:[{start_s:0,end_s:4,rate_hz:5,depth_cent:50}]}).range,null);
+console.log('PASS quick periodic: single candidate, no best fit, speed and width distinct, fast-width/uncertain/multi-candidate/quiet holds, both measurement bases and no technique/quality claim');
