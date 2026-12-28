@@ -95,3 +95,11 @@ for(const c of analytic){near(c.rate,5,.01);near(c.local,120,.01);near(c.adjacen
 const asymmetric=vsRef.truth(t=>vsRef.shape('drifting',3.4,120,.83,t),3);
 assert.ok(asymmetric.some(q=>Math.abs(q.local-q.adjacent)>.1));
 console.log('PASS independent contour reference truth: stationary width and distinct drifting/asymmetric definitions');
+const pairedRef=require('./paired-periodic-reference-probe.cjs');
+assert.equal(pairedRef.GRID.length,16);
+assert.deepEqual(pairedRef.GRID.map(([r])=>r).filter((r,i,a)=>a.indexOf(r)===i),[0,4,5.5,6,8,10]);
+const pairedInput=pairedRef.input(base,event(5,160));
+assert.ok(pairedInput.frames.every(p=>p.t>=.2-1e-8&&p.t<=1.4+1e-8));
+assert.ok(pairedInput.frames.length>=120);
+assert.deepEqual(pairedInput.app,measureCycles(base.filter(p=>p.t>=.2-1e-8&&p.t<=1.4+1e-8),event(5,160)));
+console.log('PASS paired fixed grid and unchanged cycle function with exact shared input window');

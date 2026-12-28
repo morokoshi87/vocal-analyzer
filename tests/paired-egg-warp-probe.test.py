@@ -30,3 +30,5 @@ with TemporaryDirectory() as tmp:
         assert np.mean(1200*np.abs(np.log2(ref[valid,1]/exact))) < 10
         assert r["masked"]<=r["direct"]<=r["n"]
 print("PASS synchronized paired warp: fixed independent bins, shared time map, direct physical-period diagnostic on known synthetic channels")
+assert len(p.BALANCED)==16 and p.BALANCED[0]==(0,0)
+assert set(p.BALANCED[1:])==set((r,w) for r in (4,5.5,6,8,10) for w in (50,150,300))

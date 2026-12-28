@@ -44,3 +44,24 @@ assert v.mutual([a],[other],.04) == []
 assert v.mutual([a,c],[a],.04) == [(a,a)]
 assert v.stats([]) is None and v.stats([1,2,3])['mae'] == 2
 print('PASS independent periodic comparison: same-anchor mutual match, strict endpoints, no duplicate pairs, missing aggregate')
+
+# The paired comparison keeps unavailable reference windows distinct from
+# eligible windows with no cycles, preserves strict one-to-one support and
+# only computes medians for >=3 strictly paired cycles of the same anchor.
+pairedspec=importlib.util.spec_from_file_location("paired_compare",Path(__file__).with_name("paired-periodic-reference-compare.py"))
+paired=importlib.util.module_from_spec(pairedspec);pairedspec.loader.exec_module(paired)
+def cyc(t,rate=5,width=100,kind="peak"):
+    return dict(kind=kind,start=t,end=t+.2,mid=t+.1,rate=rate,local=width)
+q=[cyc(.3+i*.2) for i in range(3)]
+z=[cyc(.301+i*.2,5.1,103) for i in range(3)]
+same=paired.pair_summary(q,z,5)
+assert same["available"]==1 and same["strict_matches"]==3 and same["matched_basis_windows"]==1
+assert np.allclose(same["rate_errors"],.1) and np.allclose(same["local_width_errors"],3)
+assert np.allclose(same["median_rate_errors"],.1) and np.allclose(same["median_local_width_errors"],3)
+assert paired.pair_summary(q,None,5)["available"]==0
+assert paired.pair_summary(q,[],5)["available"]==1
+assert paired.pair_summary(q,[cyc(.3,kind="trough")],5)["strict_matches"]==0
+assert paired.pair_summary(q,z[:2],5)["matched_basis_windows"]==0
+acc={};paired.merge(acc,same);paired.merge(acc,paired.pair_summary(q,None,5))
+assert acc["cases"]==2 and acc["available"]==1 and len(acc["rate_errors"])==3
+print("PASS paired periodic reference: unavailable vs zero, strict pairs, correct aggregate denominator and per-anchor median")

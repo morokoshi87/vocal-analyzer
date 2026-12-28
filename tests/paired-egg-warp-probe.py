@@ -5,6 +5,7 @@ selective period estimates, not exact instantaneous or perceived F0.
 """
 import argparse
 import csv
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -25,6 +26,7 @@ egg, warp = sibling("egg-cycle-reference"), sibling("warped-vowel-probe")
 BINS = [(75,110),(110,140),(140,180),(180,220),(220,280),(280,350)]
 DURATION = 1.6
 CONDITIONS = [(0,0)]+[(rate,extent) for rate in (8,10) for extent in (50,150,300)]
+BALANCED = [(0,0)]+[(rate,extent) for rate in (4,5.5,6,8,10) for extent in (50,150,300)]
 
 
 def select_bins(rows):
@@ -41,7 +43,7 @@ def select_bins(rows):
     return result
 
 
-def create(path, output):
+def create(path, output, grid=CONDITIONS):
     sr, pcm = wavfile.read(path)
     if pcm.ndim!=2 or pcm.shape[1]!=2 or not 16000<=sr<=96000:
         raise ValueError("Expected synchronized stereo WAV, microphone then EGG")
@@ -59,7 +61,7 @@ def create(path, output):
     interp = CubicSpline(np.arange(len(x))/sr, filtered, axis=0, extrapolate=False)
     conditions = []
     for region in regions:
-        for rate, extent in CONDITIONS:
+        for rate, extent in grid:
             s,_ = warp.time_map(t,region["start_s"]+.1,rate,extent)
             if s[-1]>region["end_s"]-.1:
                 raise ValueError("Insufficient selected support")
@@ -85,13 +87,18 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("wav",type=Path)
     p.add_argument("output",type=Path)
+    p.add_argument("--balanced", action="store_true", help="Fixed slower/threshold/fast research grid; default unchanged")
     a=p.parse_args()
     if not a.wav.is_file() or a.wav.suffix.lower()!=".wav":
         p.error("Input must be a local isolated exercise WAV")
     if a.output.exists() and any(a.output.iterdir()):
         p.error("Output must be new or empty")
     a.output.mkdir(parents=True,exist_ok=True)
-    report=create(a.wav,a.output)
+    report=create(a.wav,a.output,BALANCED if a.balanced else CONDITIONS)
+    if a.balanced:
+        raw=a.wav.read_bytes()
+        report["source_blob"]=hashlib.sha1(f"blob {len(raw)}\0".encode()+raw).hexdigest()
+        report["artifacts"]={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(a.output.iterdir()) if p.is_file()}
     (a.output/"manifest.json").write_text(json.dumps(report,indent=2))
     print(json.dumps({"selected":report["selected_regions"],"conditions":len(report["conditions"])}))
 
