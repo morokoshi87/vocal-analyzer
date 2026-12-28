@@ -89,12 +89,13 @@ async function end(){
  e('guideHistory').onclick();assert.equal(e('singleHistoryPanel').scrolled,true);
  for(const [k,panel,history,flag,prep] of [
   ['interval','intervalPracticePanel','intervalHistoryPanel','intervalPlanEnabled',null],
-  ['periodic','periodicCyclePanel','periodicHistoryPanel','periodicPlanEnabled',null],
+  ['periodic','periodicCyclePanel','periodicHistoryPanel','periodicPlanEnabled','periodicExamplesPanel'],
   ['glide','glidePanel','glideHistoryPanel','glideRangePlanEnabled','glideGuideTarget'],
   ['dynamic','dynamicReferencePanel',null,null,null],
   ['voice','voiceReferencePanel',null,null,null],
   ['free','offlineGraph',null,null,null]]){
    selectTask(k);
+   assert.match(e('guideEvidenceText').textContent,/練習例：.*[\s\S]*確認：.*[\s\S]*限界：/);
    assert.equal(e('planEnabled').checked,true);assert.equal(e('planIntent').value,'direct');
    assert.equal(e('guideReview').disabled,false);
    assert.equal(e('guideHistory').hidden,!history);
@@ -110,7 +111,14 @@ async function end(){
  assert.match(e('guideStatus').textContent,/A3 → C4/);assert.match(e('guideStatus').textContent,/単音目標/);
  selectTask('steady');assert.match(e('guideStatus').textContent,/2音の目標/);e('guidePrepare').onclick();assert.equal(e('planIntent').value,'direct');
  e('intervalPlanEnabled').checked=false;e('intervalPlanEnabled').change();
- selectTask('periodic');e('periodicPlanEnabled').checked=true;e('periodicRateMin').value='4';e('periodicRateMax').value='';e('periodicPlanEnabled').change();assert.match(e('guideStatus').textContent,/目標設定を確認/);
+ selectTask('periodic');assert.match(e('guideEvidenceText').textContent,/浅い／深い/);assert.match(e('guideEvidenceText').textContent,/6Hz以上の幅比較は保留/);
+ const beforeExamples=JSON.stringify(rig.state().analysis),beforeExampleStorage=JSON.stringify([...storage]);
+ e('periodicExample').value='shallow_fast';e('periodicExample').onchange();assert.equal(e('periodicPlanEnabled').checked,false);assert.match(e('periodicExamplePreview').textContent,/幅の比較を保留/);
+ e('periodicExampleApply').onclick();assert.equal(e('periodicRateMin').value,'6');assert.equal(e('periodicRateMax').value,'8');assert.equal(e('periodicWidthMin').value,'35');assert.equal(e('periodicWidthMax').value,'75');assert.equal(e('periodicPlanEnabled').checked,false);
+ assert.equal(JSON.stringify(rig.state().analysis),beforeExamples);assert.equal(JSON.stringify([...storage]),beforeExampleStorage);
+ assert.equal(e('planEnabled').checked,true);assert.equal(e('planIntent').value,'direct');assert.match(e('periodicExampleStatus').textContent,/記録チェックは変更/);
+ e('periodicExampleApply').onclick();assert.match(e('periodicExampleStatus').textContent,/同じ数値/);
+ e('periodicPlanEnabled').checked=true;e('periodicRateMin').value='4';e('periodicRateMax').value='';e('periodicPlanEnabled').change();assert.match(e('guideStatus').textContent,/目標設定を確認/);
  e('periodicRateMax').value='6';e('periodicRateMax').change();assert.match(e('guideStatus').textContent,/4〜6Hz/);
  e('periodicPlanEnabled').checked=false;e('periodicPlanEnabled').change();
  selectTask('glide');e('glideRangeWidthMin').value='100';e('glideRangeWidthMax').value='300';e('glideRangeHold').value='.1';e('glideRangeTolerance').value='25';e('glideRangePlanEnabled').checked=true;e('glideRangePlanEnabled').change();assert.match(e('guideStatus').textContent,/100〜300cent/);

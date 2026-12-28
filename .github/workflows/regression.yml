@@ -41,6 +41,7 @@ jobs:
       - run: node tests/periodic-practice-probe.test.cjs
       - run: node tests/periodic-width-alternatives.test.cjs
       - run: node tests/periodic-practice-integration.test.cjs
+      - run: node tests/periodic-example-matrix.test.cjs
       - run: node tests/periodic-practice-recording.test.cjs
       - run: node tests/periodic-history-integration.test.cjs
       - run: node tests/glide-observation-probe.test.cjs

@@ -25,7 +25,30 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
      window.__syntheticContext=ac;return dest.stream;
    }});
   });
-  await page.goto('http://127.0.0.1:'+port+'/');await page.locator('#guidePrepare').click();await page.locator('#start').click();
+  await page.goto('http://127.0.0.1:'+port+'/');
+  // Explore an educational reference before the recording. Merely opening
+  // the guide and selecting an example must not mutate the goal or record.
+  await page.locator('#guideTask').selectOption('periodic');
+  await page.locator('#guideEvidence > summary').click();
+  assert.match(await page.locator('#guideEvidenceText').innerText(),/浅い／深い/);
+  await page.locator('#guidePrepare').click();
+  assert.equal(await page.locator('#periodicCyclePanel').evaluate(el=>el.open),true);
+  assert.equal(await page.locator('#periodicExamplesPanel').evaluate(el=>el.open),true);
+  await page.locator('#periodicExample').selectOption('deep_slow');
+  assert.equal(await page.locator('#periodicRateMin').inputValue(),'');
+  assert.equal(await page.locator('#periodicPlanEnabled').isChecked(),false);
+  await page.locator('#periodicExampleApply').click();
+  assert.equal(await page.locator('#periodicRateMin').inputValue(),'3.5');
+  assert.equal(await page.locator('#periodicWidthMax').inputValue(),'180');
+  assert.equal(await page.locator('#periodicPlanEnabled').isChecked(),false);
+  await page.locator('#periodicExample').selectOption('shallow_fast');
+  assert.match(await page.locator('#periodicExamplePreview').innerText(),/幅の比較を保留/);
+  assert.equal(await page.locator('#periodicRateMin').inputValue(),'3.5');
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),0);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  await page.locator('#guideTask').selectOption('steady');
+  await page.locator('#guidePrepare').click();await page.locator('#start').click();
+  assert.equal(await page.locator('#periodicExampleApply').isEnabled(),false);
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('測定中'));
   await page.waitForTimeout(1600);await page.locator('#stop').click();
   await page.waitForFunction(()=>document.querySelector('#exportStatus').textContent.includes('保存可能'));
