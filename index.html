@@ -3863,7 +3863,8 @@ function clipTargetPairStatus(a,b){
 function clipPeriodicSnapshot(analysis,range){
  const d=analysis?.periodicCycleDetail,w=d?.window;
  if(d?.measurement!=='local-extrema-cycle-v1'||!w||!range||
-    ![w.start_s,w.end_s,w.guide_rate_hz,range.start_s,range.end_s,range.duration_s].every(Number.isFinite)||
+    ![w.start_s,w.end_s,w.guide_rate_hz,range.start_s,range.end_s,range.duration_s,analysis.duration].every(Number.isFinite)||
+    w.start_s<0||w.end_s>analysis.duration+1e-7||analysis.duration<=0||
     Math.abs(w.start_s-range.start_s)>1e-7||Math.abs(w.end_s-range.end_s)>1e-7||range.duration_s<=0||
     Math.abs(range.duration_s-(w.end_s-w.start_s))>1e-7)return null;
  let estimator;try{estimator=historyEstimator(analysis)}catch{return null}
@@ -3893,12 +3894,12 @@ function clipPeriodicSnapshot(analysis,range){
    }catch{return null}
  }
  const warning=[
-  [crest,trough].some(b=>b.count<3||b.support_pct<50)?'完全周期または支持時間が少ない（3件・50%未満）':'',
+  [crest,trough].some(b=>b.count<3||b.support_pct<50)?'完全周期3件未満または支持時間50%未満':'',
   [crest,trough].some(b=>b.recovered)?'急変補正を含む周期あり':'',
   !Array.isArray(low)||!Array.isArray(high)?'別周期の参考計測を取得できず':'',
   (Array.isArray(low)&&low.some(overlap))||(Array.isArray(high)&&high.some(overlap))?'別周期候補あり':''
  ].filter(Boolean).join('、');
- return Object.freeze({kind:'periodic',duration_s:range.duration_s,hop_s:hop,estimator,target,origin,crest,trough,warning});
+ return Object.freeze({kind:'periodic',duration_s:range.duration_s,start_s:range.start_s,end_s:range.end_s,recording_duration_s:analysis.duration,hop_s:hop,estimator,target,origin,crest,trough,warning});
 }
 function clipPeriodicPairStatus(a,b){
  if(!a||!b)return 'missing';
@@ -3925,7 +3926,7 @@ function formatClipPeriodicSnapshot(label,s){
   ' / 速度中央値 '+b.rate_hz.toFixed(2)+' Hz / 観測全幅中央値 '+b.observed_width_cent.toFixed(1)+' cent':'')+
   (b.fast_width?'（幅比較保留 '+b.fast_width+'件）':'');
  const origin={none:'目標比較なし',prospective_matched:'事前目標一致',retrospective_or_changed:'事後指定・変更後'}[s.origin];
- return [label+'：周期計測 '+s.duration_s.toFixed(2)+'秒 / '+origin+' / '+s.target,line(s.crest,'山→山'),line(s.trough,'谷→谷'),s.warning?'注意：'+s.warning:''].filter(Boolean).join('\n');
+ return [label+'：周期計測 '+s.start_s.toFixed(2)+'〜'+s.end_s.toFixed(2)+'秒（録音全体 '+s.recording_duration_s.toFixed(2)+'秒のうち '+(100*s.duration_s/s.recording_duration_s).toFixed(1)+'%） / '+origin+' / '+s.target,line(s.crest,'山→山'),line(s.trough,'谷→谷'),s.warning?'注意：'+s.warning:''].filter(Boolean).join('\n');
 }
 function formatClipTargetSnapshot(label,s){
  if(!s)return label+'：区間と一致する単音計測なし';
@@ -3940,9 +3941,9 @@ function refreshClipMeasurement(b,periodic){
  if(!a){el.textContent=clipReference?'参照Aは音声のみ。計測を残すには上の専用ボタンを使ってください。': '単音・周期計測の比較は任意です。';return}
  if(a.kind==='periodic'){
    const status=clipPeriodicPairStatus(a,periodic);
-   const note={missing:'Bにも同じ課題の周期計測と一致する再生区間を指定してください。',different:'解析条件・区間長・練習目標または指定時期が異なります。',held:'比較保留：上記の支持・急変補正・別周期の注意を確認してください。3周期・50%は比較のための暫定目安で歌唱の品質基準ではありません。',same:'計測設定・区間長・使用した練習目標と指定時期は一致。音程・母音・マイク条件は本人が確認してください。'}[status];
+   const note={missing:'Bにも同じ課題の周期計測と一致する再生区間を指定してください。',different:'解析条件・区間長・練習目標または指定時期が異なります。',held:'比較保留：上記の支持・急変補正・別周期の注意を確認してください。3周期・50%は比較のための暫定目安で歌唱の品質基準ではありません。',same:'計測設定・区間長・使用した練習目標と指定時期は一致。音程・母音・マイク条件、音の前半/後半など同じ位置の変動かは本人が確認してください。'}[status];
    el.textContent=[formatClipPeriodicSnapshot('参照A',a),formatClipPeriodicSnapshot('現在B',periodic),note,
-    '山→山と谷→谷は別基準で合算しません。完全周期のみの観測で、欠測した周期は数えません。6Hz以上では全幅の範囲比較を保留。遅い場合も揺れの形や録音によって見かけの幅が変わるため、A/Bの幅差・速度差・上達を自動判定しません。元の音声を聴いてください。'].join('\n');return;
+    '山→山と谷→谷は別基準で合算しません。選択した候補内の完全周期のみの観測で、録音全体や持続音全体の速度とは限りません。前半/後半で速度を変える場合、検出範囲の違いだけでも中央値が変化します。欠測した周期は数えません。6Hz以上では全幅の範囲比較を保留。遅い場合も揺れの形や録音によって見かけの幅が変わるため、A/Bの幅差・速度差・上達を自動判定しません。元の音声を聴いてください。'].join('\n');return;
  }
  const status=clipTargetPairStatus(a,b);
  const note={missing:'Bにも同じ目標の単音計測と一致する再生区間を指定してください。',different:'目標音・意図・計測条件・区間長・目標の指定時期のいずれかが異なります。差を同条件の変化とみなさないでください。',held:'比較保留：上記の注意理由を確認し、元音声も聴いてください。80%・600centは比較のための目安で、歌唱の合格基準ではありません。',same:'計測設定・目標・区間長（1フレーム以内）・目標の指定時期は一致。母音・距離・録音条件の一致は本人が確認してください。'}[status];
