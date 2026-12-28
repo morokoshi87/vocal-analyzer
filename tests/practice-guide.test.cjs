@@ -10,7 +10,7 @@ const el=id=>({id,value:'',disabled:false,checked:false,textContent:'',innerHTML
  getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:300,left:0,top:0}),replaceChildren(){this.children=[];this.value=''},append(...items){this.children.push(...items);if(this.children.length===1&&items[0].value)this.value=items[0].value},appendChild(e){this.append(e)},
  setAttribute(){},removeAttribute(){},click(){if(this.download)downloadName=this.download},remove(){},pause(){},load(){},scrollIntoView(){this.scrolled=true},classList:{values:new Set(),toggle(k,v){if(v)this.values.add(k);else this.values.delete(k)},add(){},remove(){}}});
 const ids=[...html.matchAll(/id="([^"]+)"/g)].map(m=>m[1]),els=new Map(ids.map(id=>[id,el(id)])),e=id=>{assert.ok(els.has(id),'unknown ID '+id);return els.get(id)};
-for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',rangeTolerance:'50',rangeMinimum:'1',rangePracticeTolerance:'50',rangePracticeMinimum:'1',planNote:'A3',planIntent:'direct',guideFeedback:'visible',guideTask:'steady',backupKind:'steady',clipRepeat:'1',markerType:'フォール',motionLayer:'periodic'}))e(id).value=val;
+for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',rangeTolerance:'50',rangeMinimum:'1',rangePracticeTolerance:'50',rangePracticeMinimum:'1',planNote:'A3',planIntent:'direct',guideFeedback:'visible',guideTask:'steady',backupKind:'steady',clipRepeat:'1',cycleMode:'crest_to_crest',markerType:'フォール',motionLayer:'periodic'}))e(id).value=val;
 const winListeners={};
 const doc={getElementById:e,createElement:el,addEventListener(){},querySelectorAll(){return []},body:el('body'),documentElement:el('html')};
 const storage=new Map(),localStorage={getItem:k=>{if(readFailure)throw Error('storage unavailable');return storage.get(k)??null},setItem:(k,v)=>{if(writeFailure)throw Error('quota');storage.set(k,v)}};
@@ -274,6 +274,42 @@ async function end(){
  e('clipRefClear').onclick();assert.equal(rig.clipReference(),null);assert.equal(e('clipRefPlay').disabled,true);assert.match(e('clipRefStatus').textContent,/なし/);
  e('clipPin').onclick();await e('clipRefPlay').onclick();const exiting=clipNodes.at(-1);for(const fn of winListeners.pagehide??[])fn();assert.equal(rig.clipReference(),null);assert.equal(rig.clipCurrent(),null);assert.equal(exiting.stopped,true);
  assert.equal(JSON.stringify([...storage]),historyBeforeRef);assert.ok(!Object.hasOwn(rig.json(),'clipReference'));assert.ok(!Object.hasOwn(rig.json().settings,'clipReference'));
+ // Actual UI, independent analytic FM instead of a private or musical clip.
+ function fillFM(rate,width){let phase=0;for(let i=0;i<pcm.length;i++){
+   phase+=2*Math.PI*220*2**(width/2*Math.sin(2*Math.PI*rate*i/sr)/1200)/sr;
+   pcm[i]=.18*Math.sin(phase)+.045*Math.sin(2*phase+.2);
+ }}
+ fillFM(5,120);now=0;await begin('visible');await end();await e('guideAnalyze').onclick();
+ assert.ok(rig.state().analysis.periodicMotion.length>0);
+ assert.equal(e('periodicClipCompare').disabled,true);
+ e('cycleCandidate').value='0';e('cycleCandidate').onchange();e('cycleAnalyze').onclick();
+ assert.equal(e('periodicClipCompare').disabled,false);assert.equal(e('clipPinPeriodic').disabled,true);
+ e('periodicClipCompare').onclick();
+ const periodicA=rig.state().analysis.periodicCycleDetail;
+ assert.equal(+e('clipStart').value,periodicA.window.start_s);assert.equal(+e('clipEnd').value,periodicA.window.end_s);
+ assert.equal(e('clipPinPeriodic').disabled,false);
+ const pStorage=JSON.stringify([...storage]),pJSON=JSON.stringify(rig.json()),pStarts=clipNodes.length;
+ e('clipPinPeriodic').onclick();const pRef=rig.clipReference(),pSnap=pRef.measurement;
+ assert.equal(pSnap.kind,'periodic');assert.ok(pSnap.crest.count>3&&pSnap.trough.count>3);
+ assert.match(e('clipMeasurementStatus').textContent,/山→山.*完全周期/);assert.match(e('clipMeasurementStatus').textContent,/谷→谷.*完全周期/);
+ assert.equal(JSON.stringify([...storage]),pStorage);assert.equal(JSON.stringify(rig.json()),pJSON);assert.equal(clipNodes.length,pStarts);
+ e('clipEnd').value=String(periodicA.window.end_s-.05);e('clipEnd').oninput();assert.equal(e('clipPinPeriodic').disabled,true);
+ e('clipPinPeriodic').onclick();assert.equal(rig.clipReference(),pRef);assert.match(e('clipMeasurementStatus').textContent,/Bにも/);
+ e('clipUsePeriodic').onclick();assert.equal(e('clipPinPeriodic').disabled,false);
+ e('periodicRateMin').value='4';e('periodicRateMax').value='6';e('periodicWidthMin').value='';e('periodicWidthMax').value='';
+ e('periodicTargetAnalyze').onclick();assert.match(e('clipMeasurementStatus').textContent,/異なります/);
+ e('periodicRateMin').value='4.1';e('periodicRateMin').oninput();assert.equal(pSnap.origin,'none');assert.equal(rig.clipReference(),pRef);
+ e('cycleCandidate').value='';e('cycleCandidate').onchange();assert.equal(e('clipPinPeriodic').disabled,true);assert.match(e('clipMeasurementStatus').textContent,/Bにも/);
+ fillFM(8,160);now=0;await begin('visible');assert.equal(e('clipPinPeriodic').disabled,true);assert.equal(rig.clipReference(),pRef);
+ await end();await e('guideAnalyze').onclick();assert.ok(rig.state().analysis.periodicMotion.length);
+ e('cycleCandidate').value='0';e('cycleCandidate').onchange();e('cycleAnalyze').onclick();e('periodicClipCompare').onclick();
+ assert.match(e('clipMeasurementStatus').textContent,/幅比較保留/);assert.equal(rig.clipReference(),pRef);
+ const pCurrent=rig.currentBlob();assert.notEqual(pRef.blob,pCurrent);
+ await e('clipRefPlay').onclick();assert.equal(rig.clipCurrent().audio,pRef.blob);e('clipStop').onclick();
+ await e('clipPlay').onclick();assert.equal(rig.clipCurrent().audio,pCurrent);e('clipStop').onclick();
+ e('clipPin').onclick();assert.equal(rig.clipReference().measurement,null);e('clipRefClear').onclick();
+ assert.equal(JSON.stringify([...storage]),pStorage);
+ console.log('PASS periodic A/B actual UI: analytic FM, exact interval, target change, candidate clear, new recording, fast width hold, audio identity and privacy');
  console.log('PASS memory-only A/B reference: explicit pin, different recording, exact old/new source and offset, busy/late decode cancellation, replacement, clear and pagehide, no export/storage');
  console.log('PASS bounded clip listening: exact offset and duration, three scheduled repeats, cancellation and interruption, no auto-play, no changes to analysis/history');
  console.log('PASS all-history overview and local backup: five real schema types, one-key restore, deduplication/conflicts, quota/corruption, stale file reads, recording interlock and privacy');

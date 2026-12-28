@@ -74,6 +74,7 @@ jobs:
       - run: node tests/range-practice-history.test.cjs
       - run: node tests/practice-guide.test.cjs
       - run: node tests/clip-target-snapshot.test.cjs
+      - run: node tests/clip-periodic-snapshot.test.cjs
       - run: node tests/clip-target-invariance.test.cjs
       - run: node tests/dynamic-reference.test.cjs
   timbre-diagnostic:

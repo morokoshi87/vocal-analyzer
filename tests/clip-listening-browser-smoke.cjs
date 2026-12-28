@@ -21,7 +21,9 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    // Only this isolated fixture substitutes an original basic 220Hz signal.
    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
      const ac=new Native(),osc=ac.createOscillator(),gain=ac.createGain(),dest=ac.createMediaStreamDestination();
-     osc.frequency.value=window.__syntheticCount++===0?220:330;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);await ac.resume();osc.start();
+     const number=window.__syntheticCount++;osc.frequency.value=number===0?220:number===1?330:220;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);await ac.resume();
+     if(number>=2){const lfo=ac.createOscillator(),depth=ac.createGain();lfo.frequency.value=number===2?5:8;depth.gain.value=number===2?60:80;lfo.connect(depth);depth.connect(osc.detune);lfo.start()}
+     osc.start();
      window.__syntheticContext=ac;return dest.stream;
    }});
   });
@@ -123,6 +125,35 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#clipRefClear').click();assert.match(await page.locator('#clipRefStatus').innerText(),/なし/);
   assert.equal(await page.evaluate(()=>localStorage.length),1);assert.deepEqual(errors,[]);
   console.log('PASS actual Chrome previous/current recording A/B: two independent synthetic sources, no persistent reference');
+  // Actual recorder + synthetic plain FM, first slow then fast. Confirm
+  // the measured-source path independently of the earlier single note.
+  async function periodicRecording(){
+   await page.locator('#start').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('測定中'));
+   assert.equal(await page.locator('#clipPinPeriodic').isEnabled(),false);
+   await page.waitForTimeout(3200);await page.locator('#stop').click();
+   await page.waitForFunction(()=>document.querySelector('#exportStatus').textContent.includes('保存可能'));
+   await page.locator('#offlineRun').click();await page.waitForFunction(()=>document.querySelector('#offlineStatus').textContent.includes('完了'),{},{timeout:20000});
+   await page.waitForFunction(()=>document.querySelector('#cycleCandidate').options.length>1,{},{timeout:5000});
+   await page.locator('#cycleCandidate').selectOption('0');await page.locator('#cycleAnalyze').click();
+   await page.locator('#periodicClipCompare').click();
+   assert.equal(await page.locator('#clipPinPeriodic').isEnabled(),true);
+  }
+  await periodicRecording();
+  await page.locator('#clipPinPeriodic').click();const pa=await page.locator('#clipMeasurementStatus').innerText();
+  assert.match(pa,/参照A：周期計測/);assert.match(pa,/山→山.*完全周期/);assert.match(pa,/谷→谷.*完全周期/);
+  const paEnd=await page.locator('#clipEnd').inputValue();
+  await page.locator('#clipEnd').fill(String(+paEnd-.05));assert.equal(await page.locator('#clipPinPeriodic').isEnabled(),false);
+  await page.locator('#clipUsePeriodic').click();assert.equal(await page.locator('#clipPinPeriodic').isEnabled(),true);
+  await periodicRecording();
+  const pb=await page.locator('#clipMeasurementStatus').innerText();assert.match(pb,/参照A：周期計測/);assert.match(pb,/現在B：周期計測/);assert.match(pb,/幅比較保留/);
+  assert.match(await page.locator('#clipRefStatus').innerText(),/以前の録音/);
+  const priorCount=await page.evaluate(()=>window.__testStarts.length);
+  await page.locator('#clipRefPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();
+  await page.locator('#clipPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();
+  assert.equal(await page.evaluate(()=>window.__testStarts.length),priorCount+2);
+  await page.locator('#clipRefClear').click();assert.equal(await page.evaluate(()=>localStorage.length),1);
+  assert.deepEqual(errors,[]);
+  console.log('PASS actual Chrome periodic A/B: measured FM intervals, mismatch refusal, old/new source playback and fast width hold');
   restoredContext=await browser.newContext();const other=await restoredContext.newPage();const otherErrors=[];
   other.on('pageerror',e=>otherErrors.push(e.message));await other.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+port+'/')?r.continue():r.abort());
   await other.goto('http://127.0.0.1:'+port+'/');await other.locator('#historyOverviewPanel summary').click();
