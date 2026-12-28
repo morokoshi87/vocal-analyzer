@@ -169,6 +169,24 @@ async function end(){
  ga.glideObservation={kind:'selected_window',window:gwin,practice_range:measureGlidePracticeRange(gframes,gwin,gtarget,ga,null)};
  const glide=rig.makeGlide(ga,'glide1','same',day);
  for(const [k,v] of Object.entries({target:t,interval:i,periodic,glide}))rig.kinds[k].write(localStorage,[v]);
+
+ // Read existing periodic and glide records in the simple history without
+ // copying settings, starting a microphone, or writing local storage.
+ const quickHistoryBefore=JSON.stringify([...storage]),quickHistoryAnalysis=JSON.stringify(rig.state().analysis),quickHistoryMic=mic;
+ e('advancedWorkspace').open=false;e('quickHistoryView').open=true;
+ for(const [kind,pattern,panel] of [['periodic',/揺れを十分に測れなかった/,'periodicHistoryPanel'],['glide',/高さの変化|移動を十分に測れなかった/,'glideHistoryPanel']]){
+  e('quickHistoryKind').value=kind;e('quickHistoryKind').onchange();
+  assert.match(e('quickHistoryViewStatus').textContent,/最近1件（全1件）/);
+  assert.match(e('quickHistoryViewEntries').children[0].textContent,pattern);
+  assert.equal(e('quickHistoryRepeatWrap').hidden,true);
+  assert.equal(e('quickHistoryDetails').hidden,false);
+  assert.equal(e('advancedWorkspace').open,false);
+  e('quickHistoryDetails').onclick();assert.equal(e('advancedWorkspace').open,true);assert.equal(e(panel).scrolled,true);
+  e('advancedWorkspace').open=false;
+ }
+ e('quickHistoryKind').value='single';e('quickHistoryKind').onchange();assert.equal(e('quickHistoryDetails').hidden,true);
+ assert.equal(JSON.stringify([...storage]),quickHistoryBefore);assert.equal(JSON.stringify(rig.state().analysis),quickHistoryAnalysis);assert.equal(mic,quickHistoryMic);
+ e('quickHistoryView').open=false;
  e('historyOverviewPanel').open=true;e('historyOverviewPanel').ontoggle();
  for(const k of Object.keys(rig.kinds)){assert.match(e('backupSummary-'+k).textContent,/1件/);e('backupOpen-'+k).onclick();const dest=rig.kinds[k];assert.equal(e(dest.child||dest.panel).scrolled,true)}
  const all=rig.backup(localStorage),allBytes=JSON.stringify(all);assert.deepEqual(rig.validateBackup(all),all);

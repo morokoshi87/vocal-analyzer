@@ -304,6 +304,10 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
  between('function historyGroups(','function historySummary('),
  between('function intervalHistoryGroupKey(','function intervalHistoryId('),
  between('function intervalHistoryGroups(','function intervalRepeatSummary('),
+ between('function periodicHistoryGroupKey(','function newPeriodicHistoryEntry('),
+ between('function periodicHistoryGroups(','function periodicRepeatSummary('),
+ between('function glideHistoryGroupKey(','function newGlideHistoryEntry('),
+ between('function glideHistoryGroups(','function glideRepeatSummary('),
  between('// BEGIN QUICK HISTORY VIEW','// END QUICK HISTORY VIEW')
  ].join('\n');
  const {parseNote}=require('./target-practice-probe.cjs');
@@ -339,6 +343,27 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
   assert.match(h.row('interval',{...pair,second:{...pair.second,...change}}),/保留/);
  }
  assert.match(h.row('interval',{...pair,second:{...pair.second,error_cent:null}}),/十分に測れなかった/);
+ const p1={observed_complete_cycles:8,support_fraction:.8,rate_median_hz:5,extent_median_cent:112,recovered_cycle_count:0,lower_period_overlap_count:0,width_comparison_cycles:8};
+ const per={id:'p1',saved_at:a.saved_at,condition_key:'揺れ',estimator:'config1',cycle_measurement:'cycle',range_measurement:'range',width_policy:{test:true},target:{rate_hz:{min:4,max:6},extent_cent:{min:100,max:150}},target_origin:'prospective_matched',window:{start_s:0,end_s:2,guide_rate_hz:5},crest_to_crest:p1,trough_to_trough:{...p1,rate_median_hz:5.1,extent_median_cent:114}};
+ assert.match(h.groups('periodic',[per])[0].label,/4〜6回\/秒.*1〜1.5半音幅/);
+ assert.equal(h.goal('periodic',per),null);
+ assert.match(h.row('periodic',per),/5.0 \/ 5.1.*1.12 \/ 1.14.*2.0秒/s);
+ for(const [change,pattern] of [[{observed_complete_cycles:2},/十分に測れなかった/],[{support_fraction:.49},/十分に測れなかった/],[{recovered_cycle_count:1},/保留/],[{lower_period_overlap_count:null},/保留/],[{lower_period_overlap_count:1},/保留/]]){
+  const message=h.row('periodic',{...per,trough_to_trough:{...per.trough_to_trough,...change}});assert.match(message,pattern);assert.doesNotMatch(message,/回\/秒/);
+ }
+ for(const changed of [{...per,window:{...per.window,guide_rate_hz:6}},{...per,trough_to_trough:{...per.trough_to_trough,width_comparison_cycles:7}},{...per,target:{...per.target,extent_cent:null}}]){
+  const message=h.row('periodic',changed);assert.match(message,/回\/秒.*幅は.*保留/s);assert.doesNotMatch(message,/半音分/);
+ }
+ assert.equal(h.groups('periodic',[per,{...per,id:'p2',estimator:'config2'}]).length,2);
+ const g={id:'g1',saved_at:a.saved_at,condition_key:'つなぐ',estimator:'config1',measurement:'glide',basis:'boundary',selection_kind:'selected_window',target:{change_cent:{min:100,max:300},duration_ms:{min:100,max:300},edge_hold_s:.1,edge_tolerance_cent:25},target_origin:'retrospective_or_changed',notes:{from_hz:220,to_hz:329.6275569128699},window:{start_s:0,end_s:2},status:'measured',change_cent:200,duration_ms:240,change_comparison:{status:'boundary_deferred'},time_comparison:{status:'within_observed_range'},note_width_conflict:false};
+ assert.match(h.groups('glide',[g])[0].label,/A3 → E4.*1〜3半音の変化.*0.1〜0.3秒の移動/);
+ assert.match(h.row('glide',g),/2.00 半音上がった.*0.24 秒.*目標との比較は保留/s);
+ assert.match(h.row('glide',{...g,change_cent:-200}),/2.00 半音下がった/);
+ assert.match(h.row('glide',{...g,note_width_conflict:true}),/目標音と移動幅の設定が異なる/);
+ assert.doesNotMatch(h.row('glide',{...g,status:'missing_support',change_cent:null,duration_ms:null}),/半音/);
+ assert.equal(h.goal('glide',g),null);
+ assert.equal(h.groups('glide',[g,{...g,id:'g2',selection_kind:'center_bridge'}]).length,2);
+
 }
 console.log('PASS read-only quick history: exact groups, latest order, plain note values, insufficient/caution and phase separation');
 

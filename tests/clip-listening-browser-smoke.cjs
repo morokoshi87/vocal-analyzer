@@ -185,6 +185,49 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   for(const id of ['quickHistoryView','quickHistoryKind','quickHistoryGroup','quickHistoryViewEntries','quickHistoryRepeat','quickHistoryViewClose']){
    const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
    assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));}
+  // Four practice types use the same read-only history. Seed only known
+  // synthetic aggregate fixtures through the existing validated builders.
+  for(const kind of ['periodic','glide']){
+   await page.locator('#quickHistoryKind').selectOption(kind);
+   assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/まだこの種類の記録はありません/);
+   assert.equal(await page.locator('#quickHistoryDetails').isVisible(),true);
+   assert.equal(await page.locator('#quickHistoryRepeatWrap').isVisible(),false);
+  }
+  await page.evaluate(()=>{
+   const cfg={algorithm:'centered-yin-v7-rapid-gap-evidence',sampleRate:12000,hopSamples:120,sensitivity:.005,duration:3};
+   const target={rate_hz:{min:4,max:6},extent_cent:{min:90,max:150}};
+   const basis={count:8,support_fraction:.8,cycles:Array.from({length:8},(_,i)=>({start_s:.2+i*.2,end_s:.4+i*.2,mid_s:.3+i*.2,rate_hz:5,extent_cent:120,recovered_frame_count:0})),rate_hz:{median:5},extent_cent:{median:120}};
+   const d={measurement:'local-extrema-cycle-v1',event_index:0,window:{start_s:.2,end_s:2.2,guide_rate_hz:5,guide_extent_cent:120},crest_to_crest:basis,trough_to_trough:basis};
+   d.practiceTarget=measurePeriodicPractice(d,target,null,{events:[]});
+   writePeriodicHistory(localStorage,[newPeriodicHistoryEntry({...cfg,periodicCycleDetail:d,octaveAlternatives:{events:[]}},'browser-fixture-periodic','試験の揺れ')]);
+   const w={start_s:.2,end_s:2.2},session='browser-fixture-glide';
+   const g=canonicalGlideHistoryEntry({id:glideHistoryId(session,w),session_id:session,saved_at:new Date().toISOString(),condition_key:'試験の移動',estimator:historyEstimator(cfg),
+    measurement:'glide-practice-range-v1',basis:'observed_boundary_medians',selection_kind:'selected_window',
+    target:{change_cent:{min:100,max:200},duration_ms:{min:100,max:300},edge_hold_s:.1,edge_tolerance_cent:25},
+    target_origin:'retrospective_or_changed',notes:null,window:w,status:'measured',observation_status:'measured',change_cent:150,duration_ms:200,
+    change_comparison:{value:150,guard_min:140,guard_max:160,status:'within_observed_range'},
+    time_comparison:{value:200,guard_min:190,guard_max:210,status:'within_observed_range'},note_width_conflict:false});
+   writeGlideHistory(localStorage,[g]);
+  });
+  const historyBefore=await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));
+  for(const [kind,pattern,panel] of [['periodic',/揺れの速さ：約 5.0.*幅：約 1.20/s,'periodicHistoryPanel'],['glide',/1.50 半音上がった.*0.20 秒/s,'glideHistoryPanel']]){
+   await page.locator('#quickHistoryKind').selectOption(kind);
+   await page.locator('#quickHistoryKind').dispatchEvent('change');
+   assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/最近1件（全1件）/);
+   assert.match(await page.locator('#quickHistoryViewEntries').innerText(),pattern);
+   assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
+   assert.equal(await page.locator('#quickHistoryRepeatWrap').isVisible(),false);
+   const box=await page.locator('#quickHistoryDetails').boundingBox();
+   assert.ok(box.x>=-1&&box.x+box.width<=361);
+   await page.locator('#quickHistoryDetails').click();
+   assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),true);
+   assert.equal(await page.locator('#'+panel).evaluate(el=>el.open),true);
+   await page.evaluate(()=>{document.getElementById('advancedWorkspace').open=false});
+  }
+  assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),historyBefore);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),beforeSaveMic);
+  await page.locator('#quickHistoryKind').selectOption('single');
+  assert.equal(await page.locator('#quickHistoryDetails').isVisible(),false);
   await page.locator('#quickHistoryViewClose').click();
   assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),false);
   await page.evaluate(()=>{localStorage.clear();refreshHistory()}); // isolate following privacy probes
