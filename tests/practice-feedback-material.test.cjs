@@ -166,6 +166,45 @@ try{
  for(const v of [{glide_start_s:-1},{glide_end_s:3},{glide_end_s:.41},{target_note:'A3'},{intent:'steady'},{surface:'quick'},{glide_start_s:null}]){
   const dir=path.join(tmp,'bad-glide');assert.throws(()=>prepare({schema:SCHEMA,records:[grow('g-a','rise.wav','glide:width','g-a',v)]},src,dir));assert.ok(!fs.existsSync(dir));
  }
+ // Reviewer-friendly, local-only forms. Every reviewer sees random
+ // aliases and only their stage; private controls preserve exact bindings.
+ const {buildBlind,buildCue,convert,renderReviewer,RESPONSE}=require('./practice-feedback-reviewer.cjs');
+ assert.doesNotMatch(renderReviewer({stage:'blind',tag:'a'.repeat(24),responseSchema:RESPONSE,cases:[{alias:'Q-000000000000',task:'</script><script src=bad>',hasA:false,axes:[]}]}),/<script src=bad>/);
+ const {seal,evaluate}=require('./practice-feedback-review.cjs');
+ const m1=path.join(tmp,'map-one.json'),m2=path.join(tmp,'map-two.json'),d1=path.join(tmp,'blind-one'),d2=path.join(tmp,'blind-two');
+ assert.equal(buildBlind(out,'r-one',m1,d1).items,10);assert.equal(buildBlind(out,'r-two',m2,d2).items,10);
+ const mc1=read(m1),mc2=read(m2),html1=fs.readFileSync(path.join(d1,'index.html'),'utf8');
+ assert.equal(new Set(mc1.aliases.concat(mc2.aliases).map(x=>x.alias)).size,20);
+ assert.doesNotMatch(html1,/case-a|case-r|singer_group|source_group|material_sha256|r-one|r-two|現在B：/);
+ assert.ok(fs.readdirSync(d1).every(f=>f==='index.html'||/^Q-[a-f0-9]{12}-[AB]\.wav$/.test(f)));
+ assert.throws(()=>buildBlind(out,'r-bad',path.join(tmp,'bad-review','map.json'),path.join(tmp,'bad-review')));
+ const makeBlind=mc=>({schema:RESPONSE,stage:'blind',tag:mc.tag,records:mc.aliases.map((x,i)=>{
+   const task=mc.worksheet.records.find(r=>r.case_id===x.case_id).task;
+   return {alias:x.alias,judgeability:i===0?'unassessable':'judgeable',focus:i===0?[]:[{target:'target:center',periodic:'periodic:width',interval:'interval:spacing',glide:'glide:time'}[task]],other:false,no_adjustment:false,comment:i===0?'聞き取れないため保留':''};
+ })});
+ const r1=path.join(tmp,'r-one-response.json'),r2=path.join(tmp,'r-two-response.json');
+ const resp1=makeBlind(mc1),resp2=makeBlind(mc2);fs.writeFileSync(r1,JSON.stringify(resp1));fs.writeFileSync(r2,JSON.stringify(resp2));
+ const v1=convert(out,m1,r1),v2=convert(out,m2,r2);
+ assert.equal(v1.sheet.records.length,10);assert.equal(v1.comments.records.length,1);
+ assert.doesNotMatch(JSON.stringify(v1.sheet),/聞き取れない|comment/);
+ assert.throws(()=>convert(out,m1,r2),/Wrong\/incomplete/);
+ const broken=structuredClone(resp1);broken.records[1].alias=broken.records[0].alias;
+ const brokenFile=path.join(tmp,'bad-response.json');fs.writeFileSync(brokenFile,JSON.stringify(broken));
+ assert.throws(()=>convert(out,m1,brokenFile),/Unknown\/duplicate/);
+ const locked=path.join(tmp,'locked.json'),m3=path.join(tmp,'map-cue-one.json'),d3=path.join(tmp,'cue-one');
+ // A first-stage response alone cannot unlock the actual cues.
+ fs.writeFileSync(locked,JSON.stringify({schema:'practice-feedback-lock-v1',manifest_sha256:'a'.repeat(64),blind_sha256:'b'.repeat(64),reviews:[v1.sheet]}));
+ assert.throws(()=>buildCue(out,m1,locked,m3,d3));assert.ok(!fs.existsSync(d3));
+ fs.writeFileSync(locked,JSON.stringify(seal(manifest,[v1.sheet,v2.sheet])));
+ assert.equal(buildCue(out,m1,locked,m3,d3).items,10);
+ const mc3=read(m3),html3=fs.readFileSync(path.join(d3,'index.html'),'utf8');
+ assert.deepEqual(mc3.aliases,mc1.aliases);
+ assert.match(html3,/現在B：/);assert.doesNotMatch(html3,/聞き取れないため保留|case-a|singer_group|source_group|r-one|r-two|blind_sha256|cues_sha256/);
+ const r3=path.join(tmp,'cue-response.json'),resp3={schema:RESPONSE,stage:'cue',tag:mc3.tag,records:mc3.aliases.map((x,i)=>({alias:x.alias,judgment:i===0?'needs_revision':'appropriate',comment:i===0?'表示文の説明を修正':''}))};
+ const invalid=structuredClone(resp3);invalid.records[0].comment='';fs.writeFileSync(r3,JSON.stringify(invalid));assert.throws(()=>convert(out,m3,r3,locked),/missing reason/);
+ fs.writeFileSync(r3,JSON.stringify(resp3));assert.throws(()=>convert(out,m3,r3),/fixed blind lock/);
+ const v3=convert(out,m3,r3,locked);assert.equal(v3.comments.records.length,1);assert.doesNotMatch(JSON.stringify(v3.sheet),/表示文の説明を修正|comment/);
+ const report=evaluate(manifest,read(locked),cues,[v3.sheet]);assert.equal(report.reviewers,2);assert.ok(report.strata.all.cue_missing>0);
  assert.throws(()=>prepare(spec,src,out));
  const cuePath=path.join(out,'cue','case-a','presentation.json'),orig=fs.readFileSync(cuePath);
  fs.appendFileSync(cuePath,' ');assert.throws(()=>verifyPackage(out),/material changed/);fs.writeFileSync(cuePath,orig);

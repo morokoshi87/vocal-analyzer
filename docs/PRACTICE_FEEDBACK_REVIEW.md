@@ -165,3 +165,32 @@ node tests/practice-feedback-material.cjs verify /private/quick-pair-a
 node tests/quick-interval-real-probe.cjs /private/quick-pair-a
 ```
 既出8人の固定2音、gap0.3/0.6秒、各gap標準8/第二音減衰8。各4歌手群に2再提示を加え合計32一次＋8再提示。独立した32録音者/自然音程移動の事例ではない。元の資料と同じ音声を使用しているため、保持群や新しい歌唱例として数えない。外部への素材提供・実際の評定は未実施。
+
+## 6. 小規模の独立助言試行：人向けのローカル回答画面（0.3.51時点）
+まず初回の簡単単音画面だけを対象に、独立した2名が8一次＋2再提示（計10提示）を2段階で評価する開発校正を提案する。公開資料に由来するVQSの4歌手・指定C4/a/normalの1.5秒、標準4、同じ元波形を.02倍にした低録音レベル対照4、再提示2。自然な8歌手ではない。別の楽曲・本人の録音・HFA非商用音源はこの試行に使わない。試行は測定支持の解釈、助言の適切さ・保留の妥当性、説明の改善点を見つけるためで、歌唱全般の品質や学習効果の実証ではない。
+- [公的VQS録音メタデータ（Public Domain Mark）](https://phaidra.kug.ac.at/search?collection=o%3A127284&reset=1) と [Brandner et al., IEEE Access 2023](https://doi.org/10.1109/ACCESS.2023.3260187) の公表資料を確認。初回素材は公開の研究用単母音のみ、元資料名/帰属は初回終了後に適切に示す。公表ライセンスは本人の声の再識別・無制限の配布や全用途の同意を意味しない。評定者への限定提供について所有者の承認と用途・アクセス条件の確定を先に行う。再配布、識別、AI音声生成、他目的利用はしない。個別音源や回答、自由記述をリポジトリに置かない。
+- 評定者は異なる歌唱指導の系統・対象ジャンルの経験を持つ2名を候補とし、相互相談なし・アプリ開発者や素材の歌唱者から独立、利益相反なしを確認する。本人の録音なし。最初に手順説明と小校正、10提示×両段階（各ケース計2〜4分＋説明/校正）、1人あたり約40〜60分を想定。通常レッスンの公開料金は参考値で、アプリ評価の可否・見積りは未確認。問い合わせ、支払い、資料の提供は別々に事前承認を得る。費用を支払ったことや専門家の品質検証が完了したことにはしない。
+- 第1段階：録音・指定課題だけを聞き、判断可能/不能、適切な焦点（複数可）/別の助言/調整不要を選択。第2段階：第1段階2名分の回答固定後にのみ、同じケースの実際の表示と注意文を提示。適切/要修正/判断不能、要修正時は理由を返す。特定の値・練習を強制せず、録音レベルの低さを歌唱力の低さに結びつけない。実際の自由記述は個別非公開。両名の不一致・再提示の一致・保留を分離し、1件でも要修正・安全上の懸念があれば該当文言を再検討する。2人の合意は予備的であり、一般化しない。
+- reviewer用ブラウザ画面は、実際の課題・音声・アプリ表示をテキスト/ローカル再生にし、選択式＋短い理由をJSONに保存する。個別ファイルを外部ネットワークに送信しない。評定者別のランダム匿名コード・順序（最大24回の候補から同じ起源の連続が最小の順序、可能なら0）、第1段階は元case_id/群/再提示リンク/アプリ表示を含まない。第2段階の生成には第1段階の固定ロックと最初に固定したmanifest/cuesのバイトハッシュを要求。両段階を別フォルダ、管理用マップ/ロック/回答は**評定者フォルダの外**に隔離。第2段階は第1段階の実回答・別の評定者の回答を表示しない。固定は改変検知であって人間の独立性の証明ではない。
+- 回答者側はフォルダのindex.htmlをブラウザで開き、音声/質問に回答、「回答ファイルを保存」。第1段階の未回答・矛盾、第2段階の未回答・要修正の理由なしを保存時に表示。管理側で改めて匿名コード/段階/全件の回答を検証し、集計用の構造化JSONと自由記述を分離。個人名や連絡先の記載不要。出力はローカル保管のみ。実際の評価者が使った媒体や端末で確認する作業は別に残る。
+```sh
+umask 077
+python tests/vqs-selective-fetch.py /private/pilot-src --subset quick-practice-calibration
+python tests/practice-feedback-calibration.py /private/pilot-src /private/pilot-spec.json --quick
+node tests/practice-feedback-material.cjs /private/pilot-spec.json /private/pilot-src /private/pilot-base
+node tests/practice-feedback-material.cjs verify /private/pilot-base
+R=tests/practice-feedback-reviewer.cjs
+node "$R" blind /private/pilot-base r01 /private/map01.json /private/reviewer01-blind
+node "$R" blind /private/pilot-base r02 /private/map02.json /private/reviewer02-blind
+# 承認後、各評定者に自分の第1段階フォルダだけ提供。回答受領前にcueは作らない。
+node "$R" convert /private/pilot-base /private/map01.json /private/response01.json /private/blind01.json /private/comments01.json
+node "$R" convert /private/pilot-base /private/map02.json /private/response02.json /private/blind02.json /private/comments02.json
+node tests/practice-feedback-review.cjs lock /private/pilot-base/manifest.json /private/blind01.json /private/blind02.json > /private/lock.json
+node "$R" cue /private/pilot-base /private/map01.json /private/lock.json /private/cue-map01.json /private/reviewer01-cue
+node "$R" cue /private/pilot-base /private/map02.json /private/lock.json /private/cue-map02.json /private/reviewer02-cue
+# 承認した別フォルダのみをそれぞれ提供、評価後の応答を変換
+node "$R" convert /private/pilot-base /private/cue-map01.json /private/response-cue01.json /private/cue01.json /private/comments-cue01.json /private/lock.json
+node "$R" convert /private/pilot-base /private/cue-map02.json /private/response-cue02.json /private/cue02.json /private/comments-cue02.json /private/lock.json
+node tests/practice-feedback-review.cjs evaluate development /private/pilot-base/manifest.json /private/lock.json /private/pilot-base/cues.json /private/cue01.json /private/cue02.json > /private/report.json
+```
+最初の回答受領後はアプリ版、素材、マップ、回答を変更しない。所有者承認前の時点では、実際の提供を行わず、ローカルでのみ10提示の素材固定照合および2つの独立の第1段階フォルダ生成を検証した。この版の本番評定・費用・外部連絡は未実施。

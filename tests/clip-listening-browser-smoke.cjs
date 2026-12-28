@@ -414,6 +414,40 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await other.locator('#backupRestore').click();assert.match(await other.locator('#backupStatus').innerText(),/0件追加、重複 1件/);
   assert.equal(await other.evaluate(()=>localStorage.length),1);assert.deepEqual(otherErrors,[]);
   console.log('PASS isolated actual browser synthetic history export, preview, single-category restore and duplicate rejection');
+  // Local reviewer sheet is accessible without accounts or network; the
+  // only audio here is an isolated mathematical tone for the media fixture.
+  const os=require('node:os'),{pathToFileURL}=require('node:url'),{renderReviewer,RESPONSE}=require('./practice-feedback-reviewer.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'va-reviewer-browser-')),reviewContext=await browser.newContext({acceptDownloads:true});
+  try{
+   const sr=16000,n=sr/2,wav=Buffer.alloc(44+n*2);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);
+   wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(sr,24);wav.writeUInt32LE(sr*2,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(n*2,40);
+   for(let i=0;i<n;i++)wav.writeInt16LE(Math.round(6000*Math.sin(2*Math.PI*220*i/sr)),44+i*2);
+   const alias='Q-111111111111',tag='a'.repeat(24);
+   fs.writeFileSync(path.join(dir,alias+'-B.wav'),wav);
+   const blind=renderReviewer({stage:'blind',tag,responseSchema:RESPONSE,cases:[{alias,task:'単音の練習、架空の試験',hasA:false,axes:[['target:center','目標との音の高さの差']]}]});
+   const cue=renderReviewer({stage:'cue',tag:'b'.repeat(24),responseSchema:RESPONSE,cases:[{alias,task:'単音の練習、架空の試験',hasA:false,card:'架空の助言',guide:'計測結果は参考値',ranges:''}]});
+   fs.writeFileSync(path.join(dir,'blind.html'),blind);fs.writeFileSync(path.join(dir,'cue.html'),cue);
+   const rp=await reviewContext.newPage(),rErrors=[];rp.on('pageerror',e=>rErrors.push(e.message));
+   await rp.route(/^https?:\/\//,r=>r.abort());
+   await rp.setViewportSize({width:360,height:780});
+   await rp.goto(pathToFileURL(path.join(dir,'blind.html')).href);
+   await rp.locator('audio').evaluate(a=>a.load());
+   await rp.waitForFunction(()=>document.querySelector('audio').readyState>=1,{},{timeout:10000});
+   assert.ok((await rp.locator('audio').evaluate(a=>a.duration))>0);
+   await rp.locator('#save').click();assert.match(await rp.locator('#status').innerText(),/未回答/);
+   await rp.locator('input[value="judgeable"]').check();await rp.locator('input[value="target:center"]').check();
+   const dl=rp.waitForEvent('download');await rp.locator('#save').click();
+   const ans=JSON.parse(fs.readFileSync(await (await dl).path(),'utf8'));assert.equal(ans.schema,RESPONSE);assert.equal(ans.stage,'blind');assert.deepEqual(ans.records[0].focus,['target:center']);
+   await rp.goto(pathToFileURL(path.join(dir,'cue.html')).href);assert.match(await rp.locator('section').innerText(),/架空の助言/);
+   await rp.locator('input[value="needs_revision"]').check();await rp.locator('#save').click();assert.match(await rp.locator('#status').innerText(),/説明が必要/);
+   await rp.locator('textarea').fill('仮の修正理由');
+   const dc=rp.waitForEvent('download');await rp.locator('#save').click();const second=JSON.parse(fs.readFileSync(await (await dc).path(),'utf8'));
+   assert.equal(second.records[0].judgment,'needs_revision');assert.equal(second.records[0].comment,'仮の修正理由');
+   assert.equal(await rp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   assert.deepEqual(rErrors,[]);
+   console.log('PASS local offline reviewer browser: separate stages, WAV loading, incomplete response rejection, JSON download and mobile width');
+  }finally{await reviewContext.close();fs.rmSync(dir,{recursive:true,force:true})}
+
   console.log('PASS actual local Chromium MediaRecorder, decode, Web Audio source playback/finish, repeats, cancellation, no storage or external access');
   console.log('source starts',all.length, 'stops',await page.evaluate(()=>window.__testStops));
  }finally{if(restoredContext)await restoredContext.close();if(ctx)await ctx.close();await browser.close();server.close()}

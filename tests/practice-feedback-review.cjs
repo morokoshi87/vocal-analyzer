@@ -240,4 +240,4 @@ if(require.main===module)try{main(process.argv.slice(2))}catch(e){
  process.stderr.write((e.code?'Could not read local file':e.message)+'\n');process.exitCode=1;
 }
 function validateBundle(manifest,cues){cueOf(manifestOf(manifest),cues);return true}
-module.exports={SCHEMAS,FOCUS,blindSheet,seal,cueSheet,evaluate,validateBundle};
+module.exports={SCHEMAS,FOCUS,blindSheet,seal,cueSheet,evaluate,validateBundle,validateBlindResponse:(d,s)=>blindReview(manifestOf(d),s)};
