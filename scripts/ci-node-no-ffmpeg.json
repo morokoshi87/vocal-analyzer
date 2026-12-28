@@ -48,6 +48,7 @@
   "tests/practice-next-focus.test.cjs",
   "tests/practice-plan-integration.test.cjs",
   "tests/practice-repeat-probe.test.cjs",
+  "tests/quick-live-causal-probe.test.cjs",
   "tests/quick-practice-support.test.cjs",
   "tests/range-practice-history.test.cjs",
   "tests/regression-inventory.test.cjs",
