@@ -43,6 +43,7 @@
   "tests/pitch-center-probe.test.cjs",
   "tests/pitch-compare.test.cjs",
   "tests/practice-context-evidence.test.cjs",
+  "tests/practice-feedback-review.test.cjs",
   "tests/practice-guide.test.cjs",
   "tests/practice-history-integration.test.cjs",
   "tests/practice-next-focus.test.cjs",

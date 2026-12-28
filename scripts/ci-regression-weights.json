@@ -42,6 +42,7 @@
   "tests/pitch-center-integration.test.cjs": 702,
   "tests/pitch-center-probe.test.cjs": 124,
   "tests/pitch-compare.test.cjs": 170,
+  "tests/practice-feedback-review.test.cjs": 1000,
   "tests/practice-guide.test.cjs": 1888,
   "tests/practice-history-integration.test.cjs": 65,
   "tests/practice-plan-integration.test.cjs": 37,
