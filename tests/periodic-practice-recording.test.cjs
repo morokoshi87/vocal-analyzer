@@ -7,7 +7,7 @@ const logic=html.slice(html.indexOf('// BEGIN PERIODIC PRACTICE\n'),html.indexOf
 const ui=html.slice(html.indexOf('// BEGIN PERIODIC PRACTICE UI'),html.indexOf('// END PERIODIC PRACTICE UI'));
 const glideCore=html.slice(html.indexOf('// BEGIN GLIDE OBSERVATION\n'),html.indexOf('// END GLIDE OBSERVATION\n'));
 const glideUI=html.slice(html.indexOf('// BEGIN GLIDE OBSERVATION UI'),html.indexOf('// END GLIDE OBSERVATION UI'));
-const micUI=html.slice(html.indexOf('// BEGIN QUICK MIC RESPONSE'),html.indexOf('// END QUICK MIC RESPONSE'));
+const micUI=html.slice(html.indexOf('// BEGIN QUICK MIC RESPONSE'),html.indexOf('// END QUICK LIVE PITCH'));
 const handler=html.slice(html.indexOf("$('start').onclick=async"),html.indexOf("$('stop').onclick="));
 const els=new Map();
 function $(id){if(!els.has(id))els.set(id,{value:'',checked:false,disabled:false,style:{},textContent:'',children:[],pause(){},load(){},removeAttribute(){},getContext(){return {clearRect(){}}},scrollIntoView(){this.scrolled=true},replaceChildren(){this.children=[]}});return els.get(id)}
@@ -38,6 +38,7 @@ return {get(){return sessionMeta},running(){return running}};
   $('glideRangePlanEnabled').checked=true;$('glideRangeWidthMin').value='100';
   await $('start').onclick();assert.equal(micCalls,0);assert.equal($('glidePanel').open,true);assert.match($('glideRangePlanStatus').textContent,/両方/);
   $('glideRangeWidthMax').value='300';$('glideRangeHold').value='.1';$('glideRangeTolerance').value='25';
+  $('quickLivePitch').checked=true; // ordinary advanced recording must not opt in
   const promise=$('start').onclick();
   assert.equal(micCalls,1);assert.equal($('start').disabled,true);assert.equal($('periodicRateMin').disabled,true);
   $('periodicRateMin').value='3';$('glideRangeWidthMin').value='150'; // Programmatic change during await must not change snapshot.
@@ -47,6 +48,6 @@ return {get(){return sessionMeta},running(){return running}};
   assert.deepEqual(meta.glidePracticePlan,{measurement:'declared-glide-practice-plan-v1',target:{change_cent:{min:100,max:300},duration_ms:null,edge_hold_s:.1,edge_tolerance_cent:25},declared_before_recording:true});
   assert.match($('glideRangeRecorded').textContent,/100〜300cent/);assert.equal(meta.practicePlan.target_hz,220);assert.equal(meta.intervalPracticePlan.second_hz,330);
   assert.match($('periodicRecordedPlan').textContent,/4〜6Hz/);
-  assert.equal(started,1);assert.equal(rig.running(),true);assert.equal($('quickMic').hidden,false);assert.match($('quickMicText').textContent,/確認中/);
+  assert.equal(started,1);assert.equal(rig.running(),true);assert.equal($('quickMic').hidden,false);assert.equal($('quickLivePitchPanel').hidden,true);assert.match($('quickMicText').textContent,/確認中/);
   console.log('PASS actual recording-start handler: validation before mic, frozen periodic plan, independent other plans, mock recorder');
 })().catch(e=>{console.error(e);process.exitCode=1});
