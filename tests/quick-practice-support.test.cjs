@@ -256,3 +256,24 @@ for(const [mode,prefix] of [['single','quick'],['interval','quickPair'],['glide'
  mic.observe(900,.05);assert.match(micElement(prefix+'MicText').textContent,/小さい/);
 }
 console.log('PASS mic response only: 300 ms peak, nonfinite, low input, all modes, stop and stale frame isolation');
+
+// Shared optional quick history controls never write until click, never
+// accept a stale result, and reuse the advanced storage handler's outcome.
+{
+ const elements=Object.fromEntries(['History','HistoryCondition','HistorySave','HistoryStatus','HistoryScope'].map(k=>['q'+k,{value:'',open:false,hidden:false,disabled:false,textContent:''}]));
+ const el=k=>elements['q'+k];let state=null,busy=false,calls=[],fail=false;
+ const api=new Function('$','guideBusy',between('// BEGIN QUICK HISTORY UI','// END QUICK HISTORY UI')+'\nreturn {refreshQuickHistory,bindQuickHistory}')(k=>elements[k],()=>busy);
+ const refresh=()=>api.refreshQuickHistory('q',state,busy,true);
+ api.bindQuickHistory('q',()=>state,refresh,condition=>{calls.push(condition);return {ok:!fail,message:fail?'容量不足':'保存しました'}});
+ refresh();assert.equal(el('History').hidden,true);assert.equal(el('HistorySave').disabled,true);
+ const first={};state=first;refresh();assert.equal(el('History').hidden,false);assert.equal(el('History').open,false);
+ el('HistoryCondition').value=' あ・3秒 ';el('HistoryCondition').oninput();assert.equal(calls.length,0);
+ busy=true;el('HistorySave').onclick();assert.equal(calls.length,0);busy=false;
+ state={};el('HistorySave').onclick();assert.equal(calls.length,0);state=first;
+ fail=true;el('HistorySave').onclick();assert.deepEqual(calls,[' あ・3秒 ']);assert.equal(el('HistoryStatus').textContent,'容量不足');assert.equal(el('HistorySave').disabled,false);
+ fail=false;el('HistorySave').onclick();assert.equal(el('HistoryStatus').textContent,'保存しました');assert.equal(el('HistorySave').disabled,true);
+ el('HistorySave').onclick();assert.equal(calls.length,2);
+ state={};refresh();assert.equal(el('HistorySave').disabled,false);assert.equal(el('HistoryStatus').textContent,'');
+ state=null;refresh();assert.equal(el('History').hidden,true);el('HistorySave').onclick();assert.equal(calls.length,2);
+}
+console.log('PASS quick history: explicit save, current result, busy guard, write failure, repeated click and next result isolation');

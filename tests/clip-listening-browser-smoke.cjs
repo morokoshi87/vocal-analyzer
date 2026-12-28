@@ -109,6 +109,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await playbackToggle('quickReviewListen');
   assert.match(await page.locator('#quickNextText').innerText(),/再録音は不要/);
   assert.equal(await page.locator('#quickRepeat').isVisible(),false);
+  assert.equal(await page.locator('#quickHistory').isVisible(),false);
   // Explicit first action precedes measurement details on a narrow screen.
   assert.equal(await page.locator('#quickNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickFocus').getBoundingClientRect().top),true);
   await page.locator('#quickUseDetected').click();
@@ -127,6 +128,30 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));
   }
   assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
+  // Optional save reuses the existing schema and recorded goal, not the
+  // edited target, and does not save audio or alter the advanced condition.
+  await page.locator('#quickHistory > summary').click();
+  assert.equal(await page.locator('#quickHistoryScope').isVisible(),true);
+  assert.equal(await page.locator('#quickHistorySave').isEnabled(),false);
+  await page.locator('#quickHistoryCondition').fill('あ・3秒・検出区間');
+  const beforeSaveMic=await page.evaluate(()=>window.__syntheticCount);
+  const advancedCondition=await page.locator('#historyCondition').inputValue();
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  for(const id of ['quickHistory','quickHistoryCondition','quickHistorySave']){
+   const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
+   assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));}
+  await page.locator('#quickHistorySave').click();
+  assert.match(await page.locator('#quickHistoryStatus').innerText(),/保存しました/);
+  assert.equal(await page.locator('#quickHistorySave').isEnabled(),false);
+  assert.equal(await page.locator('#historyCondition').inputValue(),advancedCondition);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),beforeSaveMic);
+  const savedSingle=await page.evaluate(()=>JSON.parse(localStorage.getItem('vocal-analyzer-practice-history-v1')).entries);
+  assert.equal(savedSingle.length,1);assert.equal(savedSingle[0].condition_key,'あ・3秒・検出区間');
+  assert.equal(savedSingle[0].measurement.task.target_hz,220);assert.equal(savedSingle[0].plan_matched,true);
+  assert.equal(savedSingle[0].measurement.task.start_s>0,true);
+  assert.deepEqual(Object.keys(savedSingle[0]).sort(),['condition_key','estimator','id','measurement','plan_matched','saved_at','session_id'].sort());
+  assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
+  await page.evaluate(()=>{localStorage.clear();refreshHistory()}); // isolate following privacy probes
   await page.evaluate(()=>window.__syntheticContext?.close());
   // A quieter independent single-note recording; retry uses this same blob,
   // does not record again, and restores the prior selected sensitivity.
@@ -199,6 +224,19 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#quickPairRepeat').click();
   assert.equal(await page.locator('#quickPairNote1').inputValue(),'A3');assert.equal(await page.locator('#quickPairNote2').inputValue(),'E4');
   assert.equal(await page.evaluate(()=>window.__syntheticCount),pairMic);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  await page.locator('#quickPairHistory > summary').click();
+  assert.equal(await page.locator('#quickPairHistorySave').isEnabled(),false);
+  await page.locator('#quickPairHistoryCondition').fill('あ・各1秒');
+  const advancedPairCondition=await page.locator('#intervalHistoryCondition').inputValue();
+  await page.locator('#quickPairHistorySave').click();
+  assert.match(await page.locator('#quickPairHistoryStatus').innerText(),/保存しました/);
+  assert.equal(await page.locator('#quickPairHistorySave').isEnabled(),false);
+  assert.equal(await page.locator('#intervalHistoryCondition').inputValue(),advancedPairCondition);
+  const savedPair=await page.evaluate(()=>readIntervalHistory(localStorage));
+  assert.equal(savedPair.length,1);assert.equal(savedPair[0].condition_key,'あ・各1秒');assert.equal(savedPair[0].target_origin,'prospective_matched');
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),pairMic);
+  await page.evaluate(()=>{localStorage.clear();refreshIntervalHistory()});
   for(const id of ['quickPairPane','quickPairNote1','quickPairNote2','quickPairTone1','quickPairTone2','quickPairLower','quickPairHigher','quickPairStart','quickPairStop','quickPairCheck','quickPairResultPanel']){
    const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
    assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));
@@ -299,6 +337,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.match(heldGlide,/途中で音の高さを追えない.*はじめの0.3秒.*おわりの0.3秒.*前後の測れなかった部分.*途中の移動/s);
   assert.doesNotMatch(heldGlide,/高さの変化：約|移動の時間：約|測定保留/);
   assert.equal(await page.locator('#quickPairScope').isVisible(),false);
+  assert.equal(await page.locator('#quickPairHistory').isVisible(),false);
   assert.match(await page.locator('#quickPairNextText').innerText(),/録音を聞く.*何度も録り直す必要はありません/s);
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#glideRangePlanEnabled').isChecked(),false);
   await playbackToggle('quickPairReviewListen');assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
