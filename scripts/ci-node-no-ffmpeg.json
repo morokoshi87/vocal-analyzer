@@ -22,7 +22,6 @@
   "tests/interval-history-integration.test.cjs",
   "tests/interval-practice-integration.test.cjs",
   "tests/interval-practice-probe.test.cjs",
-  "tests/local-period-probe.test.cjs",
   "tests/long-note-temporal-probe.test.cjs",
   "tests/octave-alternative-integration.test.cjs",
   "tests/octave-alternative-probe.test.cjs",

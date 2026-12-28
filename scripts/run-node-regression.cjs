@@ -17,11 +17,29 @@ const ffmpegFree=new Set(require('./ci-node-no-ffmpeg.json'));
 function requiresFFmpeg(list){return list.some(f=>!ffmpegFree.has(f))}
 
 function weight(file,hints=weights){const n=hints[file];return Number.isFinite(n)&&n>0?n:500}
-function shard(list,index,total,hints=weights){
- if(!Number.isInteger(index)||!Number.isInteger(total)||total<1||index<0||index>=total||total>list.length)throw Error('Invalid regression shard');
+// Approximate one-time setup cost from observed apt logs (15–29s).
+// A hint, not a guarantee; coverage never depends on elapsed time.
+const FFMPEG_SETUP_MS=20000;
+function estimatedDuration(list,hints=weights,needs=requiresFFmpeg,setup=FFMPEG_SETUP_MS){
+ return list.reduce((sum,f)=>sum+weight(f,hints),0)+(needs(list)?setup:0);
+}
+function shard(list,index,total,hints=weights,needs=requiresFFmpeg,setup=FFMPEG_SETUP_MS){
+ if(!Number.isInteger(index)||!Number.isInteger(total)||total<1||index<0||index>=total||total>list.length||!Number.isFinite(setup)||setup<0)throw Error('Invalid regression shard');
  const groups=Array.from({length:total},()=>[]),loads=Array(total).fill(0);
- for(const file of [...list].sort((a,b)=>weight(b,hints)-weight(a,hints)||(a<b?-1:a>b?1:0))){
-  const i=loads.indexOf(Math.min(...loads));groups[i].push(file);loads[i]+=weight(file,hints);
+ const ordered=[...list].sort((a,b)=>weight(b,hints)-weight(a,hints)||(a<b?-1:a>b?1:0));
+ const wet=ordered.filter(f=>needs([f])),dry=ordered.filter(f=>!needs([f]));
+ // Put decoder-dependent tests together only when the estimated setup +
+ // their execution fits within a balanced bin and enough dry tests remain.
+ // This prevents multiple apt installs after a new dependency moves shards.
+ const budget=(ordered.reduce((s,f)=>s+weight(f,hints),0)+(wet.length?setup:0))/total;
+ const grouped=wet.length&&dry.length>=total-1&&estimatedDuration(wet,hints,needs,setup)<=budget;
+ if(grouped){groups[0].push(...wet);loads[0]=estimatedDuration(wet,hints,needs,setup)}
+ for(const file of grouped?dry:ordered){
+  // Keep all bins nonempty when the inventory permits it; if grouping
+  // would overload a bin, fallback to the ordinary weighted partition.
+  const empty=groups.findIndex(g=>g.length===0);
+  const i=empty>=0?empty:loads.indexOf(Math.min(...loads));
+  groups[i].push(file);loads[i]+=weight(file,hints);
  }
  return groups[index].sort();
 }
@@ -41,4 +59,4 @@ if(require.main===module){
  }
  console.log(`PASS shard ${index}/${total} ${chosen.length}/${list.length} tests in ${Date.now()-started}ms`);
 }
-module.exports={inventory,shard,weight,requiresFFmpeg};
+module.exports={inventory,shard,weight,requiresFFmpeg,estimatedDuration,FFMPEG_SETUP_MS};
