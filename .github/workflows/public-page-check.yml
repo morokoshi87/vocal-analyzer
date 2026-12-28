@@ -1,0 +1,39 @@
+name: Public page verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - .github/workflows/public-page-check.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-page:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Match public HTML to the repository version
+        shell: bash
+        run: |
+          set -eu
+          expected="$(git hash-object index.html)"
+          target="https://morokoshi87.github.io/vocal-analyzer/"
+          dest="$(mktemp)"
+          trap 'rm -f "$dest"' EXIT
+          echo "Expected public HTML blob: $expected"
+          for attempt in $(seq 1 15); do
+            if curl -fsSL --max-time 12 -H 'Cache-Control: no-cache' "$target?verify=$GITHUB_SHA-$attempt" -o "$dest"; then
+              actual="$(git hash-object "$dest")"
+              echo "Attempt $attempt: $actual"
+              if [ "$actual" = "$expected" ]; then
+                echo "PASS public HTML exactly matches the checked-out release."
+                exit 0
+              fi
+            fi
+            if [ "$attempt" -lt 15 ]; then sleep 8; fi
+          done
+          echo "Public HTML did not match this commit before the check timeout."
+          exit 1

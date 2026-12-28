@@ -55,6 +55,7 @@ jobs:
       - run: node tests/input-support-integration.test.cjs
       - run: node tests/input-support-offline-run.test.cjs
       - run: node tests/target-practice-probe.test.cjs
+      - run: node tests/long-note-temporal-probe.test.cjs
       - run: node tests/target-practice-integration.test.cjs
       - run: node tests/interval-practice-probe.test.cjs
       - run: node tests/interval-practice-integration.test.cjs
