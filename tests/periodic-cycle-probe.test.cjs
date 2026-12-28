@@ -85,3 +85,13 @@ for(const [rate,extent] of [[2.5,300],[3.5,200],[5,50],[5,200],[8,100],[10,200]]
 }
 console.log(JSON.stringify({stationary,maxRate,maxRelativeExtent,dynamicMatches,dynamicRateMAE:dynamicRate/dynamicMatches,dynamicExtentMAE:dynamicExtent/dynamicMatches,maxDynamicRate,maxDynamicExtent,pcmCount}));
 console.log('PASS per-cycle diagnostic: steady and time-varying known shapes, real PCM, dropouts, nonperiodic controls, ambiguity, matching and edge cases');
+
+// A second reference comparator uses actual independent analytic extrema;
+// native adjacent-swing and local-time-interpolated full widths are distinct.
+const vsRef=require('./vibratoscope-reference-probe.cjs');
+const analytic=vsRef.truth(t=>60*Math.sin(2*Math.PI*5*t+.3),2);
+assert.ok(analytic.length>12);
+for(const c of analytic){near(c.rate,5,.01);near(c.local,120,.01);near(c.adjacent,120,.01);}
+const asymmetric=vsRef.truth(t=>vsRef.shape('drifting',3.4,120,.83,t),3);
+assert.ok(asymmetric.some(q=>Math.abs(q.local-q.adjacent)>.1));
+console.log('PASS independent contour reference truth: stationary width and distinct drifting/asymmetric definitions');

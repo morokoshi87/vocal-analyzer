@@ -100,4 +100,4 @@ function run(dirA,dirB,oldRoot){
  return {scope:'eight fixed singers, 16 isolated sustained vowels concatenated in time, not natural glide or quality truth',criteria:'same fixed endpoint windows, both reference settings >=80% and median agreement <=10c; intended physical source region tolerance 30ms, no repair of gaps',unchangedPaths:old?unchangedPaths:null,groups};
 }
 if(require.main===module){try{if(process.argv.length<4||process.argv.length>5)throw Error('Usage: subset-S1-4 subset-S5-8 [prior checkout]');console.log(JSON.stringify(run(...process.argv.slice(2)),null,2))}catch(e){console.error('Gap endpoint probe failed:',e.message);process.exitCode=1}}
-module.exports={run,stimulus};
+module.exports={run,stimulus,DIGESTS:Object.freeze(DIGESTS)};

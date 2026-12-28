@@ -27,3 +27,20 @@ assert r['asymmetric-2nd']['first_midrange']['max_abs']>30
 assert r['variable-rate-depth']['second_center']['max_abs']>5
 assert p.describe([])['mean_abs'] is None
 print('PASS shape diagnostic: known harmonic center/slope, no flat/gap/jump/short support, 320 shapes, nonstationary counterexamples')
+
+# Compare same-anchor cycles one-to-one. Identical midpoint alone does not
+# establish equal cycle boundaries. No external code/data needed for this unit.
+refspec = importlib.util.spec_from_file_location('vscompare', Path(__file__).with_name('vibratoscope-reference-compare.py'))
+v = importlib.util.module_from_spec(refspec)
+refspec.loader.exec_module(v)
+a = dict(kind="peak",start=.2,end=.4,mid=.3)
+b = dict(kind="peak",start=.16,end=.44,mid=.3)
+c = dict(kind="peak",start=.201,end=.403,mid=.302)
+other = dict(kind="trough",start=.2,end=.4,mid=.3)
+assert len(v.mutual([a],[b],.04)) == 1
+assert v.strict_pairs(v.mutual([a],[b],.04),5) == []
+assert v.strict_pairs(v.mutual([a],[c],.04),5) == [(a,c)]
+assert v.mutual([a],[other],.04) == []
+assert v.mutual([a,c],[a],.04) == [(a,a)]
+assert v.stats([]) is None and v.stats([1,2,3])['mae'] == 2
+print('PASS independent periodic comparison: same-anchor mutual match, strict endpoints, no duplicate pairs, missing aggregate')
