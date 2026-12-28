@@ -35,20 +35,20 @@ const app=new Function([
  const x=practiceNextFocus(key,a,b,sameRecording);
  return {status:x.status,text:nodes.clipFocusStatus.textContent,guide_hint:nodes.guideFocusHint.textContent};
  },renderQuick(key,note,analysis,snapshot,labels,disclaimer){
- const nodes={},$=id=>nodes[id]??(nodes[id]={});
+ const nodes={},$=id=>nodes[id]??(nodes[id]={style:{}});
  $('quickFocus').value=key;
- const sessionId='local-replay',recordedBlob={},offlineResult=analysis,quickOperation='',quickMessage='',quickPrevious=null,running=false;
+ const sessionId='local-replay',recordedBlob={},offlineResult=analysis,quickOperation='',quickMessage='',quickPrevious=null,running=false,captureIssue='';
  const quickResultState={session:sessionId,analysis,snapshot,note,scope:'',proposal:quickDetectedRange(analysis,snapshot)};
  const guideBusy=()=>false,quickPlan=()=>({}),quickResultValid=()=>true;
  ${between('function quickObservedValue(','function quickSetNote(').trim()}
  refreshQuickPractice();
- const controls=['quickListen','quickUseDetected','quickRetryHigh','quickRepeat'].filter(id=>!$(id).hidden&&!$(id).disabled).map(id=>labels[id]);
+ const controls=['quickRepeat','quickReviewListen','quickUseDetected','quickRetryHigh'].filter(id=>!$(id).hidden&&!$(id).disabled).map(id=>labels[id]);
  const state=practiceNextFocus(key,null,snapshot).status;
- return {status:state,text:$('quickResult').textContent,guide_hint:[...controls,
+ return {status:state,text:[$('quickOutcome').textContent,'次にすること',$('quickNextText').textContent,...controls,'測った内容',$('quickResult').textContent].filter(Boolean).join('\\n'),guide_hint:[
   !$('quickSensitivityNote').hidden?$('quickSensitivityNote').textContent:'',disclaimer].filter(Boolean).join('\\n')};
  }}`
 ].join('\n'))();
-const quickLabels=Object.fromEntries(['quickListen','quickUseDetected','quickRetryHigh','quickRepeat'].map(id=>{
+const quickLabels=Object.fromEntries(['quickReviewListen','quickUseDetected','quickRetryHigh','quickRepeat'].map(id=>{
  const label=html.match(new RegExp('<button id="'+id+'"[^>]*>([^<]+)</button>'))?.[1];
  if(!label)throw Error('Quick button unavailable');return [id,label];
 }));

@@ -19,7 +19,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
     createBufferSource(){const n=super.createBufferSource(),start=n.start.bind(n),stop=n.stop.bind(n);n.start=(...args)=>{window.__testStarts.push(args);const x=n.buffer?.getChannelData(0),sr=n.buffer?.sampleRate;if(x&&sr){let crossings=0;const lo=Math.round(.3*sr),hi=Math.min(x.length,Math.round(.7*sr));for(let i=lo+1;i<hi;i++)if(x[i-1]<=0&&x[i]>0)crossings++;window.__testPitches.push(crossings/((hi-lo)/sr))}return start(...args)};n.stop=(...args)=>{window.__testStops++;return stop(...args)};return n}
    };
    // Only this isolated fixture substitutes an original basic 220Hz signal.
-   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
      const ac=new Native(),osc=ac.createOscillator(),gain=ac.createGain(),dest=ac.createMediaStreamDestination();
      const number=window.__syntheticCount++;osc.frequency.value=number===0?220:number===1?330:number===7?440:220;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);await ac.resume();
      if(number>=2&&number<4&&!window.__quickFixture){const lfo=ac.createOscillator(),depth=ac.createGain();lfo.frequency.value=number===2?5:8;depth.gain.value=number===2?60:80;lfo.connect(depth);depth.connect(osc.detune);lfo.start()}
@@ -68,19 +68,27 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
   await page.locator('#quickCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
-  assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3.*十分に測れません/s);
+  assert.match(await page.locator('#quickOutcome').innerText(),/十分に測れません.*失敗とは限りません/);
+  assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3/);
   assert.match(await page.locator('#quickResult').innerText(),/測れたのは約/);
   assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
+  assert.equal(await page.locator('#quickListen').isVisible(),false);assert.equal(await page.locator('#quickReviewListen').isVisible(),true);
+  assert.match(await page.locator('#quickNextText').innerText(),/再録音は不要/);
+  assert.equal(await page.locator('#quickRepeat').isVisible(),false);
+  // Explicit first action precedes measurement details on a narrow screen.
+  assert.equal(await page.locator('#quickNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickFocus').getBoundingClientRect().top),true);
   await page.locator('#quickUseDetected').click();
   assert.match(await page.locator('#quickScope').innerText(),/録音全体ではなく/);
   assert.match(await page.locator('#quickResult').innerText(),/見本の音/);
   assert.equal(await page.locator('#quickUseDetected').isVisible(),false);
+  assert.equal(await page.locator('#quickRepeat').isVisible(),true);assert.match(await page.locator('#quickOutcome').innerText(),/1回の結果だけでは安定/);
+  assert.match(await page.locator('#quickNextText').innerText(),/同じ音をもう一度/);
   await page.locator('#quickFocus').selectOption('target:width');
   assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3.*(揺れ|十分に測れません)/s);
   await page.locator('#quickHigher').click();
   assert.notEqual(await page.locator('#quickNote').inputValue(),'A3');
   assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3/);
-  for(const id of ['quickPractice','quickStart','quickStop','quickCheck','quickNote','quickResultPanel','advancedWorkspace']){
+  for(const id of ['quickPractice','quickStart','quickStop','quickCheck','quickNote','quickResultPanel','quickNextCard','quickNextText','quickRepeat','quickReviewListen','advancedWorkspace']){
    const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
    assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));
   }
@@ -102,6 +110,9 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#quickCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
   assert.equal(await page.locator('#quickRetryHigh').isVisible(),true);
+  assert.match(await page.locator('#quickNextText').innerText(),/「録音を聞く」.*小さい音も調べる.*再録音は不要/s);
+  assert.equal(await page.locator('#quickUseDetected').isVisible(),false);assert.equal(await page.locator('#quickRepeat').isVisible(),false);
+  const recoveryBounds=await page.locator('#quickRetryHigh').evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));assert.ok(recoveryBounds.left>=-1&&recoveryBounds.right<=361);
   assert.match(await page.locator('#quickPreviousResult').innerText(),/今回は十分に測れず/);
   const micBefore=await page.evaluate(()=>window.__syntheticCount),senseBefore=await page.locator('#sens').inputValue();
   await page.locator('#quickRetryHigh').click();
@@ -223,6 +234,34 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
   await page.evaluate(()=>window.__syntheticContext?.close());
   console.log('PASS simplified continuous glide, shared controls and isolated recording intent, no fake goal or history, mobile layout');
+  await page.locator('#quickMode').selectOption('single');
+  // Only this isolated negative fixture rejects mic permission and returns
+  // zero audio chunks. Production browser tests above still use native
+  // MediaRecorder and decode. Native phone hardware is not covered.
+  await page.evaluate(()=>{
+   window.__previousTestMic=navigator.mediaDevices.getUserMedia;
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{throw new DOMException('test denied','NotAllowedError')},configurable:true});
+  });
+  await page.locator('#quickStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音を開始できません'));
+  assert.equal(await page.locator('#quickStart').isEnabled(),true);
+  await page.evaluate(()=>{
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:window.__previousTestMic,configurable:true});
+   window.MediaRecorder=class {
+    constructor(){this.mimeType='audio/webm';this.state='inactive'}
+    start(){this.state='recording'}
+    stop(){this.state='inactive';this.ondataavailable({data:new Blob([])});queueMicrotask(()=>this.onstop())}
+   };
+   window.__quickFixture=true;
+  });
+  await page.locator('#quickStart').click();await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+  await page.locator('#quickStop').click();await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音の音声データがありません'));
+  assert.equal(await page.locator('#quickCheck').isEnabled(),false);assert.equal(await page.locator('#quickListen').isEnabled(),false);
+  assert.equal(await page.locator('#shareAudio').isEnabled(),false);assert.equal(await page.locator('#audio').getAttribute('src'),null);
+  assert.equal(await page.locator('#quickStart').isEnabled(),true);assert.equal(await page.locator('#quickResultPanel').isVisible(),false);
+  await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
+  console.log('PASS denial and empty recording fault simulation, no stale audio or bogus result');
+
 
 
 

@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const between=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x+1);assert.ok(x>=0&&y>x);return html.slice(x,y)};
 const {analyzePCM}=require('./reanalyze.cjs'),{measureTargetPractice}=require('./target-practice-probe.cjs'),{measureIntervalPractice}=require('./interval-practice-probe.cjs'),{measureCycles}=require('./periodic-cycle-probe.cjs');
-const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints}=new Function([
+const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,nextAction}=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),
  between('// BEGIN CLIP TARGET SNAPSHOT','// END CLIP TARGET SNAPSHOT'),
  between('// BEGIN QUICK PRACTICE SUPPORT','// END QUICK PRACTICE SUPPORT'),
@@ -19,7 +19,8 @@ const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,interval
  between('// BEGIN TARGET PRACTICE','// END TARGET PRACTICE'),
  between('// BEGIN CLIP GLIDE SNAPSHOT','// END CLIP GLIDE SNAPSHOT'),
  between('// BEGIN QUICK GLIDE SUPPORT','// END QUICK GLIDE SUPPORT'),
- 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints}'
+ between('function quickObservedValue(','function refreshQuickPractice('),
+ 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,nextAction:quickNextAction}'
 ].join('\n'))();
 const sr=12000,pcm=(kind)=>Float32Array.from({length:4*sr},(_,i)=>{
  const t=i/sr,amp=kind==='quiet'?.001:kind==='noise'&&(t<.9||t>3.1)?.035: t>=.9&&t<3.1?.12:0;
@@ -30,7 +31,8 @@ const whole={start_s:0,end_s:4,duration_s:4};
 const a=analyzePCM(pcm('silence'),sr),before=measure(a,whole);
 assert.ok(before.uncertain);assert.match(before.warning,/検出率80%未満/);
 const p=suggest(a,before);assert.ok(p);assert.ok(p.start_s>0.7&&p.start_s<1.0);assert.ok(p.end_s>3.0&&p.end_s<3.3);
-assert.match(reason(before,a,p),/音程を測れた区間だけ見る/);
+assert.match(reason(before,a),/測れたのは約/);
+assert.equal(nextAction({snapshot:before,analysis:a,proposal:p,note:'A3'},'target:center').kind,'detected');
 const detected=a.frames.filter(f=>f.f>0);assert.ok(detected.every(f=>f.t>=p.start_s&&f.t<=p.end_s));
 const after=measure(a,p);assert.ok(after.measured);assert.equal(after.uncertain,false);assert.ok(Math.abs(after.center_cent)<5);
 const low=analyzePCM(pcm('quiet'),sr),lowSnap=measure(low,whole);
@@ -50,7 +52,13 @@ assert.equal(canRetryHigh(highEligible,hs,{start_s:.2,end_s:1.8}),false);
 for(const warning of ['急変補正あり','目標との差が大きい','別周期候補あり'])assert.equal(canRetryHigh(highEligible,{...hs,warning},null),false);
 assert.equal(canRetryHigh({...highEligible,inputSupport:{...highEligible.inputSupport,sensitivity:.0025}},hs,null),false);
 assert.equal(canRetryHigh(low,lowSnap,null),false);
-assert.match(reason(hs,highEligible,null),/小さい音も調べる/);
+assert.match(nextAction({snapshot:hs,analysis:highEligible,proposal:null,note:'A3'},'target:center').text,/小さい音も調べる/);
+assert.match(nextAction({snapshot:hs,analysis:highEligible,proposal:null,note:'A3'},'target:center').text,/再録音は不要/);
+const repeat=nextAction({snapshot:{...after,prospective:true},analysis:a,proposal:null,note:'A3'},'target:center');
+assert.equal(repeat.kind,'repeat');assert.match(repeat.outcome,/1回の結果だけでは安定/);
+assert.match(repeat.text,/同じ音をもう一度/);
+const hold=nextAction({snapshot:lowSnap,analysis:low,proposal:null,note:'A3'},'target:center');
+assert.equal(hold.kind,'listen');assert.match(hold.text,/何度も録り直す必要はありません/);
 console.log('PASS quick practice support: silent margins reproduce old hold, explicit all-pitch interval, low level/noise octave/ambiguous holds, no F0/quality override');
 
 // Two independently specified isolated pitches. No best-fit target or omitted

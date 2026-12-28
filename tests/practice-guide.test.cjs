@@ -14,7 +14,7 @@ for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',range
 const winListeners={};
 const doc={getElementById:e,createElement:el,addEventListener(){},querySelectorAll(){return []},body:el('body'),documentElement:el('html')};
 const storage=new Map(),localStorage={getItem:k=>{if(readFailure)throw Error('storage unavailable');return storage.get(k)??null},setItem:(k,v)=>{if(writeFailure)throw Error('quota');storage.set(k,v)}};
-let mic=0,micFailure=false,decodeFailure=false,releaseMic=null,now=0,recorder=null,clipDecodeDeferred=false,releaseClipDecode=null,clipNodes=[],clipContexts=[];
+let mic=0,micFailure=false,emptyCapture=false,decodeFailure=false,releaseMic=null,now=0,recorder=null,clipDecodeDeferred=false,releaseClipDecode=null,clipNodes=[],clipContexts=[];
 const sr=12000,pcm=Float32Array.from({length:2*sr},(_,i)=>.16*Math.sin(2*Math.PI*220*i/sr));
 const track={readyState:'live',getSettings:()=>({sampleRate:sr}),stop(){}},stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
 const nav={mediaDevices:{getUserMedia(){mic++;if(micFailure)return Promise.reject(Error('test mic rejection'));return new Promise(resolve=>{releaseMic=()=>resolve(stream)})}}};
@@ -30,7 +30,7 @@ class AC{
 class Recorder{
  constructor(){this.mimeType='audio/webm';this.state='inactive';recorder=this}
  start(){this.state='recording'}
- stop(){this.state='inactive';this.ondataavailable({data:new Blob(['mock'])});queueMicrotask(()=>this.onstop())}
+ stop(){this.state='inactive';this.ondataavailable({data:new Blob(emptyCapture?[]:['mock'])});queueMicrotask(()=>this.onstop())}
 }
 const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm','setTimeout',script+`
 return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipTargetSnapshot,clipTargetPairStatus,quickPreviousText,quickRepeatReference,quickPrevious:()=>quickPrevious,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
@@ -413,7 +413,7 @@ async function end(){
  e('quickHigher').onclick();assert.notEqual(e('quickNote').value,'A3');assert.match(e('quickResult').textContent,/録音時の目標音：A3/);
  // Repeat only after explicitly selecting a supported reference. No recording,
  // history, audio pin or export is triggered by this button.
- assert.equal(e('quickRepeat').hidden,false);
+ assert.equal(e('quickRepeat').hidden,false);assert.match(e('quickOutcome').textContent,/1回の結果だけでは安定/);assert.match(e('quickNextText').textContent,/同じ音/);assert.equal(e('quickListen').hidden,true);assert.equal(e('quickReviewListen').hidden,false);
  const firstSession=rig.state().sessionId,firstBlob=rig.currentBlob(),firstMic=mic;
  e('quickRepeat').onclick();assert.equal(e('quickNote').value,'A3');assert.equal(mic,firstMic);assert.equal(rig.currentBlob(),firstBlob);
  assert.equal(e('quickPractice').scrolled,true);assert.match(e('quickStatus').textContent,/同じ音・同じ/);
@@ -534,6 +534,19 @@ async function end(){
  await e('guideAnalyze').onclick();assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairCheck').disabled,false);
  assert.equal(JSON.stringify(rig.json()).includes('quickGlideTrial'),false);
  assert.equal(JSON.stringify([...storage]),iStorage);
+ // A denied microphone does not destroy an existing recording. Empty
+ // capture must not create a playable/analysable phantom file or stale audio.
+ e('quickMode').value='single';e('quickMode').change();e('planEnabled').checked=false;e('intervalPlanEnabled').checked=false;e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;
+ const keepBlob=rig.currentBlob();assert.ok(keepBlob);micFailure=true;await e('quickStart').onclick();assert.equal(rig.currentBlob(),keepBlob);micFailure=false;
+ emptyCapture=true;const emptyStart=e('quickStart').onclick();releaseMic();await emptyStart;e('stop').onclick();await Promise.resolve();emptyCapture=false;
+ assert.equal(rig.currentBlob(),null);assert.equal(e('quickCheck').disabled,true);assert.equal(e('quickListen').disabled,true);assert.equal(e('shareAudio').disabled,true);
+ assert.match(e('quickStatus').textContent,/録音の音声データがありません/);assert.match(e('quickStatus').textContent,/歌い方の問題とは限りません/);
+ assert.equal(e('quickResultPanel').hidden,true);assert.equal(e('save').hidden,true);assert.equal(e('quickStart').disabled,false);
+ const interrupted=e('quickStart').onclick();releaseMic();await interrupted;
+ recorder.stop();await Promise.resolve();
+ assert.equal(rig.state().running,false);assert.equal(e('quickStart').disabled,false);assert.ok(rig.currentBlob());
+ assert.match(e('quickStatus').textContent,/途中で終了/);assert.equal(e('quickCheck').disabled,false);
+ console.log('PASS capture guard: denied preserves prior audio, empty file blocked, unexpected stop safely releases recording');
  console.log('PASS quick glide UI: shared controls, incompatible goal refused, no fake plan, exact recorded seen notes, same recording reference, no save/analysis mutation, modes isolated');
 
  console.log('PASS quick periodic UI: exclusive exercise, real FM, rate/width, recorded reference, no numeric goal, hold no oscillation, context link and privacy');
