@@ -43,8 +43,8 @@ const app=new Function([
  },renderQuick(key,note,analysis,snapshot,labels,disclaimer){
  const nodes={},$=id=>nodes[id]??(nodes[id]={style:{},value:''});
  $('quickFocus').value=key;
- const sessionId='local-replay',recordedBlob={},offlineResult=analysis,quickOperation='',quickMessage='',quickPrevious=null,running=false,captureIssue='',recordedPitchDisplayMode=null,quickRetainedSession=null;
- const quickResultState={session:sessionId,analysis,measurement:analysis.targetPractice,snapshot,note,scope:'',displayMode:recordedPitchDisplayMode,proposal:quickDetectedRange(analysis,snapshot)};
+ const sessionId='local-replay',recordedBlob={},offlineResult=analysis,quickOperation='',quickMessage='',quickPrevious=null,running=false,captureIssue='',recordedPitchDisplayMode=null,quickRetainedSession=null,readPracticeFeedbackMode=()=> 'visible';
+ const quickResultState={session:sessionId,analysis,measurement:analysis.targetPractice,snapshot,note,scope:'',displayMode:recordedPitchDisplayMode,simpleDisplayMode:null,proposal:quickDetectedRange(analysis,snapshot)};
  const guideBusy=()=>false,quickPlan=()=>({}),quickResultValid=()=>true;
  ${block('QUICK HISTORY UI')}
  ${between('function quickStatusText(','function quickSetNote(').trim()}

@@ -266,7 +266,7 @@ console.log('PASS mic response only: 300 ms peak, nonfinite, low input, all mode
  const refresh=()=>api.refreshQuickHistory('q',state,busy,scope,display);
  api.bindQuickHistory('q',()=>state,refresh,condition=>{calls.push(condition);return {ok:!fail,message:fail?'容量不足':'保存しました',group:'same-group'}});
  refresh();assert.equal(el('History').hidden,true);assert.equal(el('HistorySave').disabled,true);
- const first={snapshot:{prospective:true,estimator:'standard',target_hz:220,intent:'direct'}};state=first;refresh();assert.equal(el('History').hidden,false);assert.equal(el('History').open,false);
+ const first={simpleDisplayMode:'hidden',snapshot:{prospective:true,estimator:'standard',target_hz:220,intent:'direct'}};state=first;refresh();assert.equal(el('History').hidden,false);assert.equal(el('History').open,false);
  el('HistoryCondition').value=' あ・3秒 ';el('HistoryCondition').oninput();assert.equal(calls.length,0);
  busy=true;el('HistorySave').onclick();assert.equal(calls.length,0);busy=false;
  state={};el('HistorySave').onclick();assert.equal(calls.length,0);state=first;
@@ -286,6 +286,9 @@ console.log('PASS mic response only: 300 ms peak, nonfinite, low input, all mode
  scope=true;display='hidden';state={...first};refresh();assert.equal(el('HistoryReuse').hidden,true);
  display='visible';state={snapshot:{...first.snapshot,estimator:'high'},analysis:{sensitivity:.0025}};refresh();assert.equal(el('HistoryReuse').hidden,true);assert.match(el('HistoryScope').textContent,/小さい音/);
  state={snapshot:{...first.snapshot,target_hz:440}};refresh();assert.equal(el('HistoryReuse').hidden,true);
+ state={...first,simpleDisplayMode:'visible'};refresh();assert.equal(el('HistoryReuse').hidden,true);assert.match(el('HistoryScope').textContent,/かんたん画面の表示：あり/);
+ state={...first,simpleDisplayMode:null};refresh();assert.equal(el('HistoryReuse').hidden,true);
+
  display=null;state={...first};refresh();assert.equal(el('HistoryReuse').hidden,true);
  assert.equal(api.quickHistoryConditionBasis('quickPair',{snapshot:{prospective:true,estimator:'standard',phase:'middle',first:{target_hz:220},second:{target_hz:440}}},true,'visible'),null);
  state=null;refresh();assert.equal(el('History').hidden,true);el('HistorySave').onclick();assert.equal(calls.length,2);
@@ -338,3 +341,23 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
  assert.match(h.row('interval',{...pair,second:{...pair.second,error_cent:null}}),/十分に測れなかった/);
 }
 console.log('PASS read-only quick history: exact groups, latest order, plain note values, insufficient/caution and phase separation');
+
+
+// Optional live pitch text reads only the accepted pitch and is cleared
+// immediately on a missing pitch, or when the recording stops.
+{
+ const nodes={quickLivePitchPanel:{hidden:true},quickLivePitchText:{textContent:''}},$=k=>nodes[k];
+ const midi=f=>69+12*Math.log2(f/440),name=m=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
+ const a=new Function('$','name','midi',between('// BEGIN QUICK LIVE PITCH','// END QUICK LIVE PITCH')+'\nreturn {text:quickLivePitchText,begin:quickLivePitchBegin,observe:quickLivePitchObserve,end:quickLivePitchEnd,mode:()=>recordedQuickPitchMode}')($,name,midi);
+ assert.match(a.text(220,220),/今の音：A3.*目標音に近い/s);
+ assert.match(a.text(220*2**(1.2/12),220),/約 1.2 半音高い/);
+ assert.match(a.text(220*2**(-.3/12),220),/約 0.3 半音低い/);
+ for(const v of [NaN,Infinity,0,-1])assert.match(a.text(v,220),/確認中/);
+ a.begin(false,220);assert.equal(a.mode(),'hidden');assert.equal(nodes.quickLivePitchPanel.hidden,true);a.observe(0,220);assert.match(nodes.quickLivePitchText.textContent,/確認中/);
+ a.begin(true,220);assert.equal(a.mode(),'visible');assert.equal(nodes.quickLivePitchPanel.hidden,false);a.observe(0,220);assert.match(nodes.quickLivePitchText.textContent,/A3/);
+ a.observe(100,440);assert.match(nodes.quickLivePitchText.textContent,/A3/);
+ a.observe(300,440);assert.match(nodes.quickLivePitchText.textContent,/A4/);
+ a.observe(310,null);assert.match(nodes.quickLivePitchText.textContent,/確認中/);
+ a.end();assert.equal(nodes.quickLivePitchPanel.hidden,true);a.observe(800,220);assert.match(nodes.quickLivePitchText.textContent,/確認中/);
+}
+console.log('PASS optional quick live pitch: accepted values only, throttle, missing pitch, stop and hidden mode');

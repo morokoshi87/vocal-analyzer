@@ -81,13 +81,21 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    assert.equal(await page.evaluate(()=>window.__syntheticCount),before);
   }
   await page.evaluate(()=>window.__quickFixture=true);
+  assert.equal(await page.locator('#quickLivePitch').isChecked(),false);
+  assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),false);
+  await page.locator('#quickLivePitch').check();
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
   assert.equal(await page.locator('#quickCheck').isEnabled(),false);
   assert.equal(await page.locator('#quickMic').isVisible(),true);
   assert.match(await page.locator('#quickMic').innerText(),/周りの音にも反応.*無理に声を大きく/s);
-  await Promise.all([page.waitForTimeout(2850),page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('音に反応しています'))]);
+  assert.equal(await page.locator('#quickLivePitch').isEnabled(),false);
+  assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),true);
+  await Promise.all([page.waitForTimeout(2850),page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('音に反応しています')),page.waitForFunction(()=>document.querySelector('#quickLivePitchText').textContent.includes('A3'))]);
+  const liveBounds=await page.locator('#quickLivePitchPanel').evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
+  assert.ok(liveBounds.left>=-1&&liveBounds.right<=361);
   await page.locator('#quickStop').click();assert.equal(await page.locator('#quickMic').isVisible(),false);
+  assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
   await playbackToggle('quickListen');
   await page.locator('#quickListen').click();
@@ -133,6 +141,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#quickHistory > summary').click();
   assert.equal(await page.locator('#quickHistoryScope').isVisible(),true);
   assert.match(await page.locator('#quickHistoryScope').innerText(),/測れた区間だけ.*音程表示：あり/s);
+  assert.match(await page.locator('#quickHistoryScope').innerText(),/かんたん画面の表示：あり/);
   assert.equal(await page.locator('#quickHistoryReuse').isVisible(),false);
   assert.equal(await page.locator('#quickHistorySave').isEnabled(),false);
   await page.locator('#quickHistoryCondition').fill('あ・3秒・検出区間');
@@ -197,6 +206,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#advancedWorkspace > summary').click();
   await page.locator('#guideFeedback').selectOption('hidden');
   await page.locator('#advancedWorkspace > summary').click();
+  assert.equal(await page.locator('#quickLivePitch').isEnabled(),false);
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
   await page.waitForTimeout(2850);
@@ -214,6 +224,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.match(await page.locator('#quickPreviousResult').innerText(),/音程表示の設定が異なる.*直接比べない/);
   await page.locator('#quickHistory > summary').click();
   assert.match(await page.locator('#quickHistoryScope').innerText(),/音程表示：なし/);
+  assert.match(await page.locator('#quickHistoryScope').innerText(),/かんたん画面の表示：なし/);
   assert.equal(await page.locator('#quickHistoryReuse').isVisible(),false);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   await page.evaluate(()=>window.__syntheticContext?.close());

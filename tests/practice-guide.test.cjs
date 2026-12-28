@@ -423,10 +423,10 @@ async function end(){
  assert.equal(e('quickPreviousResult').hidden,false);assert.match(e('quickPreviousResult').textContent,/前回の参考値.*揺れ/);
  assert.match(e('quickPreviousResult').textContent,/2回の結果だけで上達は判断できません/);
  const ref=rig.quickPrevious().reference;
- assert.deepEqual(Object.keys(ref).sort(),['displayMode','high','note','partial','session','snapshot']);
+ assert.deepEqual(Object.keys(ref).sort(),['displayMode','high','note','partial','session','simpleDisplayMode','snapshot']);
  assert.equal(rig.clipReference(),null);
  assert.equal(JSON.stringify(rig.json()).includes('quickPrevious'),false);
- const current={session:rig.state().sessionId,note:ref.note,snapshot:ref.snapshot,scope:'',displayMode:ref.displayMode};
+ const current={session:rig.state().sessionId,note:ref.note,snapshot:ref.snapshot,scope:'',displayMode:ref.displayMode,simpleDisplayMode:ref.simpleDisplayMode};
  assert.equal(rig.quickPreviousText(ref,{...current,session:ref.session},'target:center'),'');
  assert.equal(rig.quickPreviousText(ref,{...current,note:'C4'},'target:center'),'');
  assert.match(rig.quickPreviousText(ref,{...current,scope:'partial'},'target:center'),/直接比べない/);
@@ -434,6 +434,24 @@ async function end(){
  assert.match(rig.quickPreviousText(ref,{...current,snapshot:{...ref.snapshot,estimator:'different'}},'target:center'),/直接比べない/);
  assert.match(rig.quickPreviousText(ref,{...current,snapshot:{...ref.snapshot,uncertain:true}},'target:center'),/十分に測れず/);
  assert.equal(ref.displayMode,'visible');
+ assert.equal(ref.simpleDisplayMode,'hidden');
+ assert.match(rig.quickPreviousText(ref,{...current,simpleDisplayMode:'visible'},'target:center'),/かんたん画面の音程表示の設定が異なる.*直接比べない/);
+ assert.match(rig.quickPreviousText(ref,{...current,simpleDisplayMode:null},'target:center'),/かんたん画面の音程表示の条件が分からない/);
+ // With simple cue explicitly opted in, the existing accepted note is
+ // rendered only during recording. Post-capture checkbox edits do not
+ // alter the recorded display condition.
+ const noCueAnalysis=JSON.stringify(rig.state().analysis);e('quickRepeat').onclick();e('quickLivePitch').checked=true;
+ const visibleRepeat=e('quickStart').onclick();assert.equal(e('quickLivePitch').disabled,true);
+ e('quickLivePitch').checked=false;releaseMic();await visibleRepeat;
+ assert.equal(e('quickLivePitchPanel').hidden,false);
+ for(let i=0;i<20;i++){now+=25;rig.tick(now)}
+ assert.match(e('quickLivePitchText').textContent,/今の音：A3/);
+ await end();assert.equal(e('quickLivePitchPanel').hidden,true);
+ await e('quickCheck').onclick();
+ assert.match(e('quickPreviousResult').textContent,/かんたん画面の音程表示の設定が異なる.*直接比べない/);
+ assert.match(e('quickHistoryScope').textContent,/かんたん画面の表示：あり/);
+ assert.equal(JSON.stringify(rig.state().analysis),noCueAnalysis);
+
  for(const mode of ['visible','hidden']){
   assert.match(rig.quickPreviousText({...ref,displayMode:mode},{...current,displayMode:mode},'target:center'),/上達は判断できません/);
  }
@@ -445,7 +463,7 @@ async function end(){
  // The display setting is captured at recording start, not at review time.
  e('quickRepeat').onclick();e('guideFeedback').value='hidden';e('guideFeedback').change();
  const hiddenRepeat=e('quickStart').onclick();releaseMic();await hiddenRepeat;
- assert.equal(rig.state().mode,'hidden');
+ assert.equal(rig.state().mode,'hidden');assert.equal(e('quickLivePitchPanel').hidden,true);
  await end();e('guideFeedback').value='visible';e('guideFeedback').change();
  await e('quickCheck').onclick();
  assert.match(e('quickPreviousResult').textContent,/音程表示の設定が異なる.*直接比べない/);
