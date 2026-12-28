@@ -162,9 +162,11 @@ function glidePCM(kind){
   if(kind==='periodic')c+=65*Math.sin(2*Math.PI*4.5*t);
   let a=t>=.3&&t<3?.12:0;
   if(kind==='quiet')a*=.01;
-  if(kind==='gap'&&t>1.35&&t<1.6)a=0;
-  if(kind==='quietEdge'&&t<.28)a=.0047;
-  if(kind==='noisyEdge'&&t<.28)return .035*Math.sin(i*i*12.3921);
+  if(['gap','gapQuietEdge','gapNoisyEdge'].includes(kind)&&t>1.35&&t<1.6)a=0;
+  if(kind==='gapAtFirst'&&t>.48&&t<.58)a=0;
+  if(kind==='gapAtLast'&&t>2.75&&t<2.85)a=0;
+  if(['quietEdge','gapQuietEdge'].includes(kind)&&t<.28)a=.0047;
+  if(['noisyEdge','gapNoisyEdge'].includes(kind)&&t<.28)return .035*Math.sin(i*i*12.3921);
   phase+=2*Math.PI*220*2**(c/1200)/sr;return a*Math.sin(phase);
  });
 }
@@ -202,6 +204,37 @@ assert.match(glideText(null,named,'selected',wrong),/移動の大きさ・時間
 assert.doesNotMatch(glideText(null,named,'selected',wrong),/移動の時間：約/);
 assert.equal(glideEndpoints(g,{range:null},named),null);
 
+// Interior missing F0 never becomes a measured path; outer references
+// may be shown only in their exact, fully observed edge windows.
+const ga=analyzePCM(glidePCM('gap'),sr),gs=glideSelect(ga),orig=JSON.stringify(ga);
+assert.equal(gs.reason,'gap');assert.equal(gs.range,null);assert.equal(glideSnap(ga,gs),null);
+const ge=glideEndpoints(ga,gs,named);assert.ok(ge?.every(s=>s?.measured&&!s.uncertain),JSON.stringify(ge));
+assert.equal(JSON.stringify(ga),orig);
+assert.ok(ge.every(s=>Math.abs(s.center_cent)<5&&s.duration_s===.3&&!s.prospective));
+const gm=glideText(null,named,'gap',ge);
+assert.match(gm,/十分に測れません.*途中で音の高さを追えない.*端の高さ（参考）.*最初と最後の0.3秒.*途中の移動/s);
+assert.doesNotMatch(gm,/高さの変化：約|移動の時間：約/);
+assert.match(glideAction(null,ge).outcome,/時間は保留.*端の高さ/);
+assert.equal(glideEndpoints(ga,gs,null),null);
+const badPlan=glideEndpoints(ga,gs,{first_note:'A4',second_note:'C4'});
+assert.equal(badPlan[0].uncertain,true);assert.equal(badPlan[1].uncertain,false);
+assert.equal(glideEndpoints({...ga,inputSupport:null},gs,named),null);
+assert.equal(glideEndpoints(g,{reason:'gap',range:null},named),null);
+for(const [kind,held] of [['gapAtFirst',0],['gapAtLast',1]]){
+ const v=analyzePCM(glidePCM(kind),sr),q=glideSelect(v);
+ assert.equal(q.reason,'gap',kind);
+ const edge=glideEndpoints(v,q,named);assert.ok(edge,kind);
+ assert.equal(edge[held],null,kind);assert.ok(edge[1-held]?.measured&&!edge[1-held].uncertain,kind);
+ assert.equal(glideSnap(v,q),null);
+}
+for(const kind of ['gapQuietEdge','gapNoisyEdge']){
+ const v=analyzePCM(glidePCM(kind),sr),q=glideSelect(v);
+ assert.equal(q.reason,'gap',kind);
+ const edge=glideEndpoints(v,q,named);
+ if(kind==='gapQuietEdge')assert.equal(edge,null,kind);
+ else{assert.ok(edge,kind);assert.equal(edge[0],null,kind);assert.ok(edge[1]?.measured&&!edge[1].uncertain,kind)}
+}
+console.log('PASS glide gap endpoints: keep path held, fixed fully observed edges only, outer ambiguity, one edge, wrong note and no plan');
 assert.equal(glideAction(gSnap,ends).kind,'listen');assert.match(glideAction(null,ends).outcome,/端の高さ.*参考/);assert.match(glideAction(null,null).text,/何度も録り直す必要はありません/);
 
 // The recording-only response label cannot imply that pitch was measured.

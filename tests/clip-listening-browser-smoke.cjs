@@ -43,10 +43,10 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
        osc.frequency.value=220;lfo.frequency.value=window.__quickFixture==='periodicFast'?7.5:4.5;depth.gain.value=60;
        lfo.connect(depth);depth.connect(osc.detune);lfo.start();
        gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);gain.gain.setValueAtTime(0,begin+3.25);
-     }else if(window.__quickFixture==='glide'){
+     }else if(window.__quickFixture==='glide'||window.__quickFixture==='glideGap'){
        const begin=ac.currentTime;osc.frequency.setValueAtTime(220,begin);osc.frequency.setValueAtTime(220,begin+1.05);
        osc.frequency.exponentialRampToValueAtTime(261.625565,begin+1.75);
-       gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);gain.gain.setValueAtTime(0,begin+3.05);
+       gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);if(window.__quickFixture==='glideGap'){gain.gain.setValueAtTime(0,begin+1.3);gain.gain.setValueAtTime(.12,begin+1.7)}gain.gain.setValueAtTime(0,begin+3.05);
      }else if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
      else if(window.__quickFixture==='zero'){gain.gain.value=0}
      else if(window.__quickFixture==='noise'){
@@ -286,6 +286,24 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.evaluate(()=>window.__syntheticContext?.close());
   console.log('PASS simplified continuous glide, shared controls and isolated recording intent, no fake goal or history, mobile layout');
   console.log('PASS local recording play/stop/ended for all four simple tasks and no mic access during playback');
+  // A missing section in the middle must never become a measured glide.
+  // The exact fully supported beginning/end may still be shown separately.
+  await page.evaluate(()=>window.__quickFixture='glideGap');
+  await page.locator('#quickPairStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
+  await page.waitForTimeout(3500);await page.locator('#quickPairStop').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
+  await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
+  assert.match(await page.locator('#quickPairOutcome').innerText(),/時間は保留.*端の高さ/);
+  const heldGlide=await page.locator('#quickPairResult').innerText();
+  assert.match(heldGlide,/途中で音の高さを追えない.*はじめの0.3秒.*おわりの0.3秒.*前後の測れなかった部分.*途中の移動/s);
+  assert.doesNotMatch(heldGlide,/高さの変化：約|移動の時間：約|測定保留/);
+  assert.equal(await page.locator('#quickPairScope').isVisible(),false);
+  assert.match(await page.locator('#quickPairNextText').innerText(),/録音を聞く.*何度も録り直す必要はありません/s);
+  assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#glideRangePlanEnabled').isChecked(),false);
+  await playbackToggle('quickPairReviewListen');assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  console.log('PASS quick gap: separated endpoint references without path measurement, explicit scope, original playback, privacy');
   await page.locator('#quickMode').selectOption('single');
   // A separate real MediaRecorder fixture distinguishes no response and
   // noise; a mic response must not make an unsupported pitch look measured.

@@ -7,11 +7,11 @@ const {analyzeFile}=require('./reanalyze.cjs'),{loadPraat,referenceNote}=require
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const between=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i+1);if(i<0||j<=i)throw Error('App source changed');return html.slice(i,j)};
 const block=k=>between('// BEGIN '+k,'// END '+k);
-const {select,snapshot,render,observe,endpoints}=new Function([
+const {select,snapshot,render,observe,endpoints,windows}=new Function([
  between('function historyEstimator(','function newHistoryEntry('),block('GLIDE OBSERVATION'),block('CLIP GLIDE SNAPSHOT'),block('TARGET PRACTICE'),block('CLIP TARGET SNAPSHOT'),
  between('function octaveOverlap(','function formatOctaveNotice('),
  block('PRACTICE NEXT FOCUS'),block('QUICK INTERVAL SUPPORT'),block('QUICK GLIDE SUPPORT'),
- 'return {select:quickGlideSelection,snapshot:quickGlideSnapshot,render:quickGlideResultText,observe:measureGlideObservation,endpoints:quickGlideEndpoints}'
+ 'return {select:quickGlideSelection,snapshot:quickGlideSnapshot,render:quickGlideResultText,observe:measureGlideObservation,endpoints:quickGlideEndpoints,windows:quickGlideEndpointWindows}'
 ].join('\n'))();
 const fresh=()=>({recordings:0,selection:{},status:{},supported:0,held:0,reference_agreed:0,joint_supported:0,max_width_difference_cent:null,max_time_difference_ms:null,endpoint_supported:0,endpoint_reference_agreed:0,endpoint_joint:0,max_endpoint_diff_cent:null});
 function ref(series,range){
@@ -29,11 +29,11 @@ function assess(wav,out,goal=null){
  out.recordings++;out.selection[sel.reason]=(out.selection[sel.reason]??0)+1;
  const status=snap?.status??'unselected';out.status[status]=(out.status[status]??0)+1;
  out.supported+=+supported;out.held+=+!supported;
- const series=sel.range?[[60,1600],[90,800]].map(([f,h])=>loadPraat(wav,f,h)):null;
- const r=series?ref(series,sel.range):null;
+ const series=sel.range||ends?[[60,1600],[90,800]].map(([f,h])=>loadPraat(wav,f,h)):null;
+ const r=series&&sel.range?ref(series,sel.range):null;
  if(ends){
   for(const [i,e] of ends.entries()){
-   const target=parseNote(i===0?goal.first_note:goal.second_note),w=i===0?{start_s:sel.range.start_s,end_s:sel.range.start_s+.3}:{start_s:sel.range.end_s-.3,end_s:sel.range.end_s};
+   const target=parseNote(i===0?goal.first_note:goal.second_note),w=windows(a,sel)[i];
    const valid=e?.measured&&!e.uncertain,ref=series.map(q=>referenceNote(q,w,target,'whole'));
    const agreed=ref.every(x=>x.median!==null)&&Math.abs(ref[0].median-ref[1].median)<=10;
    out.endpoint_supported+=+valid;out.endpoint_reference_agreed+=+agreed;

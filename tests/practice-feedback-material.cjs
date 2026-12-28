@@ -28,7 +28,7 @@ const app=new Function([
  },intervalRanges:quickIntervalRanges,renderQuickInterval(plan,selection,snapshot,labels,disclaimer){
  const action=quickIntervalAction(snapshot),state=practiceNextFocus('interval:spacing',null,snapshot).status;
  return {status:state,text:[action.outcome,'次にすること',action.text,...labels,'測った内容',quickIntervalResultText(snapshot,plan,selection.reason)].filter(Boolean).join('\\n'),guide_hint:[quickIntervalScope(selection),disclaimer].filter(Boolean).join('\\n')};
- },glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideEnds:quickGlideEndpoints,
+ },glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideEnds:quickGlideEndpoints,glideWindows:quickGlideEndpointWindows,
  renderQuickGlide(plan,selection,snapshot,endpoints,labels,disclaimer){
  const action=quickGlideAction(snapshot,endpoints);
  const state=['glide:width','glide:time'].every(k=>practiceNextFocus(k,null,snapshot)?.status==='single')?'single':'held';

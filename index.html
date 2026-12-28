@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vocal Analyzer 0.3.57</title><style>body{background:#111827;color:#eee;font:16px system-ui;margin:16px;max-width:800px}button{padding:13px;border:0;border-radius:9px;margin:5px;background:#2563eb;color:white;font-size:16px}button:disabled{opacity:.4}#quickNextCard button,#quickPairNextCard button,#quickPeriodicNextCard button{max-width:calc(100% - 10px);white-space:normal;overflow-wrap:anywhere}canvas{width:100%;height:300px;background:#1f2937;border-radius:10px}section{background:#1f2937;padding:16px;border-radius:12px;margin:12px 0}#note{font-size:52px;text-align:center}#detail{text-align:center}audio{width:100%}small{color:#aab5c5}.pitch-feedback-hidden #note,.pitch-feedback-hidden #detail,.pitch-feedback-hidden #graph{visibility:hidden}</style><h2>Vocal Analyzer <small>Ver.0.3.57</small></h2><section id="quickPractice" style="border:1px solid #475569"><h3 style="margin-top:0">かんたん音程練習</h3><p><label>練習すること <select id="quickMode" style="font-size:16px;max-width:100%"><option value="single" selected>1つの音を合わせる</option><option value="interval">2つの音の間隔</option><option value="periodic">音の揺れ（ビブラートなど）</option><option value="glide">音をなめらかに移す</option></select></label></p><div id="quickSinglePane"><p>まずは1つの音を2〜3秒伸ばしてみましょう。</p><ol style="padding-left:24px">
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vocal Analyzer 0.3.58</title><style>body{background:#111827;color:#eee;font:16px system-ui;margin:16px;max-width:800px}button{padding:13px;border:0;border-radius:9px;margin:5px;background:#2563eb;color:white;font-size:16px}button:disabled{opacity:.4}#quickNextCard button,#quickPairNextCard button,#quickPeriodicNextCard button{max-width:calc(100% - 10px);white-space:normal;overflow-wrap:anywhere}canvas{width:100%;height:300px;background:#1f2937;border-radius:10px}section{background:#1f2937;padding:16px;border-radius:12px;margin:12px 0}#note{font-size:52px;text-align:center}#detail{text-align:center}audio{width:100%}small{color:#aab5c5}.pitch-feedback-hidden #note,.pitch-feedback-hidden #detail,.pitch-feedback-hidden #graph{visibility:hidden}</style><h2>Vocal Analyzer <small>Ver.0.3.58</small></h2><section id="quickPractice" style="border:1px solid #475569"><h3 style="margin-top:0">かんたん音程練習</h3><p><label>練習すること <select id="quickMode" style="font-size:16px;max-width:100%"><option value="single" selected>1つの音を合わせる</option><option value="interval">2つの音の間隔</option><option value="periodic">音の揺れ（ビブラートなど）</option><option value="glide">音をなめらかに移す</option></select></label></p><div id="quickSinglePane"><p>まずは1つの音を2〜3秒伸ばしてみましょう。</p><ol style="padding-left:24px">
 <li><label>目標音 <input id="quickNote" value="A3" size="7" autocapitalize="characters" style="font-size:16px"></label><div><button id="quickLower">低くする</button><button id="quickHigher">高くする</button></div><p><small>音の名前が分からなくても大丈夫。見本が出しづらいときは低く・高くを押して調整してください。</small></p><button id="quickTone">見本の音を聞く</button></li>
 <li><button id="quickStart">録音する</button><button id="quickStop" disabled>録音を止める</button><div id="quickMic" hidden style="margin:6px 0"><span id="quickMicText">マイクの反応：確認中…</span><br><small>周りの音にも反応します。無理に声を大きくしないでください。</small></div><p><small>見本に合わせて「あー」と楽に伸ばします。</small></p></li>
 <li><button id="quickCheck" disabled>結果を見る</button><button id="quickListen" disabled>録音を聞く</button><p id="quickStatus" role="status" style="white-space:pre-line;overflow-wrap:anywhere">見本の音を聞いてから録音してください。</p></li>
@@ -92,9 +92,9 @@ let recordedBlob=null,sessionId='',sessionMeta={},recordStart=0,captureIssue='';
 function setExport(on){$('shareAudio').disabled=!on;$('prepareShare').disabled=!on;$('shareBundle').disabled=true;for(const id of ['csv','json','png','bundle'])$(id).disabled=!on}
 function dataRows(){return points.map(p=>({time_s:p.t,raw_hz:p.rawHz,filtered_hz:p.f||null,note:p.f?name(midi(p.f)):null,cents:p.f?(midi(p.f)-Math.round(midi(p.f)))*100:null,periodicity:p.q,window:p.mode,dbfs:p.db,rms:p.rms,sensitivity:p.sensitivity,decision:p.f?'accepted':p.rawHz?'rejected':'no_candidate'}))}
 function csvText(){let rows=dataRows(),keys=['time_s','raw_hz','filtered_hz','note','cents','periodicity','window','dbfs','rms','sensitivity','decision'];return keys.join(',')+'\n'+rows.map(r=>keys.map(k=>r[k]??'').join(',')).join('\n')}
-function jsonText(){return JSON.stringify({schema:3,offlineAnalysis:offlineResult,markers:markers.map(m=>({...m})),version:'0.3.57',sessionId,memo:$('memo').value,settings:sessionMeta,audioMime:recordedBlob?.type||null,timeReference:'seconds since MediaRecorder.start call; approximate, analysis windows precede frame timestamp',frames:dataRows()},null,2)}
+function jsonText(){return JSON.stringify({schema:3,offlineAnalysis:offlineResult,markers:markers.map(m=>({...m})),version:'0.3.58',sessionId,memo:$('memo').value,settings:sessionMeta,audioMime:recordedBlob?.type||null,timeReference:'seconds since MediaRecorder.start call; approximate, analysis windows precede frame timestamp',frames:dataRows()},null,2)}
 function download(blob,filename){let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-function fullGraph(){let c=document.createElement('canvas');c.width=1600;c.height=760;let g=c.getContext('2d'),end=Math.max(.1,points.at(-1)?.t||0),vals=points.flatMap(p=>[p.f,p.rawHz].filter(Boolean).map(midi)),lo=vals.length?Math.floor(Math.min(...vals))-1:48,hi=vals.length?Math.ceil(Math.max(...vals))+1:72;if(hi-lo<12)hi=lo+12;let X=t=>70+1490*t/end,Y=m=>70+620*(hi-m)/(hi-lo);g.fillStyle='#111827';g.fillRect(0,0,c.width,c.height);g.font='18px system-ui';g.fillStyle='#eee';g.fillText('Vocal Analyzer 0.3.57 | '+sessionId,30,28);g.fillStyle='#f59e0b';g.fillText('Raw',70,53);g.fillStyle='#4ade80';g.fillText('Filtered',150,53);for(let m=lo;m<=hi;m++){if(hi-lo>30&&m%3)continue;g.strokeStyle='#374151';g.beginPath();g.moveTo(70,Y(m));g.lineTo(1560,Y(m));g.stroke();g.fillStyle='#aab5c5';g.fillText(name(m),8,Y(m)+5)}for(let i=0;i<=10;i++){let t=end*i/10;g.strokeStyle='#374151';g.beginPath();g.moveTo(X(t),70);g.lineTo(X(t),690);g.stroke();g.fillStyle='#aab5c5';g.fillText(t.toFixed(1)+'s',Math.min(1520,X(t)),720)}paintMarkers(g,X,0,end,70,690);for(let [key,color] of [['rawHz','#f59e0b'],['f','#4ade80']]){g.strokeStyle=color;g.fillStyle=color;g.lineWidth=2;let prev=null;for(let p of points){if(!p[key]){prev=null;continue}let x=X(p.t),y=Y(midi(p[key]));if(prev&&p.t-prev.t<.15){g.beginPath();g.moveTo(X(prev.t),Y(midi(prev[key])));g.lineTo(x,y);g.stroke()}else g.fillRect(x-1,y-1,3,3);prev=p}}return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('PNG export failed')),'image/png'))}
+function fullGraph(){let c=document.createElement('canvas');c.width=1600;c.height=760;let g=c.getContext('2d'),end=Math.max(.1,points.at(-1)?.t||0),vals=points.flatMap(p=>[p.f,p.rawHz].filter(Boolean).map(midi)),lo=vals.length?Math.floor(Math.min(...vals))-1:48,hi=vals.length?Math.ceil(Math.max(...vals))+1:72;if(hi-lo<12)hi=lo+12;let X=t=>70+1490*t/end,Y=m=>70+620*(hi-m)/(hi-lo);g.fillStyle='#111827';g.fillRect(0,0,c.width,c.height);g.font='18px system-ui';g.fillStyle='#eee';g.fillText('Vocal Analyzer 0.3.58 | '+sessionId,30,28);g.fillStyle='#f59e0b';g.fillText('Raw',70,53);g.fillStyle='#4ade80';g.fillText('Filtered',150,53);for(let m=lo;m<=hi;m++){if(hi-lo>30&&m%3)continue;g.strokeStyle='#374151';g.beginPath();g.moveTo(70,Y(m));g.lineTo(1560,Y(m));g.stroke();g.fillStyle='#aab5c5';g.fillText(name(m),8,Y(m)+5)}for(let i=0;i<=10;i++){let t=end*i/10;g.strokeStyle='#374151';g.beginPath();g.moveTo(X(t),70);g.lineTo(X(t),690);g.stroke();g.fillStyle='#aab5c5';g.fillText(t.toFixed(1)+'s',Math.min(1520,X(t)),720)}paintMarkers(g,X,0,end,70,690);for(let [key,color] of [['rawHz','#f59e0b'],['f','#4ade80']]){g.strokeStyle=color;g.fillStyle=color;g.lineWidth=2;let prev=null;for(let p of points){if(!p[key]){prev=null;continue}let x=X(p.t),y=Y(midi(p[key]));if(prev&&p.t-prev.t<.15){g.beginPath();g.moveTo(X(prev.t),Y(midi(prev[key])));g.lineTo(x,y);g.stroke()}else g.fillRect(x-1,y-1,3,3);prev=p}}return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('PNG export failed')),'image/png'))}
 const enc=new TextEncoder();
 function crc32(a){let c=0xffffffff;for(let b of a){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0}
 async function zip(files){let parts=[],central=[],offset=0,size=0;for(let [name,blob] of files){let n=enc.encode(name),a=new Uint8Array(await blob.arrayBuffer()),crc=crc32(a),h=new Uint8Array(30+n.length),d=new DataView(h.buffer);d.setUint32(0,0x04034b50,true);d.setUint16(4,20,true);d.setUint16(12,33,true);d.setUint32(14,crc,true);d.setUint32(18,a.length,true);d.setUint32(22,a.length,true);d.setUint16(26,n.length,true);h.set(n,30);let k=new Uint8Array(46+n.length),v=new DataView(k.buffer);v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);v.setUint16(14,33,true);v.setUint32(16,crc,true);v.setUint32(20,a.length,true);v.setUint32(24,a.length,true);v.setUint16(28,n.length,true);v.setUint32(42,offset,true);k.set(n,46);parts.push(h,a);central.push(k);offset+=h.length+a.length;size+=k.length}let e=new Uint8Array(22),d=new DataView(e.buffer);d.setUint32(0,0x06054b50,true);d.setUint16(8,files.length,true);d.setUint16(10,files.length,true);d.setUint32(12,size,true);d.setUint32(16,offset,true);return new Blob([...parts,...central,e],{type:'application/zip'})}
@@ -124,7 +124,7 @@ async function benchmark(){
  let paired=local.map(p=>({...of[Math.round(p.t*100)],expected:p.expected}));let stats=key=>{let es=paired.filter(p=>p.expected&&p[key]).map(p=>Math.abs(1200*Math.log2(p[key]/p.expected))).sort((a,b)=>a-b);return {frames:paired.length,detected:paired.filter(p=>p[key]).length,meanAbsCent:es.length?es.reduce((a,b)=>a+b,0)/es.length:null,within10Cent:es.filter(e=>e<=10).length,octaveErrors:es.filter(e=>Math.abs(e-1200)<=100).length}};
  offlineSummaries.push({case:s.name,baseline:stats('baselineHz'),tracked:stats('f')});offlineRows.push({case:s.name,frames:paired});$('benchOut').textContent=(k+1)+' / '+cases.length+' 完了';await new Promise(resolve=>setTimeout(resolve,0));
  }
- benchResult={version:'0.3.57',sampleRate:sr,fftSize:N,hopSamples:hop,sensitivity:+$('sens').value,reference:'frequency at frame end; dynamic error includes latency',summaries,rows,offlineSummaries,offlineRows};$('benchOut').textContent=summaries.map(s=>s.case+': '+s.detected+'/'+s.frames+' 検出 / '+(s.meanAbsCent===null?'—':s.meanAbsCent.toFixed(1)+' cent')+' / '+s.meanComputeMs.toFixed(1)+' ms').join('\n');$('benchSave').disabled=false;$('shareBench').disabled=false;
+ benchResult={version:'0.3.58',sampleRate:sr,fftSize:N,hopSamples:hop,sensitivity:+$('sens').value,reference:'frequency at frame end; dynamic error includes latency',summaries,rows,offlineSummaries,offlineRows};$('benchOut').textContent=summaries.map(s=>s.case+': '+s.detected+'/'+s.frames+' 検出 / '+(s.meanAbsCent===null?'—':s.meanAbsCent.toFixed(1)+' cent')+' / '+s.meanComputeMs.toFixed(1)+' ms').join('\n');$('benchSave').disabled=false;$('shareBench').disabled=false;
  }catch(e){$('benchOut').textContent='エラー: '+e.message}finally{({points,anchor,pending,rejected}=saved);$('bench').disabled=false;$('start').disabled=false;refreshPracticePlanControls();$('sens').disabled=false}
 }
 $('bench').onclick=benchmark;$('benchSave').onclick=()=>download(txt(JSON.stringify(benchResult,null,2),'application/json'),'vocal-benchmark-034.json');
@@ -4729,12 +4729,16 @@ function quickIntervalScope(selection){return selection?.ranges?'音程が見つ
 // One continuous all-detected span; no target-dependent search or repaired
 // gap. A short unknown edge is never described as silence. The existing
 // glide observer independently withholds ambiguous paths/crossings.
+function quickGlideExtent({voiced,duration,hop}){
+ const start_s=Math.max(0,voiced[0]-hop/2),end_s=Math.min(duration,voiced.at(-1)+hop/2);
+ return {start_s,end_s,duration_s:end_s-start_s};
+}
 function quickGlideSelection(analysis){
  const held=reason=>Object.freeze({reason,range:null});
  const e=quickVoicedEvidence(analysis);if(!e)return held('information');
  const {voiced,duration,hop,runs}=e;if(!voiced.length)return held('none');
  if(voiced.slice(1).some((t,i)=>t-voiced[i]>hop+1e-6))return held('gap');
- const start_s=Math.max(0,voiced[0]-hop/2),end_s=Math.min(duration,voiced.at(-1)+hop/2);
+ const {start_s,end_s}=quickGlideExtent(e);
  if(end_s-start_s<.5-1e-8||end_s-start_s>8)return held('length');
  if(!quickOmittedEvidence([{start_s:0,end_s:start_s},{start_s:end_s,end_s:duration}],runs,hop))return held('ambiguous');
  return Object.freeze({reason:'selected',range:Object.freeze({start_s,end_s,duration_s:end_s-start_s})});
@@ -4751,16 +4755,35 @@ function quickGlideSnapshot(analysis,selection){
 // cannot be measured. Fixed first/last .3s; never select a near-target span.
 // Each uses unchanged single-note support/caution rules, and is not evidence
 // of a continuous path, a held goal, or a successful technique.
+function quickGlideEndpointWindows(analysis,selection){
+ let r=selection?.range;
+ if(!r&&selection?.reason==='gap'){
+  // Missing pitch INSIDE the all-observed span blocks the path, not
+  // necessarily the two separate edge observations. Recheck the evidence:
+  // no guessing of quiet/noisy outer portions or target-fitting subwindows.
+  const e=quickVoicedEvidence(analysis);
+  if(!e||!e.voiced.length||!e.voiced.slice(1).some((t,i)=>t-e.voiced[i]>e.hop+1e-6))return null;
+  r=quickGlideExtent(e);
+  if(!quickOmittedEvidence([{start_s:0,end_s:r.start_s},{start_s:r.end_s,end_s:e.duration}],e.runs,e.hop))return null;
+ }
+ if(!r||r.duration_s<.6-1e-8||r.duration_s>8)return null;
+ return Object.freeze([{start_s:r.start_s,end_s:r.start_s+.3,duration_s:.3},{start_s:r.end_s-.3,end_s:r.end_s,duration_s:.3}].map(Object.freeze));
+}
 function quickGlideEndpoints(analysis,selection,plan){
- const r=selection?.range;if(!r||r.duration_s<.6-1e-8||!plan)return null;
- const windows=[{start_s:r.start_s,end_s:r.start_s+.3,duration_s:.3},{start_s:r.end_s-.3,end_s:r.end_s,duration_s:.3}];
+ if(!plan)return null;
+ const windows=quickGlideEndpointWindows(analysis,selection);if(!windows)return null;
  return Object.freeze(windows.map((w,i)=>{
   const target_hz=parseNote(i===0?plan.first_note:plan.second_note),hop_s=analysis.hopSamples/analysis.sampleRate;
   const targetPractice=measureTargetPractice(analysis.frames,{...w,target_hz,hop_s,intent:'unspecified'});
+  // With a gap anywhere in the recording, require the individual fixed
+  // 0.3s edge itself to be fully observed. Do not move a window past the
+  // missing pitch. A recovered frame, wide/jump or alternate-period warning
+  // is still held by the existing snapshot rules.
+  if(!selection.range&&targetPractice.whole.coverage_pct<100-1e-6)return null;
   return clipTargetSnapshot({...analysis,targetPractice},w);
  }));
 }
-function quickGlideEndpointText(endpoints){
+function quickGlideEndpointText(endpoints,reason){
  if(!endpoints?.some(s=>s?.measured&&!s.uncertain))return '';
  const values=endpoints.map((s,i)=>{
   const label=i===0?'はじめの0.3秒':'おわりの0.3秒';
@@ -4768,7 +4791,7 @@ function quickGlideEndpointText(endpoints){
   const d=Math.abs(s.center_cent/100).toFixed(1);
   return label+'：'+(Number(d)===0?'見本とほぼ同じ高さ':'見本より約 '+d+' 半音'+(s.center_cent>0?'高い':'低い'));
  });
- return '\n端の高さ（参考）：\n'+values.join('\n')+'\nこの2つの高さだけでは、途中の移動や目標音を保てたかは分かりません。';
+ return '\n端の高さ（参考）：\n'+values.join('\n')+(reason==='gap'?'\n音程が見つかった最初と最後の0.3秒だけです。前後の測れなかった部分は含みません。':'')+'\nこの2つの高さだけでは、途中の移動や目標音を保てたかは分かりません。';
 }
 function quickGlideAction(snapshot,endpoints){
  const a=practiceNextFocus('glide:width',null,snapshot),b=practiceNextFocus('glide:time',null,snapshot),supported=a?.status==='single'&&b?.status==='single';
@@ -4785,11 +4808,11 @@ function quickGlideResultText(snapshot,plan,reason,endpoints=null){
   const why={none:'音の高さを見つけられませんでした。',gap:'途中で音の高さを追えない部分がありました。',length:'移動を調べられる長さではありませんでした。',ambiguous:'前後にも音や雑音があった可能性があります。'};
   const w=snapshot?.warning||'';
   const detail=why[reason]||(w.includes('別周期')?'音の高さを一つに絞れない可能性があります。':w.includes('周期変動')?'繰り返す揺れと重なっています。':w.includes('小さい参考幅')?'音の高さの変化が小さく、移動を十分に調べられませんでした。':w.includes('跳躍')?'大きく急な変化がありました。':w.includes('複数回')||w.includes('折り返し')?'音が何度か行き来したため、一方向の移動を測れませんでした。':'移動の始めから終わりまで十分に測れませんでした。');
-  return head+'\n今回は音の移動の大きさ・時間を十分に測れませんでした。'+detail+quickGlideEndpointText(endpoints)+'\n測れないことは失敗とは限りません。';
+  return head+'\n今回は音の移動の大きさ・時間を十分に測れませんでした。'+detail+quickGlideEndpointText(endpoints,reason)+'\n測れないことは失敗とは限りません。';
  }
  const width=Math.abs(a.b/100).toFixed(2),seconds=(b.b/1000).toFixed(2);
  return head+'\n高さの変化：約 '+width+' 半音'+(a.b>0?'上がりました。':'下がりました。')+
-  '\n移動の時間：約 '+seconds+' 秒（高さの変化の中央80%）'+quickGlideEndpointText(endpoints)+
+  '\n移動の時間：約 '+seconds+' 秒（高さの変化の中央80%）'+quickGlideEndpointText(endpoints,reason)+
   '\n見本への到達や技法の良否、しゃくり・フォールなどの種類は、この数値だけでは判断できません。';
 }
 function quickGlideScope(selection){

@@ -4,11 +4,11 @@ const {prepare,verifyPackage,SCHEMA}=require('./practice-feedback-material.cjs')
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'va-study-test-')),src=path.join(tmp,'src');
 fs.mkdirSync(src);
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
-function wav(file,rate,extent,padded=false,base=220,glide=0){
+function wav(file,rate,extent,padded=false,base=220,glide=0,gap=false){
  // Known isolated mathematical exercise, not a melody or simulated expert.
  const sr=16000,n=sr*3,b=Buffer.alloc(44+n*2);
  b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(sr,24);b.writeUInt32LE(sr*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*2,40);
- let phase=0;for(let i=0;i<n;i++){const f=base*2**((extent*Math.sin(2*Math.PI*rate*i/sr)+glide*Math.min(1,Math.max(0,(i/sr-.9)/.4)))/1200);phase+=2*Math.PI*f/sr;b.writeInt16LE(padded&&(i<.6*sr||i>2.1*sr)?0:Math.round(8000*Math.sin(phase)),44+i*2)}
+ let phase=0;for(let i=0;i<n;i++){const f=base*2**((extent*Math.sin(2*Math.PI*rate*i/sr)+glide*Math.min(1,Math.max(0,(i/sr-.9)/.4)))/1200);phase+=2*Math.PI*f/sr;b.writeInt16LE((padded&&(i<.6*sr||i>2.1*sr)||gap&&i>1.05*sr&&i<1.35*sr)?0:Math.round(8000*Math.sin(phase)),44+i*2)}
  fs.writeFileSync(path.join(src,file),b);
 }
 wav('straight.wav',0,0);wav('slow.wav',4.5,45);wav('fast.wav',7.5,45);wav('padded.wav',0,0,true);wav('second.wav',0,0,false,329.6275569);
@@ -156,13 +156,19 @@ try{
  }
  // Quick glide uses the actual all-pitch selection, independent note
  // references, endpoint observations, and no invented manual window.
+ wav('rise-gap.wav',0,0,false,220,200,true);
  const gq=path.join(tmp,'glide-quick'),gqrow=(case_id,file,group,notes,over={})=>row(case_id,file,'glide','glide:width',group,'boundary',{surface:'quickGlide',reference_notes:notes,...over});
- const gqSpec={schema:SCHEMA,records:[gqrow('gq-a','rise.wav','rise',['A3','B3']),gqrow('gq-b','straight.wav','a',null),gqrow('gq-c','fall.wav','fall',['E4','D4'],{gain:.001}),{case_id:'gq-r',repeat_of:'gq-a'}]};
- assert.equal(prepare(gqSpec,src,gq).primary,3);assert.equal(verifyPackage(gq).verified,4);
+ const gqSpec={schema:SCHEMA,records:[gqrow('gq-a','rise.wav','rise',['A3','B3']),gqrow('gq-b','straight.wav','a',null),gqrow('gq-c','fall.wav','fall',['E4','D4'],{gain:.001}),gqrow('gq-gap','rise-gap.wav','rise-gap',['A3','B3']),{case_id:'gq-r',repeat_of:'gq-a'}]};
+ assert.equal(prepare(gqSpec,src,gq).primary,4);assert.equal(verifyPackage(gq).verified,5);
  const gqpres=id=>read(path.join(gq,'cue',id,'presentation.json'));
  assert.equal(gqpres('gq-a').surface,'quickGlide');assert.equal(gqpres('gq-a').app_status,'single');
  assert.match(gqpres('gq-a').focus_card,/次にすること.*録音を聞く.*測った内容.*録音時の見本音：A3 → B3.*中央80%.*端の高さ/s);
  assert.equal(gqpres('gq-b').app_status,'held');assert.match(gqpres('gq-b').focus_card,/見本音の指定なし/);assert.doesNotMatch(gqpres('gq-b').focus_card,/端の高さ（参考）|同じ2音でもう一度/);
+ assert.equal(gqpres('gq-gap').current_measurement_range,null);assert.equal(gqpres('gq-gap').app_status,'held');
+ assert.match(gqpres('gq-gap').focus_card,/途中で音の高さを追えない.*端の高さ（参考）.*はじめの0.3秒.*おわりの0.3秒.*前後の測れなかった部分/s);
+ assert.doesNotMatch(gqpres('gq-gap').focus_card,/高さの変化：約|移動の時間：約/);
+ const blindGap=read(path.join(gq,'blind','gq-gap','task.json'));assert.deepEqual(blindGap.reference_notes,['A3','B3']);
+ assert.doesNotMatch(JSON.stringify(blindGap),/app_status|端の高さ|測定保留|glide_window/);
  assert.equal(gqpres('gq-c').current_measurement_range,null);assert.equal(gqpres('gq-c').app_status,'held');assert.deepEqual(gqpres('gq-r'),gqpres('gq-a'));
  const gqTask=read(path.join(gq,'blind','gq-a','task.json'));assert.deepEqual(gqTask.reference_notes,['A3','B3']);assert.equal(gqTask.target_note,null);
  assert.doesNotMatch(JSON.stringify(gqTask),/focus_key|surface|app_status|glide_window|start_s|end_s/);
