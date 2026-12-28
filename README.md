@@ -488,3 +488,10 @@ node tests/dynamic-reference.test.cjs
 python tests/dynamic-reference-compare.py /private/allowed/*.wav
 python tests/dynamic-reference-robustness.py /private/allowed/*.wav
 ```
+
+### 目的別練習ガイド（0.3.34）
+トップの「練習したい課題」で単音持続、単音目標合わせ、2音間隔、周期変動、移動、強弱、声質比較、自由録音を選択。対応する既存設定・結果・履歴への移動ができる。課題切替だけでは事前目標や録音を変更しない。単音持続/合わせは明示ボタンで事前目標を選び、その他は既存設定へ案内。全てのリンクは展開して使用できる。録音・再解析・保存・送信は従来どおり手動で、過去の履歴や計測値を変更しない。
+
+```sh
+node tests/practice-guide.test.cjs
+```
