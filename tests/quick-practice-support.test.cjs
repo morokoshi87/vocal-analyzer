@@ -203,3 +203,23 @@ assert.doesNotMatch(glideText(null,named,'selected',wrong),/移動の時間：�
 assert.equal(glideEndpoints(g,{range:null},named),null);
 
 assert.equal(glideAction(gSnap,ends).kind,'listen');assert.match(glideAction(null,ends).outcome,/端の高さ.*参考/);assert.match(glideAction(null,null).text,/何度も録り直す必要はありません/);
+
+// The recording-only response label cannot imply that pitch was measured.
+// Every 300ms max input RMS is summarized independently of pitch/settings.
+const micElements={};const micElement=id=>micElements[id]??={hidden:true,textContent:'',value:''};
+const mic=new Function('$',between('// BEGIN QUICK MIC RESPONSE','// END QUICK MIC RESPONSE')+'\nreturn {level:quickMicLevelText,begin:quickMicBegin,end:quickMicEnd,observe:quickMicObserve}')(micElement);
+for(const value of [NaN,Infinity,-1])assert.match(mic.level(value),/確認中/);
+for(const value of [0,.00001,.00249])assert.match(mic.level(value),/小さい/);
+for(const value of [.0025,.005,.12])assert.match(mic.level(value),/音に反応/);
+for(const [mode,prefix] of [['single','quick'],['interval','quickPair'],['glide','quickPair'],['periodic','quickPeriodic']]){
+ micElement('quickMode').value=mode;mic.begin();
+ assert.equal(micElement(prefix+'Mic').hidden,false);
+ assert.match(micElement(prefix+'MicText').textContent,/確認中/);
+ mic.observe(0,0);mic.observe(100,.03);mic.observe(299,0);
+ assert.match(micElement(prefix+'MicText').textContent,/確認中/);
+ mic.observe(300,0);assert.match(micElement(prefix+'MicText').textContent,/音に反応/);
+ mic.observe(600,0);assert.match(micElement(prefix+'MicText').textContent,/小さい/);
+ mic.end();assert.equal(micElement(prefix+'Mic').hidden,true);
+ mic.observe(900,.05);assert.match(micElement(prefix+'MicText').textContent,/小さい/);
+}
+console.log('PASS mic response only: 300 ms peak, nonfinite, low input, all modes, stop and stale frame isolation');
