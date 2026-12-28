@@ -194,3 +194,13 @@ node "$R" convert /private/pilot-base /private/cue-map02.json /private/response-
 node tests/practice-feedback-review.cjs evaluate development /private/pilot-base/manifest.json /private/lock.json /private/pilot-base/cues.json /private/cue01.json /private/cue02.json > /private/report.json
 ```
 最初の回答受領後はアプリ版、素材、マップ、回答を変更しない。所有者承認前の時点では、実際の提供を行わず、ローカルでのみ10提示の素材固定照合および2つの独立の第1段階フォルダ生成を検証した。この版の本番評定・費用・外部連絡は未実施。
+
+### 0.3.52 簡単な周期観測の助言表示を固定
+task:periodic、surface:quickPeriodic、reference_note（独立に指定された音名、ない場合null）、target_note/intent:null、compare_original:false。focus_key は periodic:crest_rate / periodic:crest_width のどちらか（表示は山・谷の両基準、評価上の焦点は速度/幅）。元の課題の指定音は見本の参考であり、アプリで事前宣言した録音とは扱わない。初回に見本情報と元の課題、2回目に実際の簡単表示・範囲・注意文を提示する。既存の quickPeriodicSelection/measureCycles/clipPeriodicSnapshot/quickPeriodicResultText/quickPeriodicScope を使い、候補がちょうど1つでないときは保留する。どの候補が最良か選ばない。段階分離・固定照合を維持。
+- tests/practice-feedback-calibration.py --quick-periodic は、私有ルートの vqs-a（interval-calibration）、vqs-b（interval-replication）、vocalset（前節の公式固定4ファイル）を対象に、既出8歌手16単母音の全録音、S1〜4 C4の.02倍対照4、公式F2基礎練習4、再提示4を固定する。すべて開発の境界対照、自然なビブラートの種類や品質の評価正解ではなく、異なる24歌手ではない。VQSの選択した音と幅/速度を事前指定して保留結果を選ばない。外部提供や実評定は未実施。
+```sh
+python tests/practice-feedback-calibration.py /private/periodic-source /private/periodic-spec.json --quick-periodic
+node tests/practice-feedback-material.cjs /private/periodic-spec.json /private/periodic-source /private/quick-periodic
+node tests/practice-feedback-material.cjs verify /private/quick-periodic
+node tests/quick-periodic-real-probe.cjs --reference /private/periodic-source/vqs-a /private/periodic-source/vqs-b /private/periodic-source/vocalset
+```

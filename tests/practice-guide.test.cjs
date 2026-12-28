@@ -474,6 +474,43 @@ async function end(){
  e('quickMode').value='interval';e('quickMode').change();e('intervalPlanEnabled').checked=true;e('intervalPlanEnabled').change();
  e('quickMode').value='single';e('quickMode').change();assert.equal(e('intervalPlanEnabled').checked,true);
  const noMic=mic;await e('quickStart').onclick();assert.equal(mic,noMic);assert.match(e('quickStatus').textContent,/別の練習目標/);
+ // Third opt-in screen: one intentional periodic exercise, no numeric
+ // target, rate/width separate, frozen recorded note and no grade.
+ e('intervalPlanEnabled').checked=false;e('intervalPlanEnabled').change();
+ e('quickMode').value='periodic';e('quickMode').change();
+ assert.equal(e('quickPeriodicPane').hidden,false);assert.equal(e('quickPairPane').hidden,true);assert.equal(e('quickSinglePane').hidden,true);
+ e('quickPeriodicNote').value='A3';e('quickPeriodicFocus').value='rate';
+ e('quickPeriodicHigher').onclick();assert.equal(e('quickPeriodicNote').value,'A#3');e('quickPeriodicLower').onclick();assert.equal(e('quickPeriodicNote').value,'A3');
+ let ph=0;for(let i=0;i<pcm.length;i++){const f=220*2**(45*Math.sin(2*Math.PI*4.5*i/sr)/1200);ph+=2*Math.PI*f/sr;pcm[i]=.16*Math.sin(ph)}
+ const periodStart=e('quickPeriodicStart').onclick();releaseMic();await periodStart;
+ assert.equal(e('quickMode').disabled,true);assert.equal(rig.state().sessionMeta.practicePlan.intent,'vibrato');assert.ok(!rig.state().sessionMeta.periodicPracticePlan);
+ await end();await e('quickPeriodicCheck').onclick();
+ assert.equal(e('quickMode').disabled,false);assert.equal(e('quickPeriodicResultPanel').hidden,false);assert.match(e('quickPeriodicResult').textContent,/録音時の見本音：A3.*1秒あたり約/s);
+ assert.match(e('quickPeriodicScope').textContent,/録音全体の判定ではありません/);
+ e('quickPeriodicFocus').value='width';e('quickPeriodicFocus').onchange();assert.match(e('quickPeriodicResult').textContent,/半音分/);
+ e('quickPeriodicHigher').onclick();assert.notEqual(e('quickPeriodicNote').value,'A3');assert.match(e('quickPeriodicResult').textContent,/録音時の見本音：A3/);
+ const periodicMic=mic,periodicBlob=rig.currentBlob();e('quickPeriodicRepeat').onclick();
+ assert.equal(e('quickPeriodicNote').value,'A3');assert.equal(mic,periodicMic);assert.equal(rig.currentBlob(),periodicBlob);
+ e('quickPeriodicDetails').onclick();assert.equal(e('advancedWorkspace').open,true);assert.equal(e('periodicContextPanel').open,true);assert.equal(e('periodicPlanEnabled').checked,false);
+ assert.equal(JSON.stringify([...storage]),iStorage);
+ assert.equal(JSON.stringify(rig.json()).includes('quickPeriodicState'),false);
+ // No oscillation -> honest hold, never a claim that vibrato was absent.
+ for(let i=0;i<pcm.length;i++)pcm[i]=.16*Math.sin(2*Math.PI*220*i/sr);
+ const steadyPeriod=e('quickPeriodicStart').onclick();releaseMic();await steadyPeriod;await end();await e('quickPeriodicCheck').onclick();
+ assert.match(e('quickPeriodicResult').textContent,/揺れがないとは限りません/);assert.equal(e('quickPeriodicScope').hidden,true);
+ e('quickMode').value='single';e('quickMode').change();assert.equal(e('quickPeriodicPane').hidden,true);assert.equal(e('planEnabled').checked,false);assert.equal(e('quickCheck').disabled,true);
+ // A separately selected advanced single target cannot be silently cleared
+ // or treated as a vibrato goal.
+ e('planEnabled').checked=true;e('planIntent').value='direct';e('planEnabled').change();
+ e('quickMode').value='periodic';e('quickMode').change();
+ const externalPeriodMic=mic;await e('quickPeriodicStart').onclick();assert.equal(mic,externalPeriodMic);assert.equal(e('planEnabled').checked,true);assert.match(e('quickPeriodicStatus').textContent,/別の練習目標/);
+ // A quick note preview/shift and a rejected start must not change someone
+ // else's advanced vibrato reference. Only a successful preparation sets it.
+ e('planIntent').value='vibrato';e('planNote').value='D4';e('planIntent').change();e('quickMode').value='single';e('quickMode').change();
+ e('quickNote').value='A3';e('quickHigher').onclick();assert.equal(e('planNote').value,'D4');
+ await e('quickStart').onclick();assert.equal(e('planNote').value,'D4');assert.equal(e('planIntent').value,'vibrato');assert.equal(mic,externalPeriodMic);
+
+ console.log('PASS quick periodic UI: exclusive exercise, real FM, rate/width, recorded reference, no numeric goal, hold no oscillation, context link and privacy');
  console.log('PASS quick two-note UI: exclusive modes, all observed intervals, hold continuous sound, captured goal, repeat, no storage and advanced goal preserved');
  console.log('PASS quick practice: note shifts, conflicts, real recording/reanalysis, plain result, no storage');
  console.log('PASS interval A/B actual UI: two elementary pitches, middle ranges and gap, phase invalidation, octave shift held, guide, prior/current playback and privacy');

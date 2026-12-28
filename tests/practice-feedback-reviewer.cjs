@@ -35,6 +35,7 @@ function taskText(t){
  const sec=w=>[w.start_s,w.end_s].map(n=>n.toFixed(2)).join('〜')+'秒';
  const parts=[names[t.task],t.context,t.recording_relation];
  if(t.target_note)parts.push('指定音：'+t.target_note+(t.second_target_note?' → '+t.second_target_note:''));
+ if(Object.hasOwn(t,'reference_note'))parts.push('見本音：'+(t.reference_note||'指定なし'));
  if(t.interval_windows)parts.push('指定区間：1音目 '+sec(t.interval_windows.first)+' / 2音目 '+sec(t.interval_windows.second));
  if(t.glide_window)parts.push('指定区間：'+sec(t.glide_window),t.observation_basis);
  if(t.intent==='steady')parts.push('練習の意図：音を保つ');else if(t.intent==='direct')parts.push('練習の意図：目標の高さを出す');
