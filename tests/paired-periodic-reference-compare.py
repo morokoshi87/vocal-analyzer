@@ -32,6 +32,65 @@ def pair_summary(a,b,rate):
     return out
 
 
+def common_cycles(series, anchor_name, rate):
+    """Every sequence has a mutual strict match to the SAME reference cycle.
+    Additionally reject the set if any pair of endpoints exceeds tolerance.
+    None means unavailable input, [] means eligible but no joint cycle."""
+    if any(seq is None for seq in series.values()):
+        return None, 0
+    anchor=series[anchor_name]
+    maps={name:{id(ref):x for x,ref in v.strict_pairs(v.mutual(seq,anchor,min(.045,.3/rate)),rate)}
+          for name,seq in series.items() if name!=anchor_name}
+    matched=[ref for ref in anchor if all(id(ref) in m for m in maps.values())]
+    tolerance=min(.025,.2/rate)
+    out=[]
+    for ref in matched:
+        row={anchor_name:ref,**{name:m[id(ref)] for name,m in maps.items()}}
+        if all(max(x[side] for x in row.values())-min(x[side] for x in row.values())<=tolerance
+               for side in ("start","end")):
+            out.append(row)
+    return out,len(matched)
+
+
+def common_summary(measures, names, rate):
+    series={"egg_app":measures["egg_masked"][0],"egg_vs":measures["egg_masked"][1]}
+    for name in names:
+        series[name+"_app"],series[name+"_vs"]=measures[name]
+    out=dict(cases=1,available=0,reference_cycles=0,all_reference_strict=0,all_endpoints_strict=0,peak_cycles=0,trough_cycles=0,basis_windows_ge3=0)
+    metrics=("source_app","source_vs","algorithm_acoustic","algorithm_egg","cross","interaction")
+    for name in names:
+        for prop in ("rate","local"):
+            for m in metrics:
+                for suffix in ("",":median_peak",":median_trough"):
+                    out[f"{name}:{prop}:{m}"+suffix]=[]
+    matched,n=common_cycles(series,"egg_vs",rate)
+    if matched is None: return out
+    out.update(available=1,reference_cycles=len(series["egg_vs"]),all_reference_strict=n,all_endpoints_strict=len(matched),
+               peak_cycles=sum(r["egg_vs"]["kind"]=="peak" for r in matched),
+               trough_cycles=sum(r["egg_vs"]["kind"]=="trough" for r in matched),
+               basis_windows_ge3=sum(sum(r["egg_vs"]["kind"]==k for r in matched)>=3 for k in ("peak","trough")))
+    by_basis={}
+    for r in matched:
+        for name in names:
+            for prop in ("rate","local"):
+                ea,ev,ma,mv=(r[k][prop] for k in ("egg_app","egg_vs",name+"_app",name+"_vs"))
+                values=(ma-ea,mv-ev,ma-mv,ea-ev,ma-ev,(ma-ea)-(mv-ev))
+                for k,value in zip(metrics,values):
+                    key=f"{name}:{prop}:{k}"
+                    out[key].append(value)
+                    by_basis.setdefault((key,r["egg_vs"]["kind"]),[]).append(value)
+    for (key,kind),values in by_basis.items():
+        if len(values)>=3:out[key+":median_"+kind].append(float(np.median(values)))
+    return out
+
+
+def signed_stats(values):
+    if not values:return None
+    a=np.asarray(values,dtype=float)
+    return dict(n=len(a),mean=float(a.mean()),mae=float(np.abs(a).mean()),
+                p90_abs=float(np.quantile(np.abs(a),.9)),max_abs=float(np.abs(a).max()))
+
+
 def merge(target,summary):
     for key,value in summary.items():
         if isinstance(value,list):target.setdefault(key,[]).extend(value)
@@ -40,8 +99,9 @@ def merge(target,summary):
 
 def run(rows,core,cm,filters):
     groups={}
+    width_cells={}
     for row in rows:
-        group=groups.setdefault(str(row["rate"]),dict(windows=0,support={},comparisons={},coverage={}))
+        group=groups.setdefault(str(row["rate"]),dict(windows=0,support={},comparisons={},coverage={},common={}))
         group["windows"]+=1
         rate=row["guide_rate"]
         measures={}
@@ -64,12 +124,26 @@ def run(rows,core,cm,filters):
                          name+"_app_vs_egg_independent":(a,masked[1]),name+"_same_input_app_vs_independent":(a,b)})
         for key,(a,b) in pairs.items():
             merge(group["comparisons"].setdefault(key,{}),pair_summary(a,b,rate))
+        names=[name for name in measures if not name.startswith("egg_")]
+        for name in names:
+            merge(group["common"].setdefault(name,{}),common_summary(measures,[name],rate))
+        shared=common_summary(measures,names,rate)
+        merge(group["common"].setdefault("all_sources",{}),shared)
+        # Predeclared injected depth cells are diagnostic conditions, not
+        # a claim of the true observed EGG width or a quality grouping.
+        merge(width_cells.setdefault(f'{row["rate"]}:{row["extent"]}',{}),shared)
     for group in groups.values():
         for x in group["comparisons"].values():
             for k,value in x.items():
                 if isinstance(value,list):x[k]=v.stats(value)
+        for x in group["common"].values():
+            for k,value in x.items():
+                if isinstance(value,list):x[k]=signed_stats(value)
+    for x in width_cells.values():
+        for k,value in x.items():
+            if isinstance(value,list):x[k]=signed_stats(value)
     return dict(scope="Fixed 0.2–1.4 s input, 0.3–1.3 s complete cycles; one original voice, artificial time warps, no quality ground truth",
-                groups=groups)
+                groups=groups,width_cells=width_cells)
 
 
 if __name__=="__main__":

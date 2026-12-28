@@ -21,12 +21,25 @@ function referencePair(refs,task,phase){
  });
  return {notes,stable:notes.every(n=>n!==null),error:notes.every(n=>n!==null)?notes[1]-notes[0]:null};
 }
+function checkedPraatRows(rows){
+ let previous=-Infinity;
+ if(!Array.isArray(rows))throw Error('Invalid reference output');
+ return rows.map(row=>{if(!Array.isArray(row)||row.length!==2)throw Error('Invalid reference row');
+  const [t,hz]=row;if(!Number.isFinite(t)||t<=previous||!Number.isFinite(hz)||hz<0)throw Error('Invalid reference row');previous=t;return {t,hz};
+ });
+}
 function loadPraat(wav,floor,ceiling){
  const output=execFileSync('python',[path.join(__dirname,'praat-reference.py'),wav,'--floor',String(floor),'--ceiling',String(ceiling)],{encoding:'utf8',timeout:30000,maxBuffer:4*1024*1024,stdio:['ignore','pipe','ignore']});
  const lines=output.trim().split(/\r?\n/);
  if(lines.shift()!=='time_s,f0_hz')throw Error('Invalid reference output');
- let previous=-Infinity;
- return lines.map(line=>{const [t,hz]=line.split(',').map(Number);if(!Number.isFinite(t)||t<=previous||!Number.isFinite(hz)||hz<0)throw Error('Invalid reference row');previous=t;return {t,hz}});
+ return checkedPraatRows(lines.map(line=>line.split(',').map(Number)));
+}
+function loadPraatBatch(queries){
+ if(!Array.isArray(queries)||queries.length<1||queries.length>256)throw Error('Invalid local reference queries');
+ const output=execFileSync('python',[path.join(__dirname,'praat-reference-batch.py')],{input:JSON.stringify(queries),encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024,stdio:['pipe','pipe','ignore']});
+ const rows=JSON.parse(output);
+ if(!Array.isArray(rows)||rows.length!==queries.length)throw Error('Missing batched reference');
+ return rows.map(checkedPraatRows);
 }
 function measure(a,t,phase){
  const w=t.interval_windows;
@@ -68,4 +81,4 @@ function run(dir){
  return {scope:'separated exercises; not natural transitions or quality assessment',reference:'two settings of one Praat AC estimator; 80% support and <=10cent median agreement; not truth',groups:Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,finish(v)]))};
 }
 if(require.main===module){try{if(process.argv.length!==3)throw Error('Usage');console.log(JSON.stringify(run(process.argv[2]),null,2))}catch{console.error('Private interval reference diagnostic failed; check package and local pinned Praat dependency');process.exitCode=1}}
-module.exports={referenceNote,referencePair,record,finish,fresh,run,loadPraat};
+module.exports={referenceNote,referencePair,record,finish,fresh,run,loadPraat,loadPraatBatch};

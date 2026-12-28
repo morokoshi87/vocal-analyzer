@@ -32,3 +32,25 @@ with TemporaryDirectory() as tmp:
 print("PASS synchronized paired warp: fixed independent bins, shared time map, direct physical-period diagnostic on known synthetic channels")
 assert len(p.BALANCED)==16 and p.BALANCED[0]==(0,0)
 assert set(p.BALANCED[1:])==set((r,w) for r in (4,5.5,6,8,10) for w in (50,150,300))
+
+# Batch invokes the exact existing Praat analysis for every file/setting,
+# preserves first-channel convention, zero rows, timestamps and query order.
+import csv,io,subprocess,sys
+with TemporaryDirectory() as tmp:
+    f=Path(tmp)/"stereo.wav"
+    wavfile.write(f,sr,np.column_stack((mic,egg)).astype(np.float32))
+    queries=[{"wav":str(f),"floor":60,"ceiling":1600},{"wav":str(f),"floor":90,"ceiling":800}]
+    scripts=Path(__file__).parent
+    rows=json.loads(subprocess.check_output([sys.executable,str(scripts/"praat-reference-batch.py")],input=json.dumps(queries),text=True))
+    for query,actual in zip(queries,rows):
+        one=subprocess.check_output([sys.executable,str(scripts/"praat-reference.py"),query["wav"],"--floor",str(query["floor"]),"--ceiling",str(query["ceiling"])],text=True,stderr=subprocess.DEVNULL)
+        expected=[[float(x) for x in line] for line in list(csv.reader(io.StringIO(one)))[1:]]
+        assert actual==expected
+        assert abs(np.median([q[1] for q in actual if q[1]>0])-125)<1
+    batchspec=importlib.util.spec_from_file_location("batch",scripts/"praat-reference-batch.py")
+    batch=importlib.util.module_from_spec(batchspec);batchspec.loader.exec_module(batch)
+    for invalid in ([],queries*129,[dict(queries[0],floor=2000)],[dict(queries[0],wav=str(f)+"missing")]):
+        try:batch.run(invalid)
+        except ValueError:pass
+        else:raise AssertionError("Invalid batch query accepted")
+print("PASS batched reference exact CSV equality, fixed query order, first channel and invalid inputs")

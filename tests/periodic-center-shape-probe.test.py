@@ -65,3 +65,51 @@ assert paired.pair_summary(q,z[:2],5)["matched_basis_windows"]==0
 acc={};paired.merge(acc,same);paired.merge(acc,paired.pair_summary(q,None,5))
 assert acc["cases"]==2 and acc["available"]==1 and len(acc["rate_errors"])==3
 print("PASS paired periodic reference: unavailable vs zero, strict pairs, correct aggregate denominator and per-anchor median")
+
+# Common-cycle comparison: sharing a reference midpoint/endpoint pair is
+# insufficient when two other series disagree with each other. The strict
+# all-pairs condition prevents the apparent error of comparing different
+# physiological cycles. Unavailable is never silently counted as zero.
+ref=[cyc(.3),cyc(.5)]
+left=[cyc(.28),cyc(.48)]
+right=[cyc(.32),cyc(.52)]
+rows,n=paired.common_cycles({"ref":ref,"left":left,"right":right},"ref",5)
+assert n==2 and rows==[]
+rows,n=paired.common_cycles({"ref":ref,"left":[cyc(.29),cyc(.49)],"right":[cyc(.31)]},"ref",5)
+assert n==1 and len(rows)==1
+assert paired.common_cycles({"ref":ref,"left":None},"ref",5)==(None,0)
+assert paired.common_cycles({"ref":ref,"left":[]},"ref",5)==([],0)
+measures={"egg_masked":([cyc(.3,width=100)],[cyc(.3,width=98)]),
+          "mic":([cyc(.301,width=90)],[cyc(.302,width=95)])}
+o=paired.common_summary(measures,["mic"],5)
+assert o["all_endpoints_strict"]==1
+assert o["mic:local:source_app"]==[-10] and o["mic:local:source_vs"]==[-3]
+assert o["mic:local:algorithm_acoustic"]==[-5] and o["mic:local:algorithm_egg"]==[2]
+assert o["mic:local:interaction"]==[-7] and o["mic:local:cross"]==[-8]
+assert paired.signed_stats([-10,10])["mean"]==0 and paired.signed_stats([-10,10])["mae"]==10
+print("PASS common-cycle paired factorial comparison: all-pair boundaries, missing, signed contrasts, no accuracy ranking")
+# Peaks and troughs overlap in time and are not independent observations.
+# Preserve each basis and its own >=3-cycle median; no pooling to meet quota.
+def block(w):
+    return [cyc(.3+i*.2,width=w) for i in range(3)]+[cyc(.4+i*.2,width=w,kind="trough") for i in range(2)]
+o=paired.common_summary({"egg_masked":(block(100),block(98)),"mic":(block(90),block(95))},["mic"],5)
+assert o["peak_cycles"]==3 and o["trough_cycles"]==2 and o["basis_windows_ge3"]==1
+assert o["mic:local:source_app:median_peak"]==[-10] and o["mic:local:source_app:median_trough"]==[]
+print("PASS common-cycle crest/trough independent median support")
+# Fixed rate×injected-depth cells reuse the exact all-source matched set.
+# Test aggregation without the external implementation/recordings.
+old_app,old_vs=paired.v.app_cycles,paired.v.vs_cycles
+try:
+    paired.v.app_cycles=lambda x:x
+    paired.v.vs_cycles=lambda f,*args:block(98)
+    row={"rate":5.5,"extent":50,"guide_rate":5.5,"scope":[0,2],
+         "sources":{key:{"frames":[{"f":220}],"app":block(100)} for key in ("egg_masked","egg_direct","mic_gain1")},
+         "coverage":{}}
+    rows=[row,dict(row,extent=300)]
+    o=paired.run(rows,None,None,None)
+    assert o["groups"]["5.5"]["common"]["all_sources"]["all_endpoints_strict"]==10
+    assert set(o["width_cells"])=={"5.5:50","5.5:300"}
+    assert all(q["all_endpoints_strict"]==5 and q["cases"]==1 for q in o["width_cells"].values())
+finally:
+    paired.v.app_cycles,paired.v.vs_cycles=old_app,old_vs
+print("PASS independent depth cells reuse strict common-cycle denominator")
