@@ -32,6 +32,7 @@ FFmpeg は Web Audio のデコーダと同一ではないため、デコード�
 
 ```sh
 node tests/technique-benchmark.test.cjs
+node tests/reviewed-shape-evaluator.test.cjs
 node tests/technique-benchmark.cjs
 ```
 
@@ -495,3 +496,7 @@ python tests/dynamic-reference-robustness.py /private/allowed/*.wav
 ```sh
 node tests/practice-guide.test.cjs
 ```
+
+
+### 独立した音響形状注釈の検証（研究用、本体の採点ではない）
+- `node tests/reviewed-shape-evaluator.cjs /private/annotations.json` は音源を読み込まず、検証者が種類ごとに確認した時間と形状イベントを入力する。仕様と注意点は [VALIDATION_DATASETS.md](docs/VALIDATION_DATASETS.md) の末尾を参照。実際の歌唱技法の品質・機構・意図を判定しない。入力は個人端末内に保持する。

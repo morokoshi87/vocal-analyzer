@@ -16,6 +16,7 @@ jobs:
       - run: node tests/regression.cjs
       - run: node tests/replay.test.cjs
       - run: node tests/technique-benchmark.test.cjs
+      - run: node tests/reviewed-shape-evaluator.test.cjs
       - name: Ensure FFmpeg is installed
         run: |
           if ! command -v ffmpeg || ! command -v ffprobe; then
