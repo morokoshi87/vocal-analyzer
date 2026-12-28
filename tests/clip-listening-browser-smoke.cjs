@@ -92,6 +92,16 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#quickLivePitch').isEnabled(),false);
   assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),true);
   await Promise.all([page.waitForTimeout(2850),page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('音に反応しています')),page.waitForFunction(()=>document.querySelector('#quickLivePitchText').textContent.includes('A3'))]);
+  // Inject a boundary observation into the actual readout handler while
+  // a native test recording is active. This checks DOM suppression, not
+  // a claim that the synthetic microphone physically produced q=.94.
+  const cueTransition=await page.evaluate(()=>{
+   quickLivePitchObserve({f:220,q:.95});const shown=document.querySelector('#quickLivePitchText').textContent;
+   quickLivePitchObserve({f:330,q:.94});const held=document.querySelector('#quickLivePitchText').textContent;
+   return {shown,held};
+  });
+  assert.match(cueTransition.shown,/今の音：A3/);assert.match(cueTransition.held,/はっきり測れません.*録音は続けられます/);
+  assert.doesNotMatch(cueTransition.held,/A3|E4/);
   const liveBounds=await page.locator('#quickLivePitchPanel').evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
   assert.ok(liveBounds.left>=-1&&liveBounds.right<=361);
   await page.locator('#quickStop').click();assert.equal(await page.locator('#quickMic').isVisible(),false);

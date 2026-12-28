@@ -348,16 +348,26 @@ console.log('PASS read-only quick history: exact groups, latest order, plain not
 {
  const nodes={quickLivePitchPanel:{hidden:true},quickLivePitchText:{textContent:''}},$=k=>nodes[k];
  const midi=f=>69+12*Math.log2(f/440),name=m=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
- const a=new Function('$','name','midi',between('// BEGIN QUICK LIVE PITCH','// END QUICK LIVE PITCH')+'\nreturn {text:quickLivePitchText,begin:quickLivePitchBegin,observe:quickLivePitchObserve,end:quickLivePitchEnd,mode:()=>recordedQuickPitchMode}')($,name,midi);
+ const a=new Function('$','name','midi',between('// BEGIN QUICK LIVE PITCH','// END QUICK LIVE PITCH')+'\nreturn {text:quickLivePitchText,supported:quickLivePitchSupported,begin:quickLivePitchBegin,observe:quickLivePitchObserve,end:quickLivePitchEnd,mode:()=>recordedQuickPitchMode}')($,name,midi);
  assert.match(a.text(220,220),/今の音：A3.*目標と同じ音名/s);
  assert.match(a.text(220*2**(1.2/12),220),/目標より高め/);
  assert.match(a.text(220*2**(-.7/12),220),/目標より低め/);
  assert.match(a.text(220*2**(-.3/12),220),/同じ音名/);
  for(const v of [NaN,Infinity,0,-1])assert.match(a.text(v,220),/確認中/);
- a.begin(false,220);assert.equal(a.mode(),'hidden');assert.equal(nodes.quickLivePitchPanel.hidden,true);a.observe(220);assert.match(nodes.quickLivePitchText.textContent,/確認中/);
- a.begin(true,220);assert.equal(a.mode(),'visible');assert.equal(nodes.quickLivePitchPanel.hidden,false);a.observe(220);assert.match(nodes.quickLivePitchText.textContent,/A3/);
- a.observe(440);assert.match(nodes.quickLivePitchText.textContent,/A4/);
+ a.begin(false,220);assert.equal(a.mode(),'hidden');assert.equal(nodes.quickLivePitchPanel.hidden,true);a.observe({f:220,q:.99});assert.match(nodes.quickLivePitchText.textContent,/確認中/);
+ a.begin(true,220);assert.equal(a.mode(),'visible');assert.equal(nodes.quickLivePitchPanel.hidden,false);a.observe({f:220,q:.99});assert.match(nodes.quickLivePitchText.textContent,/A3/);
+ a.observe({f:440,q:.96});assert.match(nodes.quickLivePitchText.textContent,/A4/);
+ for(const q of [.8,.949999,NaN,Infinity,undefined,1.01]){
+  assert.equal(a.supported({f:220,q}),false);a.observe({f:220,q});
+  assert.match(nodes.quickLivePitchText.textContent,/はっきり測れません.*録音は続けられます/);
+  assert.doesNotMatch(nodes.quickLivePitchText.textContent,/A3|A4/);
+ }
+ for(const q of [.95,.951,1]){
+  assert.equal(a.supported({f:220,q}),true);a.observe({f:220,q});assert.match(nodes.quickLivePitchText.textContent,/A3/);
+ }
+ for(const f of [0,-1,NaN,Infinity])assert.equal(a.supported({f,q:1}),false);
+
  a.observe(null);assert.match(nodes.quickLivePitchText.textContent,/確認中/);
- a.end();assert.equal(nodes.quickLivePitchPanel.hidden,true);a.observe(220);assert.match(nodes.quickLivePitchText.textContent,/確認中/);
+ a.end();assert.equal(nodes.quickLivePitchPanel.hidden,true);a.observe({f:220,q:.99});assert.match(nodes.quickLivePitchText.textContent,/確認中/);
 }
-console.log('PASS optional quick live pitch: accepted coarse values only, current label, missing pitch, stop and hidden mode');
+console.log('PASS optional quick live pitch: accepted coarse values only, current label, low support, missing pitch, stop and hidden mode');
