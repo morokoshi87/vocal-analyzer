@@ -43,11 +43,11 @@ const app=new Function([
  },renderQuick(key,note,analysis,snapshot,labels,disclaimer){
  const nodes={},$=id=>nodes[id]??(nodes[id]={style:{},value:''});
  $('quickFocus').value=key;
- const sessionId='local-replay',recordedBlob={},offlineResult=analysis,quickOperation='',quickMessage='',quickPrevious=null,running=false,captureIssue='',recordedPitchDisplayMode=null;
+ const sessionId='local-replay',recordedBlob={},offlineResult=analysis,quickOperation='',quickMessage='',quickPrevious=null,running=false,captureIssue='',recordedPitchDisplayMode=null,quickRetainedSession=null;
  const quickResultState={session:sessionId,analysis,measurement:analysis.targetPractice,snapshot,note,scope:'',displayMode:recordedPitchDisplayMode,proposal:quickDetectedRange(analysis,snapshot)};
  const guideBusy=()=>false,quickPlan=()=>({}),quickResultValid=()=>true;
  ${block('QUICK HISTORY UI')}
- ${between('function quickObservedValue(','function quickSetNote(').trim()}
+ ${between('function quickStatusText(','function quickSetNote(').trim()}
  refreshQuickPractice();
  const controls=['quickRepeat','quickReviewListen','quickUseDetected','quickRetryHigh'].filter(id=>!$(id).hidden&&!$(id).disabled).map(id=>labels[id]);
  const state=practiceNextFocus(key,null,snapshot).status;

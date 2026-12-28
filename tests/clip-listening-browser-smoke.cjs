@@ -447,8 +447,29 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音を開始できません'));
   assert.equal(await page.locator('#quickStart').isEnabled(),true);assert.equal(await page.locator('#quickMic').isVisible(),false);
+  assert.match(await page.locator('#quickStatus').innerText(),/残っているのは前の録音/);
+  await page.locator('#quickNote').fill('A3');
+  assert.match(await page.locator('#quickStatus').innerText(),/残っているのは前の録音/);
   await page.evaluate(()=>{
    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:window.__previousTestMic,configurable:true});
+   window.__quickFixture=true;
+  });
+  await page.locator('#quickStart').click();await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+  await page.waitForTimeout(2850);
+  // Native recorder stops unexpectedly; retain actual decoded audio but
+  // don't turn it into a normal completed exercise or clear its warning.
+  await page.evaluate(()=>rec.stop());
+  await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('途中で終了'));
+  await page.locator('#quickCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+  assert.match(await page.locator('#quickOutcome').innerText(),/残った音声だけを調べました/);
+  assert.match(await page.locator('#quickStatus').innerText(),/途中で終了/);
+  if(await page.locator('#quickUseDetected').isVisible())await page.locator('#quickUseDetected').click();
+  assert.equal(await page.locator('#quickHistory').isVisible(),false);
+  assert.equal(await page.locator('#quickRepeat').isVisible(),false);
+  await playbackToggle('quickReviewListen');
+  assert.match(await page.locator('#quickStatus').innerText(),/途中で終了/);
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  await page.evaluate(()=>{
    window.MediaRecorder=class {
     constructor(){this.mimeType='audio/webm';this.state='inactive'}
     start(){this.state='recording'}

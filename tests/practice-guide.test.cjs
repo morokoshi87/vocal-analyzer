@@ -555,6 +555,8 @@ async function end(){
  // capture must not create a playable/analysable phantom file or stale audio.
  e('quickMode').value='single';e('quickMode').change();e('planEnabled').checked=false;e('intervalPlanEnabled').checked=false;e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;
  const keepBlob=rig.currentBlob();assert.ok(keepBlob);micFailure=true;await e('quickStart').onclick();assert.equal(rig.currentBlob(),keepBlob);micFailure=false;
+ assert.match(e('quickStatus').textContent,/残っているのは前の録音/);
+ e('quickNote').oninput();assert.match(e('quickStatus').textContent,/残っているのは前の録音/);
  emptyCapture=true;const emptyStart=e('quickStart').onclick();releaseMic();await emptyStart;e('stop').onclick();await Promise.resolve();emptyCapture=false;
  assert.equal(rig.currentBlob(),null);assert.equal(e('quickCheck').disabled,true);assert.equal(e('quickListen').disabled,true);assert.equal(e('shareAudio').disabled,true);
  assert.match(e('quickStatus').textContent,/録音の音声データがありません/);assert.match(e('quickStatus').textContent,/歌い方の問題とは限りません/);
@@ -563,6 +565,57 @@ async function end(){
  recorder.stop();await Promise.resolve();
  assert.equal(rig.state().running,false);assert.equal(e('quickStart').disabled,false);assert.ok(rig.currentBlob());
  assert.match(e('quickStatus').textContent,/途中で終了/);assert.equal(e('quickCheck').disabled,false);
+ // A warning remains after analysis and subsequent editing. The residue
+ // can be heard and measured, but cannot enter a simple history or repeat
+ // reference as a normal completed exercise.
+ await e('quickCheck').onclick();
+ assert.equal(e('quickResultPanel').hidden,false);
+ assert.match(e('quickOutcome').textContent,/残った音声だけを調べました/);
+ assert.match(e('quickStatus').textContent,/途中で終了/);
+ assert.equal(e('quickHistory').hidden,true);
+ assert.equal(e('quickRepeat').hidden,true);
+ e('quickNote').oninput();assert.match(e('quickStatus').textContent,/途中で終了/);
+ const interruptedBlob=rig.currentBlob();
+ for(const [mode,prefix] of [['interval','quickPair'],['glide','quickPair'],['periodic','quickPeriodic']]){
+  e('quickMode').value=mode;e('quickMode').change();
+  e('planEnabled').checked=false;e('intervalPlanEnabled').checked=false;e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;
+  if(prefix==='quickPair'){e('quickPairNote1').value='A3';e('quickPairNote2').value='E4';}
+  else e('quickPeriodicNote').value='A3';
+  assert.match(e(prefix+'Status').textContent,/途中で終了/);
+  assert.match(e(prefix+'Status').textContent,/この練習の目標で録音されたものではありません/);
+  micFailure=true;await e(prefix+'Start').onclick();micFailure=false;
+  assert.equal(rig.currentBlob(),interruptedBlob);
+  assert.match(e(prefix+'Status').textContent,/残っているのは前の録音/);
+  assert.match(e(prefix+'Status').textContent,/途中で終了/);
+  assert.equal(e(prefix+'Check').disabled,true);
+ }
+ // A successful new recording removes the previous-session warning, even
+ // if the previous failed start came from a different quick exercise.
+ e('quickMode').value='single';e('quickMode').change();
+ e('planEnabled').checked=false;e('intervalPlanEnabled').checked=false;e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;
+ const recoveredStart=e('quickStart').onclick();releaseMic();await recoveredStart;await end();
+ assert.doesNotMatch(e('quickStatus').textContent,/途中で終了|残っているのは前の録音/);
+ assert.equal(e('quickCheck').disabled,false);
+ await e('quickCheck').onclick();
+ assert.doesNotMatch(e('quickOutcome').textContent,/残った音声だけを調べました/);
+ // The same persistent warning must reach both shared pair modes and
+ // periodic results. Existing interval/periodic/glide measurement rules stay.
+ for(const [mode,prefix] of [['interval','quickPair'],['glide','quickPair'],['periodic','quickPeriodic']]){
+  e('quickMode').value=mode;e('quickMode').change();
+  e('planEnabled').checked=false;e('intervalPlanEnabled').checked=false;e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;
+  if(prefix==='quickPair'){e('quickPairNote1').value='A3';e('quickPairNote2').value='E4';}
+  else e('quickPeriodicNote').value='A3';
+  for(let i=0;i<pcm.length;i++){const t=i/sr;pcm[i]=mode==='interval'?(t<.75?.16*Math.sin(2*Math.PI*220*t):t>1.15?.16*Math.sin(2*Math.PI*330*t):0):.16*Math.sin(2*Math.PI*220*t);}
+  const p=e(prefix+'Start').onclick();releaseMic();await p;
+  recorder.stop();await Promise.resolve();
+  assert.equal(rig.state().running,false);assert.ok(rig.currentBlob());
+  await e(prefix+'Check').onclick();
+  assert.equal(e(prefix+'ResultPanel').hidden,false);
+  assert.match(e(prefix+'Outcome').textContent,/残った音声だけを調べました/);
+  assert.match(e(prefix+'Status').textContent,/途中で終了/);
+  if(prefix==='quickPair')assert.equal(e('quickPairHistory').hidden,true);
+ }
+
  console.log('PASS capture guard: denied preserves prior audio, empty file blocked, unexpected stop safely releases recording');
  console.log('PASS quick glide UI: shared controls, incompatible goal refused, no fake plan, exact recorded seen notes, same recording reference, no save/analysis mutation, modes isolated');
 
