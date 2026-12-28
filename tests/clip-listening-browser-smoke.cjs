@@ -54,7 +54,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
        for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=(seed/2**32*2-1)*.04}
        const noise=ac.createBufferSource();noise.buffer=buffer;noise.loop=true;noise.connect(dest);noise.start();
      }
-     else if(window.__quickFixture){const begin=ac.currentTime;gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.65);gain.gain.setValueAtTime(0,begin+2.1)}
+     else if(window.__quickFixture){const begin=ac.currentTime;osc.frequency.value=220;gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.65);gain.gain.setValueAtTime(0,begin+2.1)}
      osc.start();
      window.__syntheticContext=ac;return dest.stream;
    }});
@@ -180,6 +180,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
   await page.locator('#quickCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+  assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
   await page.locator('#quickUseDetected').click();
   await page.locator('#quickHistory > summary').click();
   assert.equal(await page.locator('#quickHistoryCondition').inputValue(),'');
