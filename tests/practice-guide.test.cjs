@@ -113,6 +113,16 @@ async function end(){
  e('intervalPlanEnabled').checked=false;e('intervalPlanEnabled').change();
  selectTask('periodic');assert.match(e('guideEvidenceText').textContent,/浅い／深い/);assert.match(e('guideEvidenceText').textContent,/6Hz以上の幅比較は保留/);
  const beforeExamples=JSON.stringify(rig.state().analysis),beforeExampleStorage=JSON.stringify([...storage]);
+ const beforeContextTargets=['periodicRateMin','periodicRateMax','periodicWidthMin','periodicWidthMax'].map(id=>e(id).value);
+ e('periodicContextGenre').value='enka';e('periodicContextGenre').onchange();
+ e('periodicContextPurpose').value='sadness';e('periodicContextPurpose').onchange();
+ assert.match(e('periodicContextSummary').textContent,/演歌/);assert.match(e('periodicContextSummary').textContent,/悲しみ/);assert.match(e('periodicContextSummary').textContent,/組合せ未検証/);
+ e('periodicContextGenre').value='pop';e('periodicContextGenre').onchange();e('periodicContextPurpose').value='joy';e('periodicContextPurpose').onchange();
+ assert.match(e('periodicContextSummary').textContent,/喜び/);
+ assert.deepEqual(['periodicRateMin','periodicRateMax','periodicWidthMin','periodicWidthMax'].map(id=>e(id).value),beforeContextTargets);
+ assert.equal(e('periodicPlanEnabled').checked,false);
+ assert.equal(JSON.stringify(rig.state().analysis),beforeExamples);assert.equal(JSON.stringify([...storage]),beforeExampleStorage);
+
  e('periodicExample').value='shallow_fast';e('periodicExample').onchange();assert.equal(e('periodicPlanEnabled').checked,false);assert.match(e('periodicExamplePreview').textContent,/幅の比較を保留/);
  e('periodicExampleApply').onclick();assert.equal(e('periodicRateMin').value,'6');assert.equal(e('periodicRateMax').value,'8');assert.equal(e('periodicWidthMin').value,'35');assert.equal(e('periodicWidthMax').value,'75');assert.equal(e('periodicPlanEnabled').checked,false);
  assert.equal(JSON.stringify(rig.state().analysis),beforeExamples);assert.equal(JSON.stringify([...storage]),beforeExampleStorage);
@@ -124,7 +134,7 @@ async function end(){
  selectTask('glide');e('glideRangeWidthMin').value='100';e('glideRangeWidthMax').value='300';e('glideRangeHold').value='.1';e('glideRangeTolerance').value='25';e('glideRangePlanEnabled').checked=true;e('glideRangePlanEnabled').change();assert.match(e('guideStatus').textContent,/100〜300cent/);
  e('glideRangePlanEnabled').checked=false;e('glideRangePlanEnabled').change();
  assert.equal(JSON.stringify(rig.state().sessionMeta),oldState);assert.equal(JSON.stringify(rig.state().analysis),oldAnalysis);assert.equal(mic,oldMic);assert.equal(JSON.stringify([...storage]),oldStorage);
- assert.equal(Object.hasOwn(rig.json().settings,'guideTask'),false);
+ assert.equal(Object.hasOwn(rig.json().settings,'guideTask'),false);assert.equal(JSON.stringify(rig.json()).includes('periodicContext'),false);
  selectTask('dynamic');now=0;await begin('visible');
  // Changing mode in the mock during a capture is ignored by actions (in
  // the actual browser the selector itself is disabled).

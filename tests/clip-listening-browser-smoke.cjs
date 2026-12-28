@@ -40,6 +40,19 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#guidePrepare').click();
   assert.equal(await page.locator('#periodicCyclePanel').evaluate(el=>el.open),true);
   assert.equal(await page.locator('#periodicExamplesPanel').evaluate(el=>el.open),true);
+  await page.locator('#periodicContextPanel > summary').click();
+  await page.locator('#periodicContextGenre').selectOption('enka');
+  await page.locator('#periodicContextPurpose').selectOption('sadness');
+  assert.match(await page.locator('#periodicContextSummary').innerText(),/演歌/);
+  assert.match(await page.locator('#periodicContextSummary').innerText(),/悲しみ/);
+  assert.match(await page.locator('#periodicContextSummary').innerText(),/組合せ未検証/);
+  assert.ok(await page.locator('#periodicContextSources a').count()>0);
+  await page.locator('#periodicContextGenre').selectOption('pop');
+  await page.locator('#periodicContextPurpose').selectOption('joy');
+  assert.match(await page.locator('#periodicContextSummary').innerText(),/喜び/);
+  assert.equal(await page.locator('#periodicRateMin').inputValue(),'');
+  assert.equal(await page.locator('#periodicPlanEnabled').isChecked(),false);
+
   await page.locator('#periodicExample').selectOption('deep_slow');
   assert.equal(await page.locator('#periodicRateMin').inputValue(),'');
   assert.equal(await page.locator('#periodicPlanEnabled').isChecked(),false);
@@ -55,6 +68,8 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#guideTask').selectOption('steady');
   await page.locator('#guidePrepare').click();await page.locator('#start').click();
   assert.equal(await page.locator('#periodicExampleApply').isEnabled(),false);
+  assert.equal(await page.locator('#periodicContextGenre').isEnabled(),false);
+  assert.equal(await page.locator('#periodicContextPurpose').isEnabled(),false);
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('測定中'));
   await page.waitForTimeout(1600);await page.locator('#stop').click();
   await page.waitForFunction(()=>document.querySelector('#exportStatus').textContent.includes('保存可能'));

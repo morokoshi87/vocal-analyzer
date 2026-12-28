@@ -218,3 +218,9 @@
 - 主要な待ち時間を減らすためCIを変更。GitHub公式の[必須チェックとスキップの注意](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)に基づき、workflow全体をpaths-ignoreで止めず、実際のGitツリー差分を `scripts/ci-scope.cjs` で確認。トップREADME.mdとdocs内Markdown**だけ**を明示的に識別した場合のみ重いNode/Python/実Chromeを省略。その他のソース/テスト/設定/研究スクリプト、新規ref、手動実行、差分不明・空・浅い履歴で比較不能時は失敗安全側に全回帰。renameは旧新パスを別扱い。資料のみは以前の検証済み本体が不変の場合に限って用い、新しいアプリの検証合格とは報告しない。
 - GitHubの[needs/always](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-jobs)と[matrix](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)に従い、全Nodeテストを決定論的に3シャード・個別runnerに分けて並列実行。元58 Node入口を全保持し、2軽量テストを追加し60。regression.cjsおよび全*.test.cjsを自動列挙し、どのシャードにも重複/欠落しないことを検証。既存Python12・実Chrome1は保持し full の場合は73本。集約ジョブ名 regression を保持し、scope判定失敗/不明出力/必要ジョブの失敗・欠落は合格にならない。scope自体の2軽量テストを毎回先行。GitHub標準公開runnerのみ、追加課金なし。現行アプリHTML/計測/共有/保存データは変更しない。
 - 研究/検証のworkflowの変更と旧テスト集合の完全包含はローカル検証済み。候補branchでfull CIの成立、mainで同じ検証、次の資料のみcommitで軽量判定・元HTML不変を確認する。時間短縮は実測の比較を経て報告し、待ち時間の削減を回帰の省略と混同しない。
+
+### 2026-12-28 14時台：Ver.0.3.43候補
+- 周期変動の技法共通の観測軸・ジャンル9種・表現目的5種を独立した参照構造に分離。利用者選択による研究の観測と出典を表示。全45組の品質基準は未検証、採点・感情推定・自動目標変更なし。保存・共有形式に変更なし。研究資料と検証計画は SINGING_TECHNIQUE_EVIDENCE.md。
+- コード健全性：4種の区間聴取スナップショットの重複ガード・例外処理を共通化（個別計測関数は維持）。既存A/B全種のUI回帰を維持。単一HTMLの測定コアの大規模分割は、抽出テストやオフライン動作の設計を確認して段階的に行う。定期的に関連コードと全体の責務を点検し、測定定義・保存互換性を維持。
+- CI：旧58のNode入口を欠落なしで自動列挙し、変更範囲・インベントリ・文脈参照の3テスト追加（計61）。3分割は実行観測時間から決定的に負荷分散し、初見テストも必ず割り当てる。Python・Chromeは別ジョブ、必須regression集約ゲートで全成功確認。直接の差分がREADME/docsのMarkdownのみと確定した場合だけ重いジョブを省略、曖昧・新枝・手動・コード変更は全回帰。配布前の全回帰と公開版の照合は従来維持。
+- 参考実測：旧main .42全回帰のログ開始〜終了は78.2秒、新分割の初期候補は80.5秒（まだ短縮できず）。各テスト実測をもとに推定負荷を約29.7秒/ジョブへ均等化。これは計画値であり、実運用結果を追記して判断する。

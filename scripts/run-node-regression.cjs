@@ -9,9 +9,16 @@ function inventory(dir=path.join(root,'tests')){
  if(!list.includes('regression.cjs')||list.length<58||list.some(f=>!fs.statSync(path.join(dir,f)).isFile()))throw Error('Unexpected regression inventory');
  return list.map(f=>'tests/'+f);
 }
-function shard(list,index,total){
+// Scheduling hints from a full GitHub Actions run, never used to omit tests.
+const weights=require('./ci-regression-weights.json');
+function weight(file,hints=weights){const n=hints[file];return Number.isFinite(n)&&n>0?n:500}
+function shard(list,index,total,hints=weights){
  if(!Number.isInteger(index)||!Number.isInteger(total)||total<1||index<0||index>=total||total>list.length)throw Error('Invalid regression shard');
- return list.filter((_,i)=>i%total===index);
+ const groups=Array.from({length:total},()=>[]),loads=Array(total).fill(0);
+ for(const file of [...list].sort((a,b)=>weight(b,hints)-weight(a,hints)||(a<b?-1:a>b?1:0))){
+  const i=loads.indexOf(Math.min(...loads));groups[i].push(file);loads[i]+=weight(file,hints);
+ }
+ return groups[index].sort();
 }
 if(require.main===module){
  const args=process.argv.slice(2),list=inventory();
@@ -28,4 +35,4 @@ if(require.main===module){
  }
  console.log(`PASS shard ${index}/${total} ${chosen.length}/${list.length} tests in ${Date.now()-started}ms`);
 }
-module.exports={inventory,shard};
+module.exports={inventory,shard,weight};
