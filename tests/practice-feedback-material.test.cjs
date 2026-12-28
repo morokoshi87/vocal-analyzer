@@ -4,14 +4,14 @@ const {prepare,verifyPackage,SCHEMA}=require('./practice-feedback-material.cjs')
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'va-study-test-')),src=path.join(tmp,'src');
 fs.mkdirSync(src);
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
-function wav(file,rate,extent,padded=false){
+function wav(file,rate,extent,padded=false,base=220){
  // Known isolated mathematical exercise, not a melody or simulated expert.
  const sr=16000,n=sr*3,b=Buffer.alloc(44+n*2);
  b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(sr,24);b.writeUInt32LE(sr*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*2,40);
- let phase=0;for(let i=0;i<n;i++){const f=220*2**(extent*Math.sin(2*Math.PI*rate*i/sr)/1200);phase+=2*Math.PI*f/sr;b.writeInt16LE(padded&&(i<.6*sr||i>2.1*sr)?0:Math.round(8000*Math.sin(phase)),44+i*2)}
+ let phase=0;for(let i=0;i<n;i++){const f=base*2**(extent*Math.sin(2*Math.PI*rate*i/sr)/1200);phase+=2*Math.PI*f/sr;b.writeInt16LE(padded&&(i<.6*sr||i>2.1*sr)?0:Math.round(8000*Math.sin(phase)),44+i*2)}
  fs.writeFileSync(path.join(src,file),b);
 }
-wav('straight.wav',0,0);wav('slow.wav',4.5,45);wav('fast.wav',7.5,45);wav('padded.wav',0,0,true);
+wav('straight.wav',0,0);wav('slow.wav',4.5,45);wav('fast.wav',7.5,45);wav('padded.wav',0,0,true);wav('second.wav',0,0,false,329.6275569);
 const row=(case_id,file,task,focus_key,group,stratum='representative',over={})=>({
  case_id,file,task,focus_key,singer_group:'s-'+group,source_group:'o-'+group,split:'development',stratum,
  context:'固定された練習課題',target_note:task==='target'?'A3':null,intent:task==='target'?'steady':null,start_s:.1,end_s:2.8,gain:1,compare_original:false,...over
@@ -68,6 +68,44 @@ try{
  bad(s=>s.records[0].compare_original=true);bad(s=>s.records[3].focus_key='target:center');
  bad(s=>s.records[8].repeat_of='missing');
  bad(s=>s.records[5].intent='steady');bad(s=>s.records[6].compare_original=true);bad(s=>s.records[5].surface='other');
+ // Fixed two-note joined recording; no natural transition claim, no app-
+ // selected crop, both sources guarded even if the second is used elsewhere.
+ const intervalRow=(case_id,over={})=>row(case_id,'straight.wav','interval','interval:spacing','a','representative',{
+  target_note:'A3',intent:null,start_s:.5,end_s:2,second_file:'second.wav',second_start_s:.5,second_end_s:2,
+  second_target_note:'E4',second_gain:1,gap_s:.3,phase:'whole',...over});
+ const {referencePair,fresh,record,finish}=require('./interval-review-reference.cjs');
+ const stableTask={target_note:'A3',second_target_note:'E4',interval_windows:{first:{start_s:0,end_s:1},second:{start_s:1.3,end_s:2.3}}};
+ const ref=(shift=0,missing=false)=>Array.from({length:230},(_,i)=>({t:(i+.5)/100,hz:i<100?220*2**(shift/1200):i<130||missing?0:329.6275569*2**(shift/1200)}));
+ const stable=referencePair([ref(),ref(5)],stableTask,'whole');assert.equal(stable.stable,true);assert.ok(Math.abs(stable.error)<1e-5);
+ assert.equal(referencePair([ref(),ref(20)],stableTask,'whole').stable,false);
+ assert.equal(referencePair([ref(),ref(0,true)],stableTask,'whole').stable,false);
+ const agg=fresh();record(agg,{paired:true,warning:true,common_shift:false,interval_error_cent:18,first:{error_cent:0,warning:'周期変動の参考区間と重なる'},second:{error_cent:18,warning:''}},stable);
+ const vals=finish(agg);assert.equal(vals.joint_paired,1);assert.equal(vals.joint_advice_supported,0);assert.ok(Math.abs(vals.interval_difference_max_cent-18)<1e-5);
+ const ip=path.join(tmp,'interval'),iSpec={schema:SCHEMA,records:[intervalRow('i-a'),intervalRow('i-b',{stratum:'boundary',second_gain:.005,phase:'middle'}),intervalRow('i-c',{file:'slow.wav',stratum:'boundary'}),{case_id:'i-r',repeat_of:'i-a'}]};
+ const iReport=prepare(iSpec,src,ip);assert.equal(iReport.primary,3);assert.equal(iReport.repeats,1);
+ assert.equal(verifyPackage(ip).verified,4);
+ const ipres=id=>read(path.join(ip,'cue',id,'presentation.json'));
+ assert.equal(ipres('i-a').app_status,'single');assert.match(ipres('i-a').focus_card,/cent/);
+ assert.equal(ipres('i-b').app_status,'held');assert.match(ipres('i-b').focus_card,/保留/);
+ assert.deepEqual(ipres('i-a'),ipres('i-r'));
+ assert.equal(ipres('i-c').app_status,'held');assert.match(ipres('i-c').focus_card,/今回の測定参考値（評価・比較は保留）/);
+ assert.doesNotMatch(ipres('i-b').focus_card,/今回の測定参考値/);
+ const itask=read(path.join(ip,'blind','i-a','task.json'));
+ assert.equal(itask.target_note,'A3');assert.equal(itask.second_target_note,'E4');assert.match(itask.recording_relation,/自然な音程移動.*ではない/);
+ assert.ok(Math.abs(itask.interval_windows.first.end_s-1.5)<.004);
+ assert.ok(Math.abs(itask.interval_windows.second.start_s-1.8)<.004);
+ assert.deepEqual(fs.readdirSync(path.join(ip,'blind','i-a')).sort(),['B.wav','task.json']);
+ assert.doesNotMatch(JSON.stringify(itask),/straight.wav|second.wav|source_group|focus_key/);
+ const iAudit=read(path.join(ip,'source-audit.json'));assert.match(iAudit.primary[0].second_source_sha256,/^[a-f0-9]{64}$/);
+ for(const variant of [
+  {...intervalRow('bad'),second_file:'straight.wav'},
+  {...intervalRow('bad'),gap_s:0},
+  {...intervalRow('bad'),second_end_s:4},
+  {...intervalRow('bad'),compare_original:true},
+  {...intervalRow('bad'),second_file:'../missing.wav'},
+  row('bad','second.wav','target','target:center','wrong'),
+  row('bad','second.wav','target','target:center','a','boundary',{split:'holdout'}),
+ ]){const newDir=path.join(tmp,'invalid-pair');assert.throws(()=>prepare({schema:SCHEMA,records:[intervalRow('ok'),variant]},src,newDir));assert.ok(!fs.existsSync(newDir))}
  assert.throws(()=>prepare(spec,src,out));
  const cuePath=path.join(out,'cue','case-a','presentation.json'),orig=fs.readFileSync(cuePath);
  fs.appendFileSync(cuePath,' ');assert.throws(()=>verifyPackage(out),/material changed/);fs.writeFileSync(cuePath,orig);

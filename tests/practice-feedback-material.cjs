@@ -4,6 +4,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process');
 const {analyzeFile}=require('./reanalyze.cjs'),{measureTargetPractice,parseNote}=require('./target-practice-probe.cjs');
 const {measureCycles}=require('./periodic-cycle-probe.cjs');
+const {measureIntervalPractice}=require('./interval-practice-probe.cjs');
 const {SCHEMAS,FOCUS,validateBundle}=require('./practice-feedback-review.cjs');
 const repo=path.resolve(__dirname,'..'),html=fs.readFileSync(path.join(repo,'index.html'),'utf8');
 const SCHEMA='practice-feedback-material-spec-v1';
@@ -18,7 +19,7 @@ const block=k=>between('// BEGIN '+k,'// END '+k);
 const app=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),block('PERIODIC PRACTICE'),
  ...['CLIP TARGET SNAPSHOT','CLIP PERIODIC SNAPSHOT','CLIP GLIDE SNAPSHOT','CLIP INTERVAL SNAPSHOT','PRACTICE NEXT FOCUS','QUICK PRACTICE SUPPORT'].map(block),
- `return {target:clipTargetSnapshot,periodic:clipPeriodicSnapshot,render(key,a,b,sameRecording){
+ `return {target:clipTargetSnapshot,periodic:clipPeriodicSnapshot,interval:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,render(key,a,b,sameRecording){
  const nodes={clipFocusSelect:{value:key},clipFocusStatus:{},guideFocusHint:{}},$=id=>nodes[id];
  const recordedBlob={},clipReference=a?{measurement:a,blob:sameRecording?recordedBlob:{}}:null,clipState=null,guideBusy=()=>false;
  ${between('function refreshClipFocus(','function refreshClipControls(').trim()}
@@ -56,15 +57,50 @@ function sourceAt(root,relative){
  if(!inside(root,p)||inside(repo,p)||!fs.statSync(p).isFile()||fs.statSync(p).size>32*1024*1024)fail('Invalid local source');
  return p;
 }
-function crop(file,out,start,end,gain){
+function cropPCM(file,out,start,end,gain){
  // A new local study stimulus, not a copy of identity-bearing WAV metadata.
  // Preserve first channel, sample rate, and amplitude except explicit gain.
  execFileSync('ffmpeg',['-nostdin','-v','error','-protocol_whitelist','file,pipe','-ss',String(start),'-i',file,
   '-t',String(end-start),'-map','0:a:0','-vn','-sn','-dn','-map_metadata','-1','-map_chapters','-1',
   '-af','pan=mono|c0=c0,volume='+gain,'-c:a','pcm_s16le','-n',out],{stdio:['ignore','pipe','pipe'],timeout:30000});
+}
+function crop(file,out,start,end,gain){
+ cropPCM(file,out,start,end,gain);
  const analysis=analyzeFile(out);
  if(Math.abs(analysis.duration-(end-start))>.004)fail('Source interval does not match declared duration');
  return analysis;
+}
+// A deliberately separated two-note measurement control, not a natural
+// transition or a performance of any song. Both original source hashes
+// are checked for leakage before material creation. No source WAV retained.
+function intervalStimulus(first,second,out,r){
+ const a=out+'.first.wav',b=out+'.second.wav';
+ try{
+  cropPCM(first,a,r.start_s,r.end_s,r.gain);
+  cropPCM(second,b,r.second_start_s,r.second_end_s,r.second_gain);
+  function info(file){
+   const q=JSON.parse(execFileSync('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-select_streams','a:0','-show_entries','stream=sample_rate,duration','-of','json',file],{encoding:'utf8',timeout:30000})).streams[0];
+   const rate=Number(q.sample_rate),duration=Number(q.duration);
+   if(!Number.isInteger(rate)||rate<8000||rate>192000||!Number.isFinite(duration)||duration<.1)fail('Invalid PCM metadata');
+   return {rate,duration};
+  }
+  const ia=info(a),ib=info(b);
+  if(ia.rate!==ib.rate||Math.abs(ia.duration-(r.end_s-r.start_s))>.004||Math.abs(ib.duration-(r.second_end_s-r.second_start_s))>.004)fail('Source windows must match and use the same rate');
+  const gap=Math.round(r.gap_s*ia.rate)/ia.rate;
+  execFileSync('ffmpeg',['-nostdin','-v','error','-protocol_whitelist','file,pipe','-i',a,'-i',b,
+   '-filter_complex','[0:a]apad=pad_dur='+gap+'[lead];[lead][1:a]concat=n=2:v=0:a=1[out]',
+   '-map','[out]','-map_metadata','-1','-c:a','pcm_s16le','-n',out],{stdio:['ignore','pipe','pipe'],timeout:30000});
+  const analysis=analyzeFile(out),duration=analysis.duration,secondStart=ia.duration+gap;
+  if(Math.abs(duration-(secondStart+ib.duration))>.004)fail('Unexpected joined stimulus length');
+  const firstTask={target_hz:parseNote(r.target_note),start_s:0,end_s:ia.duration};
+  const secondTask={target_hz:parseNote(r.second_target_note),start_s:secondStart,end_s:duration};
+  analysis.targetIntervalPractice=measureIntervalPractice(analysis.frames,{first:firstTask,second:secondTask,duration_s:duration,
+   hop_s:analysis.hopSamples/analysis.sampleRate,phase:r.phase},analysis.octaveAlternatives,analysis.periodicMotion);
+  const w=app.intervalWindow(analysis),range=w?{...w,duration_s:w.end_s-w.start_s}:null;
+  const snapshot=range?app.interval(analysis,range):null;
+  if(!snapshot)fail('Interval snapshot unavailable');
+  return {snapshot,range,analysis,windows:{first:{start_s:0,end_s:firstTask.end_s},second:{start_s:secondStart,end_s:duration},phase:r.phase}};
+ }finally{fs.rmSync(a,{force:true});fs.rmSync(b,{force:true})}
 }
 function makeSnapshot(analysis,row){
  const whole={start_s:0,end_s:analysis.duration,duration_s:analysis.duration};
@@ -87,14 +123,22 @@ function makeSnapshot(analysis,row){
 }
 function validateRow(r){
  const keys=['case_id','singer_group','source_group','split','task','stratum','focus_key','context','target_note','intent','file','start_s','end_s','gain','compare_original'];
- if(!(exact(r,keys)||exact(r,[...keys,'surface']))||!id(r.case_id)||!id(r.singer_group)||!id(r.source_group)||!['development','holdout'].includes(r.split)||
-  !['target','periodic'].includes(r.task)||!['representative','boundary'].includes(r.stratum)||typeof r.focus_key!=='string'||!Object.hasOwn(FOCUS,r.focus_key)||!FOCUS[r.focus_key].startsWith(r.task+':')||
+ const intervalKeys=['second_file','second_start_s','second_end_s','second_target_note','second_gain','gap_s','phase'];
+ if(!(r.task==='interval'?exact(r,[...keys,...intervalKeys]):exact(r,keys)||exact(r,[...keys,'surface']))||!id(r.case_id)||!id(r.singer_group)||!id(r.source_group)||!['development','holdout'].includes(r.split)||
+  !['target','periodic','interval'].includes(r.task)||!['representative','boundary'].includes(r.stratum)||typeof r.focus_key!=='string'||!Object.hasOwn(FOCUS,r.focus_key)||!FOCUS[r.focus_key].startsWith(r.task+':')||
   typeof r.context!=='string'||!r.context.trim()||r.context.length>500||typeof r.file!=='string'||
   !Number.isFinite(r.start_s)||!Number.isFinite(r.end_s)||r.start_s<0||r.end_s-r.start_s<.1||r.end_s-r.start_s>15||
   !Number.isFinite(r.gain)||r.gain<=0||r.gain>1||typeof r.compare_original!=='boolean'||r.compare_original&&r.gain===1)fail('Invalid preparation row');
  if(Object.hasOwn(r,'surface')&&(r.surface!=='quick'||r.task!=='target'||r.intent!=='direct'||r.compare_original))fail('Quick study requires one direct target recording');
  if(r.task==='target'){
   if(typeof r.target_note!=='string'||!['steady','direct'].includes(r.intent)||!Number.isFinite(parseNote(r.target_note)))fail('Invalid target task');
+ }else if(r.task==='interval'){
+  if(r.intent!==null||r.compare_original||typeof r.target_note!=='string'||typeof r.second_target_note!=='string'||
+   !Number.isFinite(parseNote(r.target_note))||!Number.isFinite(parseNote(r.second_target_note))||
+   typeof r.second_file!=='string'||r.second_file===r.file||
+   !Number.isFinite(r.second_start_s)||!Number.isFinite(r.second_end_s)||r.second_start_s<0||r.second_end_s-r.second_start_s<.1||r.second_end_s-r.second_start_s>15||
+   !Number.isFinite(r.second_gain)||r.second_gain<=0||r.second_gain>1||
+   !Number.isFinite(r.gap_s)||r.gap_s<.1||r.gap_s>2||!['whole','middle'].includes(r.phase))fail('Invalid separated two-note task');
  }else if(r.target_note!==null||r.intent!==null)fail('Periodic task must not invent a numeric goal');
 }
 function prepare(spec,sourceRoot,outRoot){
@@ -105,9 +149,15 @@ function prepare(spec,sourceRoot,outRoot){
  for(const r of spec.records){
   if(!id(r?.case_id)||rows.has(r.case_id))fail('Invalid or duplicate case');
   if(!exact(r,['case_id','repeat_of'])){
-   validateRow(r);const p=sourceAt(source,r.file),h=hash(fs.readFileSync(p)),prev=sourceGroups.get(h);
-   if(prev&&(prev.singer_group!==r.singer_group||prev.source_group!==r.source_group||prev.split!==r.split))fail('Same source misgrouped');
-   sourceGroups.set(h,r);primary.set(r.case_id,{row:r,path:p,source_sha256:h});
+   validateRow(r);
+   function reserve(relative){
+    const p=sourceAt(source,relative),h=hash(fs.readFileSync(p)),prev=sourceGroups.get(h);
+    if(prev&&(prev.singer_group!==r.singer_group||prev.source_group!==r.source_group||prev.split!==r.split))fail('Same source misgrouped');
+    sourceGroups.set(h,r);return {path:p,source_sha256:h};
+   }
+   const first=reserve(r.file),second=r.task==='interval'?reserve(r.second_file):null;
+   if(second&&second.source_sha256===first.source_sha256)fail('Two-note source recordings must differ');
+   primary.set(r.case_id,{row:r,...first,second});
   }else if(!id(r.repeat_of))fail('Invalid repeat case');
   rows.set(r.case_id,r);
  }
@@ -117,16 +167,16 @@ function prepare(spec,sourceRoot,outRoot){
   const blind=path.join(out,'blind'),cue=path.join(out,'cue');
   fs.mkdirSync(blind,{mode:0o700});fs.mkdirSync(cue,{mode:0o700});
   const manifest={schema:SCHEMAS.manifest,records:[]},cues={schema:SCHEMAS.cues,app_version:version,records:[]},audit=[],built=new Map();
-  for(const [case_id,{row:r,path:p,source_sha256}] of primary){
+  for(const [case_id,{row:r,path:p,source_sha256,second}] of primary){
    const bd=path.join(blind,case_id),cd=path.join(cue,case_id);fs.mkdirSync(bd,{mode:0o700});fs.mkdirSync(cd,{mode:0o700});
-   const bfile=path.join(bd,'B.wav'),b=makeSnapshot(crop(p,bfile,r.start_s,r.end_s,r.gain),r);
+   const bfile=path.join(bd,'B.wav'),b=second?intervalStimulus(p,second.path,bfile,r):makeSnapshot(crop(p,bfile,r.start_s,r.end_s,r.gain),r);
    let a=null;const afile=path.join(bd,'A.wav');
    if(r.compare_original)a=makeSnapshot(crop(p,afile,r.start_s,r.end_s,1),r);
    const rendered=r.surface==='quick'?app.renderQuick(r.focus_key,r.target_note,b.analysis,b.snapshot,quickLabels,quickDisclaimer):app.render(r.focus_key,a?.snapshot,b.snapshot,false);
    // The first-stage description excludes all app metrics, chosen focus,
    // strata, source identifiers, review groups and the actual cue.
    const task={task:r.task,context:r.context,target_note:r.target_note,intent:r.intent,
-    recording_relation:r.compare_original?'A/Bは同じ発声の録音レベルだけを変えた対照。別試行ではない。':'現在Bの単独の録音。'};
+    recording_relation:second?'別々に収録した同じ歌手の単母音2音を無音で連結した測定対照。自然な音程移動や連続歌唱ではない。':r.compare_original?'A/Bは同じ発声の録音レベルだけを変えた対照。別試行ではない。':'現在Bの単独の録音。',...(second?{second_target_note:r.second_target_note,interval_windows:b.windows}:{})};
    save(path.join(bd,'task.json'),task);
    const material_sha256=jsonHash({task_sha256:hash(fs.readFileSync(path.join(bd,'task.json'))),b:hash(fs.readFileSync(bfile)),a:a?hash(fs.readFileSync(afile)):null});
    const presentation={app_version:version,app_html_sha256:appHash,focus_key:r.focus_key,
@@ -137,7 +187,7 @@ function prepare(spec,sourceRoot,outRoot){
    const m={case_id,singer_group:r.singer_group,source_group:r.source_group,split:r.split,task:r.task,stratum:r.stratum,repeat_of:null,material_sha256};
    const c={case_id,focus_key:r.focus_key,app_status:rendered.status,presentation_sha256:hash(fs.readFileSync(path.join(cd,'presentation.json')))};
    manifest.records.push(m);cues.records.push(c);
-   audit.push({case_id,source_sha256,source_file:r.file,start_s:r.start_s,end_s:r.end_s,gain:r.gain,compare_original:r.compare_original,...(r.surface?{surface:r.surface}:{})});
+   audit.push({case_id,source_sha256,source_file:r.file,start_s:r.start_s,end_s:r.end_s,gain:r.gain,compare_original:r.compare_original,...(r.surface?{surface:r.surface}:{}),...(second?{second_source_sha256:second.source_sha256,second_source_file:r.second_file,second_start_s:r.second_start_s,second_end_s:r.second_end_s,second_gain:r.second_gain,gap_s:r.gap_s,phase:r.phase}:{})});
    built.set(case_id,{m,c,bd,cd});
   }
   for(const [case_id,r] of rows)if(Object.hasOwn(r,'repeat_of')){
@@ -166,7 +216,8 @@ function verifyPackage(root){
   const bd=path.join(dir,'blind',r.case_id),cd=path.join(dir,'cue',r.case_id),q=lookup.get(r.case_id);
   const t=path.join(bd,'task.json'),b=path.join(bd,'B.wav'),a=path.join(bd,'A.wav'),p=path.join(cd,'presentation.json');
   const task=read(t),presentation=read(p);
-  if(!exact(task,['task','context','target_note','intent','recording_relation'])||task.task!==r.task||
+  const taskKeys=['task','context','target_note','intent','recording_relation'];
+  if(!(r.task==='interval'?exact(task,[...taskKeys,'second_target_note','interval_windows'])&&!fs.existsSync(a):exact(task,taskKeys))||task.task!==r.task||
    !(exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range'])||
      (presentation.surface==='quick'&&r.task==='target'&&task.intent==='direct'&&!fs.existsSync(a)&&
       exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range','surface'])))||

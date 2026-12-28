@@ -119,3 +119,23 @@ node tests/practice-feedback-material.cjs /private/quick-spec.json /private/vqs 
 node tests/practice-feedback-material.cjs verify /private/quick-package
 ```
 VQS既出4歌手の指定C4/a/normal中央1.5秒を固定。標準4例と同じ発声のgain=.02の境界4例、2再提示（正常1、低レベル1）の計10提示。4代表はsingle、4境界はheldで高感度ボタンあり。全10提示の固定照合成功。元の校正パックと4歌手・4元音源が重複しているため、合わせて別の独立歌唱例や保持群として数えない。初回の助言評価は1件2〜4分なら10提示で約20–40分＋説明 per 評定者の仮見積。専門家に依頼/提供する場合は権利・条件と費用を整理して事前承認。実際の回答・独立評価は未取得。人工信号の検証は支持、低レベル保留・高感度提示、前後無音の検出範囲提案、再提示/改変拒否を確認。
+
+### 2音の分離練習対照（0.3.49、開発校正のみ）
+`practice-feedback-material.cjs` は、既存の単音・周期に加えて、別々に収録した**同一歌手の非楽曲単母音2音**の固定区間を指定し、無音を挟んだ2音の測定対照を作成する。2音の目標は元の指示音で、アプリ推定値から選ばない。時刻は固定区間とPCMの長さから決める。自然なレガート・しゃくり・フォールや歌唱品質の模範ではない。データセットの同じ歌手・元録音を既出素材と重複計上しない。
+- 既存rowに task:interval、intent:null、compare_original:false、second_file、second_start_s、second_end_s、second_target_note、second_gain、gap_s（0.1〜2秒）、phase（whole/middle）を指定。元の2音を同じ source_group / singer_group / split へ登録し、両方のハッシュで別split等への重複を拒否。2つの異なるPCM区間を同じサンプルレートのまま1本のWAVに連結、一時パーツは削除。実際の `measureIntervalPractice`、`clipIntervalSnapshot`、`refreshClipFocus` を使用する。課題JSONに2音の指示音・測定範囲と連結対照であることを明示。事前に本人が録音を宣言したことにはしない。
+```sh
+umask 077
+python tests/vqs-selective-fetch.py /private/interval-a --subset interval-calibration
+python tests/practice-feedback-calibration.py /private/interval-a /private/interval-a.json --interval
+node tests/practice-feedback-material.cjs /private/interval-a.json /private/interval-a /private/interval-pack-a
+node tests/practice-feedback-material.cjs verify /private/interval-pack-a
+# 同じ手順の追加4歌手。過去の開発データと重なる可能性があり保持群ではない。
+python tests/vqs-selective-fetch.py /private/interval-b --subset interval-replication
+python tests/practice-feedback-calibration.py /private/interval-b /private/interval-b.json --interval-replication
+node tests/practice-feedback-material.cjs /private/interval-b.json /private/interval-b /private/interval-pack-b
+node tests/practice-feedback-material.cjs verify /private/interval-pack-b
+# 依存: Python numpy==2.3.5、praat-parselmouth==0.4.7、FFmpeg。
+node tests/interval-review-reference.cjs /private/interval-pack-a
+node tests/interval-review-reference.cjs /private/interval-pack-b
+```
+VQSの指定C4/E4通常声質a、8歌手の固定中央1.5秒×2、間0.3秒、順序は奇数上行/偶数下行。各群は元PCMの4例、同じ2音の第二音のみ.02倍にした4境界例、2再提示。両群で16一次＋4再提示20提示を生成・照合。標準8例のうちsingle 1、周期的な揺れの注意のみでheld 7、低レベル8例はheld。変更前は7例も助言欄で保留・なしだったが、0.3.49では測定参考値と保留を明確に分離。低レベル8例には参考値なし。専門家の実際の回答は未取得。評価者への外部依頼や費用は未実施。

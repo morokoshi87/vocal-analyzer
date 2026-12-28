@@ -24,7 +24,13 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
      const number=window.__syntheticCount++;osc.frequency.value=number===0?220:number===1?330:number===7?440:220;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);await ac.resume();
      if(number>=2&&number<4){const lfo=ac.createOscillator(),depth=ac.createGain();lfo.frequency.value=number===2?5:8;depth.gain.value=number===2?60:80;lfo.connect(depth);depth.connect(osc.detune);lfo.start()}
      if(number>=4&&number<6){const begin=ac.currentTime;osc.detune.setValueAtTime(0,begin+.65);osc.detune.linearRampToValueAtTime(number===4?300:-300,begin+1.15);}
-     if(number>=6){const begin=ac.currentTime,factor=number===6?1:2;
+     if(window.__intervalWobble){
+       const begin=ac.currentTime,lfo=ac.createOscillator(),depth=ac.createGain();
+       osc.frequency.value=220;lfo.frequency.value=5;depth.gain.value=55;lfo.connect(depth);depth.connect(osc.detune);lfo.start();
+       gain.gain.setValueAtTime(.12,begin+1.75);gain.gain.linearRampToValueAtTime(0,begin+1.8);
+       osc.frequency.setValueAtTime(330,begin+1.9);
+       gain.gain.setValueAtTime(0,begin+2.02);gain.gain.linearRampToValueAtTime(.12,begin+2.08);
+     }else if(number>=6){const begin=ac.currentTime,factor=number===6?1:2;
        osc.frequency.setValueAtTime(330*factor,begin+1.1);
        gain.gain.setValueAtTime(.12,begin+.8);gain.gain.linearRampToValueAtTime(0,begin+.85);gain.gain.setValueAtTime(0,begin+1.15);gain.gain.linearRampToValueAtTime(.12,begin+1.2);}
      if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
@@ -324,6 +330,25 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   }
   await page.locator('#clipRefClear').click();assert.equal(await page.evaluate(()=>localStorage.length),1);assert.deepEqual(errors,[]);
   console.log('PASS actual Chrome 2-note A/B: middle phases, uninterrupted audio gap, common octave shift held, guide and narrow viewport');
+  // An independent elementary two-note exercise with deliberate periodic
+  // motion. Both centers are observed, but the focus remains held and no
+  // comparison or score is created. Test at actual mobile browser width.
+  await page.evaluate(()=>window.__intervalWobble=true);
+  await page.locator('#start').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('測定中'));
+  await page.waitForTimeout(3950);await page.locator('#stop').click();
+  await page.waitForFunction(()=>document.querySelector('#exportStatus').textContent.includes('保存可能'));
+  await page.locator('#offlineRun').click();await page.waitForFunction(()=>document.querySelector('#offlineStatus').textContent.includes('完了'),{},{timeout:20000});
+  await page.locator('#intervalNote1').fill('A3');await page.locator('#intervalNote2').fill('E4');
+  await page.locator('#intervalStart1').fill('.2');await page.locator('#intervalEnd1').fill('1.6');
+  await page.locator('#intervalStart2').fill('2.2');await page.locator('#intervalEnd2').fill('3.7');
+  await page.locator('#intervalPhase').selectOption('whole');await page.locator('#intervalAnalyze').click();await page.locator('#guideCompare').click();
+  await page.locator('#clipFocusSelect').selectOption('interval:spacing');
+  const wobble=await page.locator('#clipFocusStatus').innerText();
+  assert.match(wobble,/現在B：今回の測定参考値（評価・比較は保留）/);
+  assert.match(wobble,/2音の高さは測れました/);assert.doesNotMatch(wobble,/参照A：/);
+  assert.equal(await page.evaluate(()=>localStorage.length),1);assert.deepEqual(errors,[]);
+  console.log('PASS actual Chrome periodic-overlap interval observation remains separate from held advice and comparison');
+
   restoredContext=await browser.newContext();const other=await restoredContext.newPage();const otherErrors=[];
   other.on('pageerror',e=>otherErrors.push(e.message));await other.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+port+'/')?r.continue():r.abort());
   await other.goto('http://127.0.0.1:'+port+'/');await other.locator('#advancedWorkspace > summary').click();await other.locator('#historyOverviewPanel summary').click();

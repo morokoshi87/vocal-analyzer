@@ -30,6 +30,19 @@ assert.equal(focus('target:center',null,{...target,uncertain:true}).status,'held
 assert.equal(focus('interval:spacing',interval,{...interval,common_shift:true}).status,'held');
 assert.equal(focus('interval:spacing',null,{...interval,paired:false}).status,'held');
 assert.equal(focus('interval:first',target,interval).status,'single');
+const periodicOnly={...interval,warning:true,first:{...interval.first,measured:true,warning:'周期変動の参考区間と重なる'},second:{...interval.second,measured:true,warning:''}};
+for(const key of ['interval:first','interval:second','interval:spacing']){
+ const x=focus(key,interval,periodicOnly);
+ assert.equal(x.status,'held');assert.equal(x.a,null);assert.equal(x.b,null);assert.equal(x.observed_b,values[key]);
+ assert.match(x.reason,/高さは測れました.*保留/);assert.match(x.action,/揺れをなくす必要はありません/);
+ assert.equal(focus(key,periodicOnly,periodicOnly,true).status,'held');
+ assert.equal(focus(key,null,{...periodicOnly,paired:false}).observed_b,null);
+ assert.equal(focus(key,null,{...periodicOnly,common_shift:true}).observed_b,null);
+ assert.equal(focus(key,null,{...periodicOnly,first:{...periodicOnly.first,warning:'周期変動の参考区間と重なる、別周期候補あり'}}).observed_b,null);
+ assert.equal(focus(key,null,{...periodicOnly,second:{...periodicOnly.second,warning:'検出率80%未満'}}).observed_b,null);
+}
+assert.equal(focus('interval:spacing',null,interval).observed_b,null);
+
 for(const axis of ['crest','trough']){
  const fast={...periodic,[axis]:{...periodic[axis],rate_hz:6,fast_width:1}};
  assert.equal(focus('periodic:'+axis+'_width',periodic,fast).status,'held');
