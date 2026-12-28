@@ -204,3 +204,6 @@ node tests/practice-feedback-material.cjs /private/periodic-spec.json /private/p
 node tests/practice-feedback-material.cjs verify /private/quick-periodic
 node tests/quick-periodic-real-probe.cjs --reference /private/periodic-source/vqs-a /private/periodic-source/vqs-b /private/periodic-source/vocalset
 ```
+
+### 0.3.54 単音の次の操作の提示順
+surface:quick の既存の8一次＋2再提示の開発素材で、実際の `refreshQuickPractice` の表示結果を順に固定する。短い結果→次にすること（実際に表示されるボタン）→測った内容→注意。外部資料の指定音をアプリの事前録音とはみなさないため、支持された研究刺激で反復ボタンを捏造しない。既知信号で事前目標付き試行のUIを別に検証する。4歌手の指定母音4＋同じ発声の減衰4、再提示2で10提示の固定照合成功（5支持の再生案内、5低レベル保留の再録音不要案内）。歌唱力・練習の効果・実際の利用者による理解の正解ではない。未承認の評定者への連絡・音源提供なし。
