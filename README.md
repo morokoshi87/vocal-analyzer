@@ -479,3 +479,12 @@ node tests/range-practice-pcm-probe.cjs /local/old-checkout/tests/reanalyze.cjs
 ```sh
 node tests/practice-guide.test.cjs
 ```
+
+### 単音の強弱・録音レベル（0.3.33）
+高密度再解析後、無理のない単音・母音の持続区間1〜10秒と条件を本人指定。非校正録音レベル（dBFS）の冒頭/中央/末尾各20%中央値と相間差、5–95幅、10等分表示、既存F0の各相の観測支持・独立した音程中央値差。自動ゲイン有効、上限近傍や極小数値では差を保留します。同じ声でも機器・マイク位置で観測が変化します。声量・SPL・生理・技量・増減相境界を判定せず、最大努力は求めません。画面上のみで保存や送信はしません。
+
+```sh
+node tests/dynamic-reference.test.cjs
+python tests/dynamic-reference-compare.py /private/allowed/*.wav
+python tests/dynamic-reference-robustness.py /private/allowed/*.wav
+```
