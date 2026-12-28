@@ -43,6 +43,10 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
        osc.frequency.value=220;lfo.frequency.value=window.__quickFixture==='periodicFast'?7.5:4.5;depth.gain.value=60;
        lfo.connect(depth);depth.connect(osc.detune);lfo.start();
        gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);gain.gain.setValueAtTime(0,begin+3.25);
+     }else if(window.__quickFixture==='glide'){
+       const begin=ac.currentTime;osc.frequency.setValueAtTime(220,begin);osc.frequency.setValueAtTime(220,begin+1.05);
+       osc.frequency.exponentialRampToValueAtTime(261.625565,begin+1.75);
+       gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);gain.gain.setValueAtTime(0,begin+3.05);
      }else if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
      else if(window.__quickFixture){const begin=ac.currentTime;gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.65);gain.gain.setValueAtTime(0,begin+2.1)}
      osc.start();
@@ -196,6 +200,30 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
   await page.evaluate(()=>window.__syntheticContext?.close());
   console.log('PASS simplified periodic recording, speed and width isolation, fast width held, context link, captured note, mobile width and privacy');
+  await page.locator('#quickMode').selectOption('glide');
+  assert.equal(await page.locator('#quickPairStart').isVisible(),true);assert.match(await page.locator('#quickPairInstruction').innerText(),/息を切らずに/);
+  await page.locator('#quickPairNote1').fill('A3');await page.locator('#quickPairNote2').fill('C4');
+  await page.evaluate(()=>window.__quickFixture='glide');await page.locator('#quickPairStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
+  assert.equal(await page.locator('#quickMode').isEnabled(),false);
+  await page.waitForTimeout(3500);await page.locator('#quickPairStop').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
+  await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
+  assert.match(await page.locator('#quickPairResult').innerText(),/録音時の見本音：A3 → C4.*半音上がりました.*中央80%/s);
+  assert.match(await page.locator('#quickPairScope').innerText(),/前後の測れなかった部分/);
+  assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#glideRangePlanEnabled').isChecked(),false);
+  await page.locator('#quickPairHigher').click();assert.match(await page.locator('#quickPairResult').innerText(),/A3 → C4/);
+  const glideRecordCount=await page.evaluate(()=>window.__syntheticCount);await page.locator('#quickPairRepeat').click();
+  assert.equal(await page.locator('#quickPairNote1').inputValue(),'A3');assert.equal(await page.locator('#quickPairNote2').inputValue(),'C4');
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),glideRecordCount);
+  for(const id of ['quickPairPane','quickPairInstruction','quickPairResultPanel']){
+   const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));}
+  await page.locator('#quickMode').selectOption('interval');assert.equal(await page.locator('#quickPairCheck').isEnabled(),false);assert.equal(await page.locator('#quickPairResultPanel').isVisible(),false);
+  await page.locator('#quickMode').selectOption('glide');assert.equal(await page.locator('#quickPairResultPanel').isVisible(),true);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  console.log('PASS simplified continuous glide, shared controls and isolated recording intent, no fake goal or history, mobile layout');
+
 
 
   await page.reload();
