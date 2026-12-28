@@ -4,14 +4,15 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'),script=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)][0][1];
 const ctx=new Proxy({}, {get(o,k){return o[k]??(()=>{})},set(o,k,v){o[k]=v;return true}});
+let downloaded=null,downloadName=null,writeFailure=false;
 const el=id=>({id,value:'',disabled:false,checked:false,textContent:'',innerHTML:'',style:{},children:[],files:[],width:800,height:300,clientWidth:800,clientHeight:300,
  listeners:{},addEventListener(k,f){(this.listeners[k]??=[]).push(f)},removeEventListener(){},change(){this.onchange?.();for(const f of this.listeners.change??[])f()},
  getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:300,left:0,top:0}),replaceChildren(){this.children=[];this.value=''},append(...items){this.children.push(...items);if(this.children.length===1&&items[0].value)this.value=items[0].value},appendChild(e){this.append(e)},
- setAttribute(){},removeAttribute(){},pause(){},load(){},scrollIntoView(){this.scrolled=true},classList:{values:new Set(),toggle(k,v){if(v)this.values.add(k);else this.values.delete(k)},add(){},remove(){}}});
+ setAttribute(){},removeAttribute(){},click(){if(this.download)downloadName=this.download},remove(){},pause(){},load(){},scrollIntoView(){this.scrolled=true},classList:{values:new Set(),toggle(k,v){if(v)this.values.add(k);else this.values.delete(k)},add(){},remove(){}}});
 const ids=[...html.matchAll(/id="([^"]+)"/g)].map(m=>m[1]),els=new Map(ids.map(id=>[id,el(id)])),e=id=>{assert.ok(els.has(id),'unknown ID '+id);return els.get(id)};
-for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',rangeTolerance:'50',rangeMinimum:'1',rangePracticeTolerance:'50',rangePracticeMinimum:'1',planNote:'A3',planIntent:'direct',guideFeedback:'visible',guideTask:'steady',markerType:'フォール',motionLayer:'periodic'}))e(id).value=val;
+for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',rangeTolerance:'50',rangeMinimum:'1',rangePracticeTolerance:'50',rangePracticeMinimum:'1',planNote:'A3',planIntent:'direct',guideFeedback:'visible',guideTask:'steady',backupKind:'steady',markerType:'フォール',motionLayer:'periodic'}))e(id).value=val;
 const doc={getElementById:e,createElement:el,addEventListener(){},querySelectorAll(){return []},body:el('body'),documentElement:el('html')};
-const storage=new Map(),localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)};
+const storage=new Map(),localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>{if(writeFailure)throw Error('quota');storage.set(k,v)}};
 let mic=0,micFailure=false,decodeFailure=false,releaseMic=null,now=0,recorder=null;
 const sr=12000,pcm=Float32Array.from({length:2*sr},(_,i)=>.16*Math.sin(2*Math.PI*220*i/sr));
 const track={readyState:'live',getSettings:()=>({sampleRate:sr}),stop(){}},stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
@@ -28,9 +29,9 @@ class Recorder{
  start(){this.state='recording'}
  stop(){this.state='inactive';this.ondataavailable({data:new Blob(['mock'])});queueMicrotask(()=>this.onstop())}
 }
-const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm',script+`
-return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())}};`)
-(doc,{addEventListener(){},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(){return 'blob:mock'},revokeObjectURL(){}},()=>true);
+const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm','setTimeout',script+`
+return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry};`)
+(doc,{addEventListener(){},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(blob){if(blob?.type==='application/json')downloaded=blob;return 'blob:mock'},revokeObjectURL(){}},()=>true,(f,ms)=>setTimeout(f,ms===30000?0:ms));
 const hidden=()=>doc.body.classList.values.has('pitch-feedback-hidden');
 async function begin(mode){
  e('guideFeedback').value=mode;e('guideFeedback').change();
@@ -122,6 +123,60 @@ async function end(){
  await e('guideAnalyze').onclick();assert.equal(e('guideReview').disabled,false);
  e('guideReview').onclick();assert.equal(e('voiceReferencePanel').scrolled,true);
  selectTask('steady');
+ // Real existing schema builders for all five categories; snapshot is
+ // generated from actual valid measurements, not arbitrary mock documents.
+ const {measureTargetPractice}=require('./target-practice-probe.cjs');
+ const {measureIntervalPractice}=require('./interval-practice-probe.cjs');
+ const {measurePeriodicPractice}=require('./periodic-practice-probe.cjs');
+ const {measureGlidePracticeRange}=require('./glide-observation-core.cjs');
+ const {spec,analytic}=require('./glide-observation-probe.cjs');
+ const {meta,window:glideWindow}=require('./glide-practice-range-probe.cjs');
+ const cfg={algorithm:'centered-yin-v7-rapid-gap-evidence',sampleRate:12000,hopSamples:120,sensitivity:.005,duration:3};
+ const day=new Date('2026-01-01T12:00:00Z');
+ const frames=Array.from({length:301},(_,i)=>({t:i/100,f:i<150?220:261.625565}));
+ const t=rig.makeTarget({...cfg,targetPractice:measureTargetPractice(frames,{target_hz:220,start_s:0,end_s:1,intent:'steady'})},'target1','same',day);
+ const intervalTask={first:{target_hz:220,start_s:.2,end_s:1},second:{target_hz:261.625565,start_s:1.7,end_s:2.7},duration_s:3,hop_s:.01,phase:'whole'};
+ const i=rig.makeInterval({...cfg,targetIntervalPractice:measureIntervalPractice(frames,intervalTask,{events:[]},[])},'interval1','same',day);
+ const target={rate_hz:{min:4,max:7},extent_cent:{min:90,max:180}};
+ const basis={count:1,support_fraction:.1,cycles:[{start_s:.2,end_s:.4,mid_s:.3,rate_hz:5,extent_cent:130,recovered_frame_count:0}],rate_hz:{median:5},extent_cent:{median:130}};
+ const detail={measurement:'local-extrema-cycle-v1',event_index:0,window:{start_s:.2,end_s:2.2,guide_rate_hz:5,guide_extent_cent:130},crest_to_crest:basis,trough_to_trough:basis};
+ detail.practiceTarget=measurePeriodicPractice(detail,target,null,{events:[]});
+ const periodic=rig.makePeriodic({...cfg,periodicCycleDetail:detail,octaveAlternatives:{events:[]}},'periodic1','same',day);
+ const gspec=spec('interior_up',220,200,.35,'cosine'),gwin=glideWindow(gspec),gframes=analytic(gspec);
+ const gtarget={change_cent:{min:180,max:220},duration_ms:{min:100,max:260},edge_hold_s:.1,edge_tolerance_cent:25};
+ const ga={...meta,algorithm:cfg.algorithm,sensitivity:.005,duration:gspec.duration,frames:gframes};
+ ga.glideObservation={kind:'selected_window',window:gwin,practice_range:measureGlidePracticeRange(gframes,gwin,gtarget,ga,null)};
+ const glide=rig.makeGlide(ga,'glide1','same',day);
+ for(const [k,v] of Object.entries({target:t,interval:i,periodic,glide}))rig.kinds[k].write(localStorage,[v]);
+ e('historyOverviewPanel').open=true;e('historyOverviewPanel').ontoggle();
+ for(const k of Object.keys(rig.kinds)){assert.match(e('backupSummary-'+k).textContent,/1件/);e('backupOpen-'+k).onclick();const dest=rig.kinds[k];assert.equal(e(dest.child||dest.panel).scrolled,true)}
+ const all=rig.backup(localStorage),allBytes=JSON.stringify(all);assert.deepEqual(rig.validateBackup(all),all);
+ assert.equal(all.histories.steady.entries[0].effort,'easy');assert.ok(!allBytes.includes('"frames"'));assert.ok(!allBytes.includes('"audio"'));
+ e('backupExport').onclick();assert.match(downloadName,/vocal-all-practice-history-.*json/);assert.deepEqual(JSON.parse(await downloaded.text()),all);
+ const oldAll=JSON.stringify([...storage]);e('backupFile').files=[{size:allBytes.length,text:async()=>allBytes}];await e('backupFile').onchange();
+ assert.match(e('backupStatus').textContent,/まだ保存内容は変えていません/);assert.equal(JSON.stringify([...storage]),oldAll);
+ for(const k of Object.keys(rig.kinds)){e('backupKind').value=k;e('backupKind').onchange();assert.equal(e('backupRestore').disabled,false);e('backupRestore').onclick();assert.match(e('backupStatus').textContent,/0件追加、重複 1件/)}
+ assert.equal(JSON.stringify([...storage]),oldAll);
+ // Restore into a device with a different existing history; one key only.
+ storage.delete(rig.kinds.target.key);const beforeOther=JSON.stringify([...storage]);
+ e('backupKind').value='target';e('backupRestore').onclick();assert.match(e('backupStatus').textContent,/1件追加/);assert.deepEqual(rig.backup(localStorage),all);
+ assert.equal(JSON.stringify([...storage].filter(([k])=>k!==rig.kinds.target.key)),beforeOther);
+ // Conflicting ID and invalid nested data reject; corrupted local data blocks export.
+ const conflict=structuredClone(all);conflict.histories.target.entries[0].condition_key='other';
+ assert.throws(()=>rig.restoreBackup(localStorage,conflict,'target'));
+ const corrupt=structuredClone(all);corrupt.histories.glide.entries[0].audio='unexpected';assert.throws(()=>rig.validateBackup(corrupt));
+ assert.throws(()=>rig.validateBackup({...all,histories:{...all.histories,extra:{}}}));
+ assert.throws(()=>rig.restoreBackup(localStorage,all,'__proto__'));
+ storage.delete(rig.kinds.interval.key);writeFailure=true;const quotaBefore=JSON.stringify([...storage]);e('backupKind').value='interval';e('backupRestore').onclick();assert.match(e('backupStatus').textContent,/quota/);assert.equal(JSON.stringify([...storage]),quotaBefore);writeFailure=false;
+ e('backupRestore').onclick();assert.deepEqual(rig.backup(localStorage),all);
+ const raw=storage.get(rig.kinds.glide.key);storage.set(rig.kinds.glide.key,'wrong JSON');e('backupRefresh').onclick();assert.equal(e('backupSummary-glide').textContent,'読み込み不可');e('backupExport').onclick();assert.match(e('backupStatus').textContent,/バックアップできません/);storage.set(rig.kinds.glide.key,raw);
+ e('backupFile').files=[{size:17*1024*1024,text:async()=>{throw Error('must not read')}}];await e('backupFile').onchange();assert.equal(e('backupRestore').disabled,true);assert.match(e('backupStatus').textContent,/16MB/);
+ let finishOld; e('backupFile').files=[{size:10,text:()=>new Promise(resolve=>{finishOld=resolve})}];const oldRead=e('backupFile').onchange();assert.equal(e('backupRestore').disabled,true);
+ e('backupFile').files=[{size:10,text:async()=>'{bad'}];await e('backupFile').onchange();finishOld(allBytes);await oldRead;assert.equal(e('backupRestore').disabled,true);
+ e('backupFile').files=[{size:allBytes.length,text:async()=>allBytes}];await e('backupFile').onchange();e('backupKind').value='steady';e('backupKind').onchange();
+ const previous=JSON.stringify(rig.backup(localStorage));now=0;await begin('visible');assert.equal(e('backupRestore').disabled,true);e('backupRestore').onclick();e('backupExport').onclick();assert.equal(JSON.stringify(rig.backup(localStorage)),previous);
+ e('stop').onclick();await Promise.resolve();assert.equal(e('backupRestore').disabled,false);
+ console.log('PASS all-history overview and local backup: five real schema types, one-key restore, deduplication/conflicts, quota/corruption, stale file reads, recording interlock and privacy');
  console.log('PASS multi-task guide: target and 6 other navigation paths, history links, no auto-plan changes, conflict/validation, recording/analysis interlock');
  console.log('PASS guide: conflict/invalid note, async mic failure/snapshot, hidden/visible exact same realtime and PCM analysis, navigation, preview invalidation, local-only explicit save');
 })().catch(e=>{console.error(e);process.exitCode=1});

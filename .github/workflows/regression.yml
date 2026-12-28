@@ -51,6 +51,7 @@ jobs:
       - run: node tests/f0-dynamic-response-probe.test.cjs
       - run: node tests/local-period-probe.test.cjs
       - run: node tests/input-support-probe.test.cjs
+      - run: node tests/pause-observation-probe.test.cjs
       - run: node tests/input-support-integration.test.cjs
       - run: node tests/input-support-offline-run.test.cjs
       - run: node tests/target-practice-probe.test.cjs
