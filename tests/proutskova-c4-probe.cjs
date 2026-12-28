@@ -93,14 +93,16 @@ function run(x,rate,gate,ref60,ref90){
  const selectedRefCent=q.supported&&tables.selectedFrames.frames>0&&selectionRef.length/tables.selectedFrames.frames>=.8?1200*Math.log2(median(selectionRef)/target):null;
  return {q,tables,selectedRefCent,centerRef:referenceHz.length>=60?median(referenceHz):null,centerApp:appHz.length>=60?median(appHz):null};
 }
-function main(dir,gainContrast=false){
+function loadFiles(dir){
  const inputs=validManifest(JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8')));
- const files=inputs.map(a=>{
+ return inputs.map(a=>{
   const file=path.join(dir,a.file),digest=crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
   if(digest!==a.sha256)throw Error('File does not match local manifest');
   return {...a,file};
  });
- const refs=referencesFor(files),results=[],groups=new Map();
+}
+function main(dir,gainContrast=false){
+ const files=loadFiles(dir),refs=referencesFor(files),results=[],groups=new Map();
  const get=key=>{
   if(!groups.has(key))groups.set(key,groupStats());
   return groups.get(key);
@@ -153,4 +155,4 @@ if(require.main===module){
  if(process.argv.length!==3&&!(process.argv.length===4&&process.argv[3]==='--gain-contrast'))throw Error('Expected local prepared C4 folder [--gain-contrast]');
  main(process.argv[2],process.argv[3]==='--gain-contrast');
 }
-module.exports={validManifest,median,quant,point,stats,run,groupStats,addCase};
+module.exports={validManifest,median,quant,point,stats,run,groupStats,addCase,loadFiles};

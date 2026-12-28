@@ -29,7 +29,9 @@ jobs:
   node-regression:
     needs: change-scope
     if: needs.change-scope.outputs.full != 'false'
-    runs-on: ubuntu-latest
+    # Keep the decoder environment explicit and aligned with browser-smoke.
+    # ubuntu-latest moved to 26.04; verify the installed decoder on every wet shard.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -40,14 +42,15 @@ jobs:
         with:
           node-version: '22'
       - name: Ensure FFmpeg only for shards that may decode audio
+        timeout-minutes: 20
         run: |
           if [ "$(node scripts/run-node-regression.cjs --requires-ffmpeg ${{ matrix.shard }}/3)" = false ]; then
             echo "All selected Node tests are audited FFmpeg-free; no installation needed."
             exit 0
           fi
           if ! command -v ffmpeg || ! command -v ffprobe; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=60 update
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=60 install -y --no-install-recommends ffmpeg
           fi
           ffmpeg -version
           ffprobe -version
