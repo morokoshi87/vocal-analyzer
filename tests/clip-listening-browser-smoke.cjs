@@ -132,6 +132,8 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   // edited target, and does not save audio or alter the advanced condition.
   await page.locator('#quickHistory > summary').click();
   assert.equal(await page.locator('#quickHistoryScope').isVisible(),true);
+  assert.match(await page.locator('#quickHistoryScope').innerText(),/測れた区間だけ.*音程表示：あり/s);
+  assert.equal(await page.locator('#quickHistoryReuse').isVisible(),false);
   assert.equal(await page.locator('#quickHistorySave').isEnabled(),false);
   await page.locator('#quickHistoryCondition').fill('あ・3秒・検出区間');
   const beforeSaveMic=await page.evaluate(()=>window.__syntheticCount);
@@ -168,6 +170,26 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),false);
   await page.evaluate(()=>{localStorage.clear();refreshHistory()}); // isolate following privacy probes
   await page.evaluate(()=>window.__syntheticContext?.close());
+  // The saved name remains an explicit convenience only for a new result
+  // with the same measured scope, goal, estimator and feedback display.
+  await page.locator('#quickRepeat').click();
+  await page.locator('#quickStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+  await page.waitForTimeout(2850);
+  await page.locator('#quickStop').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
+  await page.locator('#quickCheck').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+  await page.locator('#quickUseDetected').click();
+  await page.locator('#quickHistory > summary').click();
+  assert.equal(await page.locator('#quickHistoryCondition').inputValue(),'');
+  assert.equal(await page.locator('#quickHistoryReuse').isVisible(),true);
+  assert.equal(await page.locator('#quickHistorySave').isEnabled(),false);
+  await page.locator('#quickHistoryReuse').click();
+  assert.equal(await page.locator('#quickHistoryCondition').inputValue(),'あ・3秒・検出区間');
+  assert.equal(await page.locator('#quickHistorySave').isEnabled(),true);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  await page.evaluate(()=>window.__syntheticContext?.close());
   // A quieter independent single-note recording; retry uses this same blob,
   // does not record again, and restores the prior selected sensitivity.
   await page.evaluate(()=>window.__quickFixture='quiet');
@@ -195,6 +217,8 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
   assert.equal(await page.locator('#quickRetryHigh').isVisible(),false);
   assert.match(await page.locator('#quickSensitivityNote').innerText(),/参考値/);
+  assert.equal(await page.locator('#quickHistoryCondition').inputValue(),'');
+  assert.equal(await page.locator('#quickHistoryReuse').isVisible(),false);
   // High sensitivity may become supported, but it is not comparable to the
   // previous standard-sensitivity and selected-span reference.
   assert.match(await page.locator('#quickPreviousResult').innerText(),/前回の参考値/);
@@ -241,6 +265,8 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.evaluate(()=>window.__syntheticCount),pairMic);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   await page.locator('#quickPairHistory > summary').click();
+  assert.match(await page.locator('#quickPairHistoryScope').innerText(),/測れた2音の区間だけ/);
+  assert.equal(await page.locator('#quickPairHistoryReuse').isVisible(),false);
   assert.equal(await page.locator('#quickPairHistorySave').isEnabled(),false);
   await page.locator('#quickPairHistoryCondition').fill('あ・各1秒');
   const advancedPairCondition=await page.locator('#intervalHistoryCondition').inputValue();

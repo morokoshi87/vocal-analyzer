@@ -260,13 +260,13 @@ console.log('PASS mic response only: 300 ms peak, nonfinite, low input, all mode
 // Shared optional quick history controls never write until click, never
 // accept a stale result, and reuse the advanced storage handler's outcome.
 {
- const elements=Object.fromEntries(['History','HistoryCondition','HistorySave','HistoryStatus','HistoryScope','HistoryOpen'].map(k=>['q'+k,{value:'',open:false,hidden:false,disabled:false,textContent:''}]));
- const el=k=>elements['q'+k];let state=null,busy=false,calls=[],fail=false,opened=[];
- const api=new Function('$','guideBusy','openQuickHistoryView',between('// BEGIN QUICK HISTORY UI','// END QUICK HISTORY UI')+'\nreturn {refreshQuickHistory,bindQuickHistory}')(k=>elements[k],()=>busy,(kind,key)=>opened.push([kind,key]));
- const refresh=()=>api.refreshQuickHistory('q',state,busy,true);
+ const elements=Object.fromEntries(['History','HistoryCondition','HistorySave','HistoryStatus','HistoryScope','HistoryOpen','HistoryReuse'].map(k=>['q'+k,{value:'',open:false,hidden:false,disabled:false,textContent:''}]));
+ const el=k=>elements['q'+k];let state=null,busy=false,calls=[],fail=false,opened=[],scope=true,display='visible';
+ const api=new Function('$','guideBusy','openQuickHistoryView',between('// BEGIN QUICK HISTORY UI','// END QUICK HISTORY UI')+'\nreturn {refreshQuickHistory,bindQuickHistory,quickHistoryConditionBasis,quickHistoryScopeText}')(k=>elements[k],()=>busy,(kind,key)=>opened.push([kind,key]));
+ const refresh=()=>api.refreshQuickHistory('q',state,busy,scope,display);
  api.bindQuickHistory('q',()=>state,refresh,condition=>{calls.push(condition);return {ok:!fail,message:fail?'容量不足':'保存しました',group:'same-group'}});
  refresh();assert.equal(el('History').hidden,true);assert.equal(el('HistorySave').disabled,true);
- const first={};state=first;refresh();assert.equal(el('History').hidden,false);assert.equal(el('History').open,false);
+ const first={snapshot:{prospective:true,estimator:'standard',target_hz:220,intent:'direct'}};state=first;refresh();assert.equal(el('History').hidden,false);assert.equal(el('History').open,false);
  el('HistoryCondition').value=' あ・3秒 ';el('HistoryCondition').oninput();assert.equal(calls.length,0);
  busy=true;el('HistorySave').onclick();assert.equal(calls.length,0);busy=false;
  state={};el('HistorySave').onclick();assert.equal(calls.length,0);state=first;
@@ -274,7 +274,20 @@ console.log('PASS mic response only: 300 ms peak, nonfinite, low input, all mode
  fail=false;el('HistorySave').onclick();assert.equal(el('HistoryStatus').textContent,'保存しました');assert.equal(el('HistorySave').disabled,true);
  assert.equal(el('HistoryOpen').hidden,false);el('HistoryOpen').onclick();assert.deepEqual(opened,[['single','same-group']]);
  el('HistorySave').onclick();assert.equal(calls.length,2);
- state={};el('HistoryOpen').onclick();assert.equal(opened.length,1);refresh();assert.equal(el('HistorySave').disabled,false);assert.equal(el('HistoryOpen').hidden,true);assert.equal(el('HistoryStatus').textContent,'');
+ state={...first};el('HistoryOpen').onclick();assert.equal(opened.length,1);refresh();
+ assert.equal(el('HistorySave').disabled,true);assert.equal(el('HistoryCondition').value,'');
+ assert.equal(el('HistoryReuse').hidden,false);assert.equal(el('HistoryOpen').hidden,true);assert.equal(el('HistoryStatus').textContent,'');
+ el('HistoryReuse').onclick();assert.equal(el('HistoryCondition').value,'あ・3秒');assert.equal(calls.length,2);
+ assert.equal(el('HistorySave').disabled,false);
+ // Partial/full, estimator, target, visible/hidden, unknown display, and
+ // unsaved drafts cannot silently carry a name into the next recording.
+ state={...first};scope=false;refresh();assert.equal(el('HistoryReuse').hidden,true);assert.equal(el('HistoryCondition').value,'');
+ assert.match(el('HistoryScope').textContent,/録音全体/);
+ scope=true;display='hidden';state={...first};refresh();assert.equal(el('HistoryReuse').hidden,true);
+ display='visible';state={snapshot:{...first.snapshot,estimator:'high'},analysis:{sensitivity:.0025}};refresh();assert.equal(el('HistoryReuse').hidden,true);assert.match(el('HistoryScope').textContent,/小さい音/);
+ state={snapshot:{...first.snapshot,target_hz:440}};refresh();assert.equal(el('HistoryReuse').hidden,true);
+ display=null;state={...first};refresh();assert.equal(el('HistoryReuse').hidden,true);
+ assert.equal(api.quickHistoryConditionBasis('quickPair',{snapshot:{prospective:true,estimator:'standard',phase:'middle',first:{target_hz:220},second:{target_hz:440}}},true,'visible'),null);
  state=null;refresh();assert.equal(el('History').hidden,true);el('HistorySave').onclick();assert.equal(calls.length,2);
 }
 console.log('PASS quick history: explicit save, current result, busy guard, write failure, repeated click and next result isolation');
