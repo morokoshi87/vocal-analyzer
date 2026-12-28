@@ -3777,7 +3777,7 @@ function clipTargetSnapshot(analysis,range){
  const plan=analysis.practicePlan,prospective=!!(plan?.declared_before_recording&&plan.target_hz===t.target_hz&&plan.intent===t.intent&&plan.tuning_a4_hz===440);
  return Object.freeze({target_hz:t.target_hz,intent:t.intent,hop_s:t.hop_s,duration_s:range.duration_s,estimator,prospective,coverage_pct:Math.min(100,w.coverage_pct),
   measured,center_cent:measured?w.signed_median_cent:null,abs_cent:measured?w.median_abs_cent:null,width_cent:measured?w.spread90_cent:null,
-  uncertain:!measured||w.coverage_pct<80||w.recovered_s>1e-8||!!w.wide_or_discontinuous||octaveOverlap(analysis,t).length>0||higherHarmonicOverlap(analysis,t).length>0});
+  uncertain:!measured||w.coverage_pct<80||w.recovered_s>1e-8||!!w.wide_or_discontinuous||(measured&&Math.abs(w.signed_median_cent)>=600)||octaveOverlap(analysis,t).length>0||higherHarmonicOverlap(analysis,t).length>0});
 }
 function clipTargetPairStatus(a,b){
  if(!a||!b)return 'missing';
@@ -3800,13 +3800,13 @@ function formatClipTargetSnapshot(label,s){
  const head=label+'：'+target+' / 検出 '+s.coverage_pct.toFixed(1)+'%';
  if(!s.measured)return head+' / 有効データ不足';
  const cent=v=>(v>=0?'+':'')+v.toFixed(1);
- return head+'\n  中央値 '+cent(s.center_cent)+' cent / 絶対偏差中央値 '+s.abs_cent.toFixed(1)+' cent / 中央90%幅 '+s.width_cent.toFixed(1)+' cent'+(s.uncertain?'（参考・支持不足または別周期等に注意）':'');
+ return head+'\n  中央値 '+cent(s.center_cent)+' cent / 絶対偏差中央値 '+s.abs_cent.toFixed(1)+' cent / 中央90%幅 '+s.width_cent.toFixed(1)+' cent'+(s.uncertain?'（参考・支持不足または大きな音程差等に注意）':'');
 }
 function refreshClipMeasurement(b){
  const a=clipReference?.measurement,el=$('clipMeasurementStatus');
  if(!a){el.textContent=clipReference?'参照Aは音声のみ。計測を残すには上の専用ボタンを使ってください。':'単音計測の比較は任意です。';return}
  const status=clipTargetPairStatus(a,b);
- const note={missing:'Bにも同じ目標の単音計測と一致する再生区間を指定してください。',different:'目標音・意図・計測条件・区間長・目標の指定時期のいずれかが異なります。差を同条件の変化とみなさないでください。',held:'比較保留：検出率80%未満、補正、広い変動、別周期候補等があります。録音を確認してください。80%はデータ支持の目安で、歌唱の合格基準ではありません。',same:'計測設定・目標・区間長（1フレーム以内）・目標の指定時期は一致。母音・距離・録音条件の一致は本人が確認してください。'}[status];
+ const note={missing:'Bにも同じ目標の単音計測と一致する再生区間を指定してください。',different:'目標音・意図・計測条件・区間長・目標の指定時期のいずれかが異なります。差を同条件の変化とみなさないでください。',held:'比較保留：検出率80%未満、補正、大きな目標との差・広い変動、別周期候補等があります。録音を確認してください。80%はデータ支持の目安で、歌唱の合格基準ではありません。',same:'計測設定・目標・区間長（1フレーム以内）・目標の指定時期は一致。母音・距離・録音条件の一致は本人が確認してください。'}[status];
  el.textContent=[formatClipTargetSnapshot('参照A',a),formatClipTargetSnapshot('現在B',b),note,'中央値の＋/−は目標より高い/低い方向。差は観測値であって、上手さ・発声の良し悪し・実際の上達を判定しません。'].join('\n');
 }
 function refreshClipControls(){

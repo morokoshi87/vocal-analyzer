@@ -35,7 +35,7 @@ const insufficient=analytic().map((p,i)=>i>=30&&i<105?{...p,f:null}:p);
 const recovered=analytic().map((p,i)=>i===60?{...p,gapRecoveryHz:220}:p);
 const alternatives={events:[{start_s:.5,end_s:.7,direction:'lower'}]};
 const outsideAlternatives={events:[{start_s:1.3,end_s:1.6,direction:'lower'}]};
-const held=[take(blocked),take(insufficient),take(recovered),take(analytic(i=>i<70?0:1200)),take(analytic(),task,{octaveAlternatives:alternatives}),take(analytic(),task,{higherHarmonicAlternatives:alternatives})];
+const held=[take(blocked),take(insufficient),take(recovered),take(analytic(i=>i<70?0:1200)),take(analytic(1200)),take(analytic(-1200)),take(analytic(),task,{octaveAlternatives:alternatives}),take(analytic(),task,{higherHarmonicAlternatives:alternatives})];
 for(const x of held){assert.equal(x.uncertain,true);assert.equal(pair(a,x),'held')}
 near(held[0].coverage_pct,70);assert.equal(held[0].measured,true);assert.equal(held[1].measured,false);assert.equal(held[1].center_cent,null);
 assert.equal(pair(a,take(analytic(),task,{octaveAlternatives:outsideAlternatives})),'same');

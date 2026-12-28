@@ -88,7 +88,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#targetStart').fill('.4');await page.locator('#targetEnd').fill('.7');await page.locator('#targetAnalyze').click();
   await page.locator('#targetClipCompare').click();
   const comparison=await page.locator('#clipMeasurementStatus').innerText();
-  assert.match(comparison,/参照A：A3/);assert.match(comparison,/現在B：A3/);
+  assert.match(comparison,/参照A：A3/);assert.match(comparison,/現在B：A3/);assert.match(comparison,/比較保留/);
   // Both measurements retained independently; the actual two recordings have
   // intentionally different F0. No claim that different-pitch B is better.
   assert.match(comparison,/中央値 \+?[0-9.]+ cent/);
