@@ -44,7 +44,7 @@ const app=new Function([
  const nodes={},$=id=>nodes[id]??(nodes[id]={style:{},value:''});
  $('quickFocus').value=key;
  const sessionId='local-replay',recordedBlob={},offlineResult=analysis,quickOperation='',quickMessage='',quickPrevious=null,running=false,captureIssue='',recordedPitchDisplayMode=null;
- const quickResultState={session:sessionId,analysis,measurement:analysis.targetPractice,snapshot,note,scope:'',proposal:quickDetectedRange(analysis,snapshot)};
+ const quickResultState={session:sessionId,analysis,measurement:analysis.targetPractice,snapshot,note,scope:'',displayMode:recordedPitchDisplayMode,proposal:quickDetectedRange(analysis,snapshot)};
  const guideBusy=()=>false,quickPlan=()=>({}),quickResultValid=()=>true;
  ${block('QUICK HISTORY UI')}
  ${between('function quickObservedValue(','function quickSetNote(').trim()}

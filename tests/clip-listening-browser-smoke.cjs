@@ -191,6 +191,32 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#quickHistorySave').isEnabled(),true);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   await page.evaluate(()=>window.__syntheticContext?.close());
+  // A changed recording-time display setting must not be treated as a
+  // comparable repetition even when the analysis/goal/scope stay the same.
+  await page.locator('#quickRepeat').click();
+  await page.locator('#advancedWorkspace > summary').click();
+  await page.locator('#guideFeedback').selectOption('hidden');
+  await page.locator('#advancedWorkspace > summary').click();
+  await page.locator('#quickStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+  await page.waitForTimeout(2850);
+  await page.locator('#quickStop').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
+  // Restoring display before review must not rewrite the captured condition.
+  await page.locator('#advancedWorkspace > summary').click();
+  await page.locator('#guideFeedback').selectOption('visible');
+  await page.locator('#advancedWorkspace > summary').click();
+  await page.locator('#quickCheck').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+  assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
+  await page.locator('#quickUseDetected').click();
+  await page.locator('#quickFocus').selectOption('target:center');
+  assert.match(await page.locator('#quickPreviousResult').innerText(),/音程表示の設定が異なる.*直接比べない/);
+  await page.locator('#quickHistory > summary').click();
+  assert.match(await page.locator('#quickHistoryScope').innerText(),/音程表示：なし/);
+  assert.equal(await page.locator('#quickHistoryReuse').isVisible(),false);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  await page.evaluate(()=>window.__syntheticContext?.close());
   // A quieter independent single-note recording; retry uses this same blob,
   // does not record again, and restores the prior selected sensitivity.
   await page.evaluate(()=>window.__quickFixture='quiet');

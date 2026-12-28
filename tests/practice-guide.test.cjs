@@ -423,16 +423,33 @@ async function end(){
  assert.equal(e('quickPreviousResult').hidden,false);assert.match(e('quickPreviousResult').textContent,/前回の参考値.*揺れ/);
  assert.match(e('quickPreviousResult').textContent,/2回の結果だけで上達は判断できません/);
  const ref=rig.quickPrevious().reference;
- assert.deepEqual(Object.keys(ref).sort(),['high','note','partial','session','snapshot']);
+ assert.deepEqual(Object.keys(ref).sort(),['displayMode','high','note','partial','session','snapshot']);
  assert.equal(rig.clipReference(),null);
  assert.equal(JSON.stringify(rig.json()).includes('quickPrevious'),false);
- const current={session:rig.state().sessionId,note:ref.note,snapshot:ref.snapshot,scope:''};
+ const current={session:rig.state().sessionId,note:ref.note,snapshot:ref.snapshot,scope:'',displayMode:ref.displayMode};
  assert.equal(rig.quickPreviousText(ref,{...current,session:ref.session},'target:center'),'');
  assert.equal(rig.quickPreviousText(ref,{...current,note:'C4'},'target:center'),'');
  assert.match(rig.quickPreviousText(ref,{...current,scope:'partial'},'target:center'),/直接比べない/);
  assert.match(rig.quickPreviousText(ref,{...current,snapshot:{...ref.snapshot,duration_s:ref.snapshot.duration_s+.1}},'target:center'),/直接比べない/);
  assert.match(rig.quickPreviousText(ref,{...current,snapshot:{...ref.snapshot,estimator:'different'}},'target:center'),/直接比べない/);
  assert.match(rig.quickPreviousText(ref,{...current,snapshot:{...ref.snapshot,uncertain:true}},'target:center'),/十分に測れず/);
+ assert.equal(ref.displayMode,'visible');
+ for(const mode of ['visible','hidden']){
+  assert.match(rig.quickPreviousText({...ref,displayMode:mode},{...current,displayMode:mode},'target:center'),/上達は判断できません/);
+ }
+ assert.match(rig.quickPreviousText(ref,{...current,displayMode:'hidden'},'target:center'),/音程表示の設定が異なる.*直接比べない/);
+ for(const mode of [null,undefined,'unknown']){
+  assert.match(rig.quickPreviousText(ref,{...current,displayMode:mode},'target:center'),/条件が分からない.*直接比べない/);
+  assert.match(rig.quickPreviousText({...ref,displayMode:mode},current,'target:center'),/条件が分からない.*直接比べない/);
+ }
+ // The display setting is captured at recording start, not at review time.
+ e('quickRepeat').onclick();e('guideFeedback').value='hidden';e('guideFeedback').change();
+ const hiddenRepeat=e('quickStart').onclick();releaseMic();await hiddenRepeat;
+ assert.equal(rig.state().mode,'hidden');
+ await end();e('guideFeedback').value='visible';e('guideFeedback').change();
+ await e('quickCheck').onclick();
+ assert.match(e('quickPreviousResult').textContent,/音程表示の設定が異なる.*直接比べない/);
+ assert.match(e('quickHistoryScope').textContent,/音程表示：なし/);
 
  e('quickFocus').value='target:center';e('quickFocus').onchange();
  assert.match(e('quickPreviousResult').textContent,/前回の参考値.*目標音/);
