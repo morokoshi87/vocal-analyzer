@@ -510,6 +510,32 @@ async function end(){
  e('quickNote').value='A3';e('quickHigher').onclick();assert.equal(e('planNote').value,'D4');
  await e('quickStart').onclick();assert.equal(e('planNote').value,'D4');assert.equal(e('planIntent').value,'vibrato');assert.equal(mic,externalPeriodMic);
 
+ // A distinct continuous two-note exercise shares the two-note controls
+ // but must not invent an interval or advanced glide target plan.
+ e('quickMode').value='glide';e('quickMode').change();
+ assert.equal(e('quickPairPane').hidden,false);assert.match(e('quickPairInstruction').textContent,/息を切らずに/);
+ const externalGlideMic=mic;await e('quickPairStart').onclick();assert.equal(mic,externalGlideMic);assert.equal(e('planNote').value,'D4');
+ e('planEnabled').checked=false;e('planEnabled').change();
+ e('quickPairNote1').value='A3';e('quickPairNote2').value='A3';await e('quickPairStart').onclick();
+ assert.equal(mic,externalGlideMic);assert.match(e('quickPairStatus').textContent,/高さの違う/);
+ e('quickPairNote2').value='C4';
+ let phaseGlide=0;for(let i=0;i<pcm.length;i++){const t=i/sr,f=220*2**(300*Math.max(0,Math.min(1,(t-.6)/.65))/1200);phaseGlide+=2*Math.PI*f/sr;pcm[i]=t>.1&&t<1.9?.16*Math.sin(phaseGlide):0;}
+ const gStart=e('quickPairStart').onclick();releaseMic();await gStart;assert.equal(e('quickMode').disabled,true);
+ assert.ok(!rig.state().sessionMeta.practicePlan&&!rig.state().sessionMeta.intervalPracticePlan&&!rig.state().sessionMeta.glidePracticePlan);
+ await end();await e('quickPairCheck').onclick();
+ assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/録音時の見本音：A3 → C4.*半音上がりました/s);
+ assert.match(e('quickPairScope').textContent,/前後の測れなかった部分/);assert.match(e('quickPairResult').textContent,/端の高さ（参考）/);assert.ok(!rig.state().analysis.glideObservation);
+ const beforeGlideRepeat=mic,glideBlob=rig.currentBlob();
+ e('quickPairHigher').onclick();assert.match(e('quickPairResult').textContent,/A3 → C4/);
+ e('quickPairRepeat').onclick();assert.equal(e('quickPairNote1').value,'A3');assert.equal(e('quickPairNote2').value,'C4');
+ assert.equal(mic,beforeGlideRepeat);assert.equal(rig.currentBlob(),glideBlob);
+ e('quickMode').value='interval';e('quickMode').change();assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairCheck').disabled,true);
+ e('quickMode').value='glide';e('quickMode').change();assert.equal(e('quickPairResultPanel').hidden,false);
+ await e('guideAnalyze').onclick();assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairCheck').disabled,false);
+ assert.equal(JSON.stringify(rig.json()).includes('quickGlideTrial'),false);
+ assert.equal(JSON.stringify([...storage]),iStorage);
+ console.log('PASS quick glide UI: shared controls, incompatible goal refused, no fake plan, exact recorded seen notes, same recording reference, no save/analysis mutation, modes isolated');
+
  console.log('PASS quick periodic UI: exclusive exercise, real FM, rate/width, recorded reference, no numeric goal, hold no oscillation, context link and privacy');
  console.log('PASS quick two-note UI: exclusive modes, all observed intervals, hold continuous sound, captured goal, repeat, no storage and advanced goal preserved');
  console.log('PASS quick practice: note shifts, conflicts, real recording/reanalysis, plain result, no storage');

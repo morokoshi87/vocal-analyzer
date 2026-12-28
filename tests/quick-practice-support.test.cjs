@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const between=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x+1);assert.ok(x>=0&&y>x);return html.slice(x,y)};
 const {analyzePCM}=require('./reanalyze.cjs'),{measureTargetPractice}=require('./target-practice-probe.cjs'),{measureIntervalPractice}=require('./interval-practice-probe.cjs'),{measureCycles}=require('./periodic-cycle-probe.cjs');
-const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicText,periodicScope,periodicSnap}=new Function([
+const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints}=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),
  between('// BEGIN CLIP TARGET SNAPSHOT','// END CLIP TARGET SNAPSHOT'),
  between('// BEGIN QUICK PRACTICE SUPPORT','// END QUICK PRACTICE SUPPORT'),
@@ -15,7 +15,11 @@ const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,interval
  between('// BEGIN PERIODIC PRACTICE','// END PERIODIC PRACTICE'),
  between('// BEGIN CLIP PERIODIC SNAPSHOT','// END CLIP PERIODIC SNAPSHOT'),
  between('// BEGIN QUICK PERIODIC SUPPORT','// END QUICK PERIODIC SUPPORT'),
- 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot}'
+ between('// BEGIN GLIDE OBSERVATION','// END GLIDE OBSERVATION'),
+ between('// BEGIN TARGET PRACTICE','// END TARGET PRACTICE'),
+ between('// BEGIN CLIP GLIDE SNAPSHOT','// END CLIP GLIDE SNAPSHOT'),
+ between('// BEGIN QUICK GLIDE SUPPORT','// END QUICK GLIDE SUPPORT'),
+ 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints}'
 ].join('\n'))();
 const sr=12000,pcm=(kind)=>Float32Array.from({length:4*sr},(_,i)=>{
  const t=i/sr,amp=kind==='quiet'?.001:kind==='noise'&&(t<.9||t>3.1)?.035: t>=.9&&t<3.1?.12:0;
@@ -135,3 +139,54 @@ const disagreement={...slow.s,crest:{...slow.s.crest,rate_hz:4.4},trough:{...slo
  assert.match(periodicText({...slow.s,warning:'別周期候補あり'},'rate','A3','selected'),/保留/);
 assert.equal(periodicSelect({duration:3,periodicMotion:[{start_s:0,end_s:4,rate_hz:5,depth_cent:50}]}).range,null);
 console.log('PASS quick periodic: single candidate, no best fit, speed and width distinct, fast-width/uncertain/multi-candidate/quiet holds, both measurement bases and no technique/quality claim');
+
+// Complete, independent all-pitch span; fixed elementary glides only.
+function glidePCM(kind){
+ let phase=0;
+ return Float32Array.from({length:3.4*sr},(_,i)=>{
+  const t=i/sr,u=Math.max(0,Math.min(1,(t-1.1)/.7));
+  let c=kind==='steady'?0:kind==='jump'?(t<1.45?0:300):300*u;
+  if(kind==='down')c=300-c;
+  if(kind==='return')c=300*Math.sin(Math.PI*u);
+  if(kind==='periodic')c+=65*Math.sin(2*Math.PI*4.5*t);
+  let a=t>=.3&&t<3?.12:0;
+  if(kind==='quiet')a*=.01;
+  if(kind==='gap'&&t>1.35&&t<1.6)a=0;
+  if(kind==='quietEdge'&&t<.28)a=.0047;
+  if(kind==='noisyEdge'&&t<.28)return .035*Math.sin(i*i*12.3921);
+  phase+=2*Math.PI*220*2**(c/1200)/sr;return a*Math.sin(phase);
+ });
+}
+for(const kind of ['up','down']){
+ const a=analyzePCM(glidePCM(kind),sr),p=glideSelect(a);
+ assert.equal(p.reason,'selected',kind+': '+JSON.stringify(p));
+ assert.ok(a.frames.filter(f=>f.f>0).every(f=>f.t>=p.range.start_s&&f.t<=p.range.end_s));
+ const before=JSON.stringify(a),s=glideSnap(a,p);assert.equal(JSON.stringify(a),before);
+ assert.ok(s&&!s.warning,JSON.stringify(s));
+ assert.ok(Math.abs(s.change_cent-(kind==='up'?300:-300))<5);assert.ok(Math.abs(s.duration_ms-560)<30);
+ const msg=glideText(s,pairPlan,p.reason);assert.match(msg,/録音時の見本音：A3 → E4/);
+ assert.match(msg,kind==='up'?/半音上がりました/:/半音下がりました/);
+ assert.match(msg,/中央80%/);assert.match(msg,/技法の良否/);assert.match(glideScope(p),/前後の測れなかった部分/);
+ assert.equal(s.note_origin,'none');
+}
+for(const kind of ['steady','jump','return','periodic','quiet','gap','quietEdge','noisyEdge']){
+ const a=analyzePCM(glidePCM(kind),sr),p=glideSelect(a),s=glideSnap(a,p),msg=glideText(s,pairPlan,p.reason);
+ assert.match(msg,/今回は音の移動の大きさ・時間を十分に測れませんでした/,kind+': '+JSON.stringify(s));
+ assert.doesNotMatch(msg,/高さの変化：約|移動の時間：約/);
+}
+const g=analyzePCM(glidePCM('up'),sr);
+assert.equal(glideSelect({...g,inputSupport:null}).range,null);
+assert.equal(glideSelect({...g,inputSupport:{...g.inputSupport,missing_run_count:g.inputSupport.missing_runs.length+1}}).range,null);
+const gSel=glideSelect(g),gSnap=glideSnap(g,gSel);
+assert.match(glideText({...gSnap,warning:'別周期候補あり'},pairPlan,'selected'),/音の高さを一つに絞れない/);
+console.log('PASS quick glide: no target selection, all pitches, signed width/time, conservative gap/jump/reversal/periodic/noise/quiet holds, no plan mutation');
+
+const named={first_note:'A3',second_note:'C4'},ends=glideEndpoints(g,gSel,named);
+assert.ok(ends.every(s=>s.measured&&!s.uncertain&&!s.prospective));
+assert.ok(ends.every(s=>Math.abs(s.center_cent)<5&&s.duration_s===.3));
+assert.match(glideText(gSnap,named,'selected',ends),/端の高さ（参考）.*はじめの0.3秒：.*おわりの0.3秒：/s);
+const wrong=glideEndpoints(g,gSel,{first_note:'A4',second_note:'C4'});
+assert.equal(wrong[0].uncertain,true);assert.equal(wrong[1].uncertain,false);
+assert.match(glideText(null,named,'selected',wrong),/移動の大きさ・時間を十分に測れません.*はじめの0.3秒：測定保留.*おわりの0.3秒：.*途中の移動/s);
+assert.doesNotMatch(glideText(null,named,'selected',wrong),/移動の時間：約/);
+assert.equal(glideEndpoints(g,{range:null},named),null);
