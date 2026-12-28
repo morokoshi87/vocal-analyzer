@@ -39,8 +39,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Ensure FFmpeg is installed
+      - name: Ensure FFmpeg only for shards that may decode audio
         run: |
+          if [ "$(node scripts/run-node-regression.cjs --requires-ffmpeg ${{ matrix.shard }}/3)" = false ]; then
+            echo "All selected Node tests are audited FFmpeg-free; no installation needed."
+            exit 0
+          fi
           if ! command -v ffmpeg || ! command -v ffprobe; then
             sudo apt-get update
             sudo apt-get install -y ffmpeg

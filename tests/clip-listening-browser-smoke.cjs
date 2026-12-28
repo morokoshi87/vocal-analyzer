@@ -114,11 +114,20 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#clipPinMeasured').isEnabled(),true);
   await page.locator('#clipPinMeasured').click();assert.match(await page.locator('#clipMeasurementStatus').innerText(),/参照A：A3/);
   assert.match(await page.locator('#clipMeasurementHeading').innerText(),/A\/B計測要約/);assert.equal(await page.locator('#clipMeasurementHelp').evaluate(e=>e.open),false);
+  const beforeFocus=await page.evaluate(()=>localStorage.length);
+  await page.locator('#clipFocusPanel > summary').click();
+  await page.locator('#clipFocusSelect').selectOption('target:center');
+  assert.match(await page.locator('#clipFocusStatus').innerText(),/同じ録音内/);
+  assert.match(await page.locator('#clipFocusStatus').innerText(),/次の試行/);
+  assert.match(await page.locator('#guideFocusHint').innerText(),/目標との高さの差/);
+  assert.equal(await page.evaluate(()=>localStorage.length),beforeFocus);
+
 
   assert.match(await page.locator('#clipRefStatus').innerText(),/現在の録音/);
   const countBefore=await page.evaluate(()=>window.__testStarts.length);
   await page.locator('#start').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('測定中'));
   assert.equal(await page.locator('#clipRefPlay').isEnabled(),false);
+  assert.equal(await page.locator('#clipFocusSelect').isEnabled(),false);
   await page.waitForTimeout(1600);await page.locator('#stop').click();
   await page.waitForFunction(()=>document.querySelector('#exportStatus').textContent.includes('保存可能'));
   assert.match(await page.locator('#clipRefStatus').innerText(),/以前の録音/);
@@ -134,6 +143,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#targetClipCompare').click();
   const comparison=await page.locator('#clipMeasurementStatus').innerText();
   assert.match(comparison,/参照A：A3/);assert.match(comparison,/現在B：A3/);assert.match(comparison,/比較保留/);assert.match(comparison,/目標との差が大きい/);
+  assert.match(await page.locator('#clipFocusStatus').innerText(),/観測の注意あり/);assert.doesNotMatch(await page.locator('#clipFocusStatus').innerText(),/参照A：/);
   // Both measurements retained independently; the actual two recordings have
   // intentionally different F0. No claim that different-pitch B is better.
   assert.match(comparison,/中央値 \+?[0-9.]+ cent/);
@@ -196,14 +206,15 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   const gb=await page.locator('#clipMeasurementStatus').innerText();
   assert.match(gb,/参照A：音程移動/);assert.match(gb,/現在B：音程移動/);assert.match(gb,/符号付き幅 -([23][0-9]{2})\.[0-9]cent/);
   assert.match(gb,/移動方向.*異なります/);
+  await page.locator('#clipFocusSelect').selectOption('glide:time');assert.match(await page.locator('#clipFocusStatus').innerText(),/A\/Bの比較を保留/);
   // Check the new controls and summary in narrow mobile-size layouts
   // without using the user's physical device or a real microphone.
   for(const width of [390,360]){
    await page.setViewportSize({width,height:844});
-   for(const id of ['guideCompare','glideClipCompare','clipUseGlide','clipPinGlide','clipMeasurementStatus']){
+   for(const id of ['guideCompare','glideClipCompare','clipUseGlide','clipPinGlide','clipMeasurementStatus','clipFocusPanel','clipFocusSelect','clipFocusStatus']){
     const bounds=await page.locator('#'+id).evaluate(e=>({left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right,visible:e.getBoundingClientRect().width>0,scroll:e.scrollWidth,client:e.clientWidth}));
     assert.ok(bounds.visible&&bounds.left>=-1&&bounds.right<=width+1,id+' clipped horizontally at '+width+': '+JSON.stringify(bounds));
-    if(id==='clipMeasurementStatus')assert.ok(bounds.scroll<=bounds.client+1,'summary horizontal overflow '+width);
+    if(['clipMeasurementStatus','clipFocusStatus'].includes(id))assert.ok(bounds.scroll<=bounds.client+1,'summary horizontal overflow '+width);
    }
   }
   const nG=await page.evaluate(()=>window.__testStarts.length);
@@ -234,6 +245,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await intervalRecording();
   const ib=await page.locator('#clipMeasurementStatus').innerText();assert.match(ib,/参照A：2音比較/);assert.match(ib,/現在B：2音比較/);
   assert.match(ib,/同方向に大きくずれている/);assert.match(ib,/比較保留/);
+  await page.locator('#clipFocusSelect').selectOption('interval:spacing');assert.match(await page.locator('#clipFocusStatus').innerText(),/観測の注意あり/);
   const nI=await page.evaluate(()=>window.__testStarts.length);
   await page.locator('#clipRefPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();
   await page.locator('#clipPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();

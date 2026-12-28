@@ -11,6 +11,11 @@ function inventory(dir=path.join(root,'tests')){
 }
 // Scheduling hints from a full GitHub Actions run, never used to omit tests.
 const weights=require('./ci-regression-weights.json');
+// Audited current Node entrypoints that do not invoke external FFmpeg.
+// Unknown additions conservatively require it until verified.
+const ffmpegFree=new Set(require('./ci-node-no-ffmpeg.json'));
+function requiresFFmpeg(list){return list.some(f=>!ffmpegFree.has(f))}
+
 function weight(file,hints=weights){const n=hints[file];return Number.isFinite(n)&&n>0?n:500}
 function shard(list,index,total,hints=weights){
  if(!Number.isInteger(index)||!Number.isInteger(total)||total<1||index<0||index>=total||total>list.length)throw Error('Invalid regression shard');
@@ -23,8 +28,9 @@ function shard(list,index,total,hints=weights){
 if(require.main===module){
  const args=process.argv.slice(2),list=inventory();
  if(args[0]==='--list'){console.log(list.join('\n'));process.exit(0)}
- if(args.length!==0&&!(args.length===2&&args[0]==='--shard'&&/^\d+\/\d+$/.test(args[1])))throw Error('Usage: node scripts/run-node-regression.cjs [--list | --shard 0/3]');
+ if(args.length!==0&&!(args.length===2&&['--shard','--requires-ffmpeg'].includes(args[0])&&/^\d+\/\d+$/.test(args[1])))throw Error('Usage: node scripts/run-node-regression.cjs [--list | --shard 0/3 | --requires-ffmpeg 0/3]');
  const [index,total]=args.length?args[1].split('/').map(Number):[0,1],chosen=shard(list,index,total);
+ if(args[0]==='--requires-ffmpeg'){console.log(requiresFFmpeg(chosen)?'true':'false');process.exit(0)}
  console.log(`NODE REGRESSION shard ${index}/${total}: ${chosen.length}/${list.length} tests`);
  const started=Date.now();
  for(const file of chosen){
@@ -35,4 +41,4 @@ if(require.main===module){
  }
  console.log(`PASS shard ${index}/${total} ${chosen.length}/${list.length} tests in ${Date.now()-started}ms`);
 }
-module.exports={inventory,shard,weight};
+module.exports={inventory,shard,weight,requiresFFmpeg};
