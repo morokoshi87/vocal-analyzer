@@ -3684,7 +3684,7 @@ function historyBackupControls(){
  $('backupRestore').disabled=busy||!current?.entries?.length;
 }
 function refreshHistoryOverview(){
- const summary=historyBackupSummary(localStorage);
+ let summary;try{summary=historyBackupSummary(localStorage)}catch{summary=Object.fromEntries(Object.keys(HISTORY_BACKUP_KINDS).map(k=>[k,{count:null,latest:null}]))}
  for(const [key,{count,latest}] of Object.entries(summary)){
   $('backupSummary-'+key).textContent=count===null?'読み込み不可':count+'件'+(latest?' / 最終保存 '+new Date(latest).toLocaleString('ja-JP'):'');
  }
@@ -3730,11 +3730,11 @@ $('backupRestore').onclick=()=>{
  if(guideBusy()||historyBackupLoading||!historyBackupDraft)return;
  const key=$('backupKind').value,kind=HISTORY_BACKUP_KINDS[key];
  if(!Object.hasOwn(HISTORY_BACKUP_KINDS,key)||!historyBackupDraft.histories[key]?.entries.length)return;
- try{
-  const result=historyBackupRestore(localStorage,historyBackupDraft,key);
-  kind.refresh();if(!$('historyOverviewPanel').open)refreshHistoryOverview();
-  $('backupStatus').textContent=kind.label+'：'+result.added+'件追加、重複 '+result.skipped+'件はスキップ。他の種類は変更していません。';
- }catch(e){$('backupStatus').textContent='復元できません：'+e.message+'（既存履歴を保持）';refreshHistoryOverview()}
+ let result;
+ try{result=historyBackupRestore(localStorage,historyBackupDraft,key)}
+ catch(e){$('backupStatus').textContent='復元できません：'+e.message+'（既存履歴を保持）';refreshHistoryOverview();return}
+ $('backupStatus').textContent=kind.label+'：'+result.added+'件追加、重複 '+result.skipped+'件はスキップ。他の種類は変更していません。';
+ try{kind.refresh();if(!$('historyOverviewPanel').open)refreshHistoryOverview()}catch{$('backupStatus').textContent+=' 一覧が更新できないため再読込してください。'}
 };
 window.addEventListener('storage',e=>{if(e.key===null||Object.values(HISTORY_BACKUP_KINDS).some(k=>k.key===e.key))refreshHistoryOverviewIfOpen()});
 historyBackupPreview();$('historyOverviewPanel').backupReady=true;

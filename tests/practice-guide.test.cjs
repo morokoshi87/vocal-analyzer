@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'),script=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)][0][1];
 const ctx=new Proxy({}, {get(o,k){return o[k]??(()=>{})},set(o,k,v){o[k]=v;return true}});
-let downloaded=null,downloadName=null,writeFailure=false;
+let downloaded=null,downloadName=null,writeFailure=false,readFailure=false;
 const el=id=>({id,value:'',disabled:false,checked:false,textContent:'',innerHTML:'',style:{},children:[],files:[],width:800,height:300,clientWidth:800,clientHeight:300,
  listeners:{},addEventListener(k,f){(this.listeners[k]??=[]).push(f)},removeEventListener(){},change(){this.onchange?.();for(const f of this.listeners.change??[])f()},
  getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:300,left:0,top:0}),replaceChildren(){this.children=[];this.value=''},append(...items){this.children.push(...items);if(this.children.length===1&&items[0].value)this.value=items[0].value},appendChild(e){this.append(e)},
@@ -12,7 +12,7 @@ const el=id=>({id,value:'',disabled:false,checked:false,textContent:'',innerHTML
 const ids=[...html.matchAll(/id="([^"]+)"/g)].map(m=>m[1]),els=new Map(ids.map(id=>[id,el(id)])),e=id=>{assert.ok(els.has(id),'unknown ID '+id);return els.get(id)};
 for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',rangeTolerance:'50',rangeMinimum:'1',rangePracticeTolerance:'50',rangePracticeMinimum:'1',planNote:'A3',planIntent:'direct',guideFeedback:'visible',guideTask:'steady',backupKind:'steady',markerType:'フォール',motionLayer:'periodic'}))e(id).value=val;
 const doc={getElementById:e,createElement:el,addEventListener(){},querySelectorAll(){return []},body:el('body'),documentElement:el('html')};
-const storage=new Map(),localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>{if(writeFailure)throw Error('quota');storage.set(k,v)}};
+const storage=new Map(),localStorage={getItem:k=>{if(readFailure)throw Error('storage unavailable');return storage.get(k)??null},setItem:(k,v)=>{if(writeFailure)throw Error('quota');storage.set(k,v)}};
 let mic=0,micFailure=false,decodeFailure=false,releaseMic=null,now=0,recorder=null;
 const sr=12000,pcm=Float32Array.from({length:2*sr},(_,i)=>.16*Math.sin(2*Math.PI*220*i/sr));
 const track={readyState:'live',getSettings:()=>({sampleRate:sr}),stop(){}},stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
@@ -170,6 +170,7 @@ async function end(){
  storage.delete(rig.kinds.interval.key);writeFailure=true;const quotaBefore=JSON.stringify([...storage]);e('backupKind').value='interval';e('backupRestore').onclick();assert.match(e('backupStatus').textContent,/quota/);assert.equal(JSON.stringify([...storage]),quotaBefore);writeFailure=false;
  e('backupRestore').onclick();assert.deepEqual(rig.backup(localStorage),all);
  const raw=storage.get(rig.kinds.glide.key);storage.set(rig.kinds.glide.key,'wrong JSON');e('backupRefresh').onclick();assert.equal(e('backupSummary-glide').textContent,'読み込み不可');e('backupExport').onclick();assert.match(e('backupStatus').textContent,/バックアップできません/);storage.set(rig.kinds.glide.key,raw);
+ readFailure=true;e('backupRefresh').onclick();for(const k of Object.keys(rig.kinds))assert.equal(e('backupSummary-'+k).textContent,'読み込み不可');e('backupExport').onclick();assert.match(e('backupStatus').textContent,/storage unavailable/);readFailure=false;e('backupRefresh').onclick();
  e('backupFile').files=[{size:17*1024*1024,text:async()=>{throw Error('must not read')}}];await e('backupFile').onchange();assert.equal(e('backupRestore').disabled,true);assert.match(e('backupStatus').textContent,/16MB/);
  let finishOld; e('backupFile').files=[{size:10,text:()=>new Promise(resolve=>{finishOld=resolve})}];const oldRead=e('backupFile').onchange();assert.equal(e('backupRestore').disabled,true);
  e('backupFile').files=[{size:10,text:async()=>'{bad'}];await e('backupFile').onchange();finishOld(allBytes);await oldRead;assert.equal(e('backupRestore').disabled,true);
