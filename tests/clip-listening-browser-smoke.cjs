@@ -151,6 +151,21 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(savedSingle[0].measurement.task.start_s>0,true);
   assert.deepEqual(Object.keys(savedSingle[0]).sort(),['condition_key','estimator','id','measurement','plan_matched','saved_at','session_id'].sort());
   assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
+  const savedSingleRaw=await page.evaluate(()=>localStorage.getItem('vocal-analyzer-practice-history-v1'));
+  await page.locator('#quickHistoryOpen').click();
+  assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),true);
+  assert.equal(await page.locator('#quickHistoryKind').inputValue(),'single');
+  assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/あ・3秒・検出区間.*A3/);
+  assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/最近1件（全1件）/);
+  assert.match(await page.locator('#quickHistoryViewEntries').innerText(),/目標音.*調べた時間/s);
+  assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),beforeSaveMic);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-practice-history-v1')),savedSingleRaw);
+  for(const id of ['quickHistoryView','quickHistoryKind','quickHistoryGroup','quickHistoryViewEntries','quickHistoryViewClose']){
+   const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
+   assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));}
+  await page.locator('#quickHistoryViewClose').click();
+  assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),false);
   await page.evaluate(()=>{localStorage.clear();refreshHistory()}); // isolate following privacy probes
   await page.evaluate(()=>window.__syntheticContext?.close());
   // A quieter independent single-note recording; retry uses this same blob,
@@ -236,6 +251,15 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   const savedPair=await page.evaluate(()=>readIntervalHistory(localStorage));
   assert.equal(savedPair.length,1);assert.equal(savedPair[0].condition_key,'あ・各1秒');assert.equal(savedPair[0].target_origin,'prospective_matched');
   assert.equal(await page.evaluate(()=>window.__syntheticCount),pairMic);
+  const savedPairRaw=await page.evaluate(()=>localStorage.getItem('vocal-analyzer-interval-practice-history-v1'));
+  await page.locator('#quickPairHistoryOpen').click();
+  assert.equal(await page.locator('#quickHistoryKind').inputValue(),'interval');
+  assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/あ・各1秒.*A3 → E4/);
+  assert.match(await page.locator('#quickHistoryViewEntries').innerText(),/1音目.*2音目.*調べた時間/s);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-interval-practice-history-v1')),savedPairRaw);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),pairMic);
+  assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
+  await page.locator('#quickHistoryViewClose').click();
   await page.evaluate(()=>{localStorage.clear();refreshIntervalHistory()});
   for(const id of ['quickPairPane','quickPairNote1','quickPairNote2','quickPairTone1','quickPairTone2','quickPairLower','quickPairHigher','quickPairStart','quickPairStop','quickPairCheck','quickPairResultPanel']){
    const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
@@ -390,8 +414,25 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
 
 
 
+  // Preserve actual saved test recordings' aggregate history only; verify
+  // a fresh page can read both exact historical groups without touching storage.
+  await page.evaluate(({single,pair})=>{localStorage.setItem('vocal-analyzer-practice-history-v1',single);localStorage.setItem('vocal-analyzer-interval-practice-history-v1',pair)},{single:savedSingleRaw,pair:savedPairRaw});
   await page.reload();
   assert.equal(await page.locator('#quickPreviousResult').isVisible(),false);
+  await page.locator('#quickHistoryView > summary').click();
+  assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/A3/);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-practice-history-v1')),savedSingleRaw);
+  await page.locator('#quickHistoryKind').selectOption('interval');
+  assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/A3 → E4/);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-interval-practice-history-v1')),savedPairRaw);
+  // Corrupt data is reported, not erased or silently scored.
+  await page.evaluate(()=>{localStorage.setItem('vocal-analyzer-interval-practice-history-v1','bad');refreshQuickHistoryView()});
+  assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/読み込めません/);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-interval-practice-history-v1')),'bad');
+  await page.evaluate(()=>{localStorage.clear();refreshQuickHistoryView();refreshHistory();refreshIntervalHistory()});
+  assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/まだこの種類の記録はありません/);
+  await page.locator('#quickHistoryViewClose').click();
+  assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
   await page.setViewportSize({width:1280,height:720});
   await page.locator('#advancedWorkspace > summary').click();
   assert.equal(await page.locator('#start').isVisible(),true);

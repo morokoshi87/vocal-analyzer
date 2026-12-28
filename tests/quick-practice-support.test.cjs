@@ -260,11 +260,11 @@ console.log('PASS mic response only: 300 ms peak, nonfinite, low input, all mode
 // Shared optional quick history controls never write until click, never
 // accept a stale result, and reuse the advanced storage handler's outcome.
 {
- const elements=Object.fromEntries(['History','HistoryCondition','HistorySave','HistoryStatus','HistoryScope'].map(k=>['q'+k,{value:'',open:false,hidden:false,disabled:false,textContent:''}]));
- const el=k=>elements['q'+k];let state=null,busy=false,calls=[],fail=false;
- const api=new Function('$','guideBusy',between('// BEGIN QUICK HISTORY UI','// END QUICK HISTORY UI')+'\nreturn {refreshQuickHistory,bindQuickHistory}')(k=>elements[k],()=>busy);
+ const elements=Object.fromEntries(['History','HistoryCondition','HistorySave','HistoryStatus','HistoryScope','HistoryOpen'].map(k=>['q'+k,{value:'',open:false,hidden:false,disabled:false,textContent:''}]));
+ const el=k=>elements['q'+k];let state=null,busy=false,calls=[],fail=false,opened=[];
+ const api=new Function('$','guideBusy','openQuickHistoryView',between('// BEGIN QUICK HISTORY UI','// END QUICK HISTORY UI')+'\nreturn {refreshQuickHistory,bindQuickHistory}')(k=>elements[k],()=>busy,(kind,key)=>opened.push([kind,key]));
  const refresh=()=>api.refreshQuickHistory('q',state,busy,true);
- api.bindQuickHistory('q',()=>state,refresh,condition=>{calls.push(condition);return {ok:!fail,message:fail?'容量不足':'保存しました'}});
+ api.bindQuickHistory('q',()=>state,refresh,condition=>{calls.push(condition);return {ok:!fail,message:fail?'容量不足':'保存しました',group:'same-group'}});
  refresh();assert.equal(el('History').hidden,true);assert.equal(el('HistorySave').disabled,true);
  const first={};state=first;refresh();assert.equal(el('History').hidden,false);assert.equal(el('History').open,false);
  el('HistoryCondition').value=' あ・3秒 ';el('HistoryCondition').oninput();assert.equal(calls.length,0);
@@ -272,8 +272,47 @@ console.log('PASS mic response only: 300 ms peak, nonfinite, low input, all mode
  state={};el('HistorySave').onclick();assert.equal(calls.length,0);state=first;
  fail=true;el('HistorySave').onclick();assert.deepEqual(calls,[' あ・3秒 ']);assert.equal(el('HistoryStatus').textContent,'容量不足');assert.equal(el('HistorySave').disabled,false);
  fail=false;el('HistorySave').onclick();assert.equal(el('HistoryStatus').textContent,'保存しました');assert.equal(el('HistorySave').disabled,true);
+ assert.equal(el('HistoryOpen').hidden,false);el('HistoryOpen').onclick();assert.deepEqual(opened,[['single','same-group']]);
  el('HistorySave').onclick();assert.equal(calls.length,2);
- state={};refresh();assert.equal(el('HistorySave').disabled,false);assert.equal(el('HistoryStatus').textContent,'');
+ state={};el('HistoryOpen').onclick();assert.equal(opened.length,1);refresh();assert.equal(el('HistorySave').disabled,false);assert.equal(el('HistoryOpen').hidden,true);assert.equal(el('HistoryStatus').textContent,'');
  state=null;refresh();assert.equal(el('History').hidden,true);el('HistorySave').onclick();assert.equal(calls.length,2);
 }
 console.log('PASS quick history: explicit save, current result, busy guard, write failure, repeated click and next result isolation');
+
+// Quick history is a read-only view over the existing exact history groups.
+// Separate estimator/goal/phase conditions never merge just because labels
+// look alike. Older records cannot become a claim of certain pitch quality.
+{
+ const helpers=[
+ between('function historyGroupKey(','function historyEstimator('),
+ between('function historyGroups(','function historySummary('),
+ between('function intervalHistoryGroupKey(','function intervalHistoryId('),
+ between('function intervalHistoryGroups(','function intervalRepeatSummary('),
+ between('// BEGIN QUICK HISTORY VIEW','// END QUICK HISTORY VIEW')
+ ].join('\n');
+ const {parseNote}=require('./target-practice-probe.cjs');
+ const midi=f=>69+12*Math.log2(f/440),name=m=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
+ const h=new Function('name','midi','parseNote','PLAN_INTENTS',helpers+'\nreturn {groups:quickHistoryGroups,row:quickHistoryRow}')(name,midi,parseNote,{direct:'音を合わせる'});
+ const single=(id,date,estimator='config1')=>({id,saved_at:date,estimator,condition_key:'あ・3秒',plan_matched:true,measurement:{
+  task:{target_hz:220,intent:'direct'},whole:{start_s:.2,end_s:2.8,status:'measured',signed_median_cent:-18,coverage_pct:100,recovered_s:0,wide_or_discontinuous:false,large_jump_count:0}}});
+ const a=single('a','2026-12-27T00:00:00Z'),b=single('b','2026-12-28T00:00:00Z'),c=single('c','2026-12-29T00:00:00Z','config2');
+ const rows=h.groups('single',[a,b,c]);assert.equal(rows.length,2);
+ assert.deepEqual(rows.map(r=>r.entries.map(e=>e.id)),[['c'],['b','a']]);
+ assert.match(rows[0].label,/あ・3秒.*A3.*別の測定設定 1/);
+ assert.match(rows[1].label,/別の測定設定 2/);
+ assert.match(h.row('single',a),/目標音より約 0.18 半音低い.*2.6秒/s);
+ for(const change of [{coverage_pct:79},{recovered_s:.01},{wide_or_discontinuous:true},{large_jump_count:1},{signed_median_cent:600}]){
+  const q={...a,measurement:{...a.measurement,whole:{...a.measurement.whole,...change}}};assert.match(h.row('single',q),/保留/);assert.doesNotMatch(h.row('single',q),/半音/);
+ }
+ assert.match(h.row('single',{...a,measurement:{...a.measurement,whole:{...a.measurement.whole,status:'insufficient'}}}),/十分に測れなかった/);
+ const note={target_hz:220,start_s:.1,end_s:1.3,error_cent:12,spread90_cent:5,coverage_pct:100,large_jump_count:0,lower_period_reference_count:0,periodic_reference_count:0};
+ const pair={id:'pair',saved_at:a.saved_at,condition_key:'あ・各1秒',estimator:'config1',phase:'whole',target_origin:'prospective_matched',first:note,second:{...note,target_hz:329.6275569128699,start_s:2,end_s:3,error_cent:-8}};
+ assert.match(h.groups('interval',[pair])[0].label,/A3 → E4/);
+ assert.match(h.row('interval',pair),/1音目：目標音より約 0.12 半音高い.*2音目：目標音より約 0.08 半音低い/s);
+ const middle={...pair,id:'middle',phase:'middle'};assert.equal(h.groups('interval',[pair,middle]).length,2);assert.match(h.row('interval',middle),/0.6秒.*0.5秒/);
+ for(const change of [{coverage_pct:79},{periodic_reference_count:1},{lower_period_reference_count:null},{periodic_reference_count:null}]){
+  assert.match(h.row('interval',{...pair,second:{...pair.second,...change}}),/保留/);
+ }
+ assert.match(h.row('interval',{...pair,second:{...pair.second,error_cent:null}}),/十分に測れなかった/);
+}
+console.log('PASS read-only quick history: exact groups, latest order, plain note values, insufficient/caution and phase separation');
