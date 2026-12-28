@@ -17,7 +17,7 @@ const block=k=>between('// BEGIN '+k,'// END '+k);
 // a separately maintained translation or handwritten reproduction of advice.
 const app=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),block('PERIODIC PRACTICE'),
- ...['CLIP TARGET SNAPSHOT','CLIP PERIODIC SNAPSHOT','CLIP GLIDE SNAPSHOT','CLIP INTERVAL SNAPSHOT','PRACTICE NEXT FOCUS'].map(block),
+ ...['CLIP TARGET SNAPSHOT','CLIP PERIODIC SNAPSHOT','CLIP GLIDE SNAPSHOT','CLIP INTERVAL SNAPSHOT','PRACTICE NEXT FOCUS','QUICK PRACTICE SUPPORT'].map(block),
  `return {target:clipTargetSnapshot,periodic:clipPeriodicSnapshot,render(key,a,b,sameRecording){
  const nodes={clipFocusSelect:{value:key},clipFocusStatus:{},guideFocusHint:{}},$=id=>nodes[id];
  const recordedBlob={},clipReference=a?{measurement:a,blob:sameRecording?recordedBlob:{}}:null,clipState=null,guideBusy=()=>false;
@@ -25,8 +25,26 @@ const app=new Function([
  refreshClipFocus(b?.kind?null:b,b?.kind==='periodic'?b:null,b?.kind==='glide'?b:null,b?.kind==='interval'?b:null);
  const x=practiceNextFocus(key,a,b,sameRecording);
  return {status:x.status,text:nodes.clipFocusStatus.textContent,guide_hint:nodes.guideFocusHint.textContent};
+ },renderQuick(key,note,analysis,snapshot,labels,disclaimer){
+ const nodes={},$=id=>nodes[id]??(nodes[id]={});
+ $('quickFocus').value=key;
+ const sessionId='local-replay',recordedBlob={},offlineResult=analysis,quickOperation='',quickMessage='',quickPrevious=null,running=false;
+ const quickResultState={session:sessionId,analysis,snapshot,note,scope:'',proposal:quickDetectedRange(analysis,snapshot)};
+ const guideBusy=()=>false,quickPlan=()=>({}),quickResultValid=()=>true;
+ ${between('function quickObservedValue(','function quickSetNote(').trim()}
+ refreshQuickPractice();
+ const controls=['quickListen','quickUseDetected','quickRetryHigh','quickRepeat'].filter(id=>!$(id).hidden&&!$(id).disabled).map(id=>labels[id]);
+ const state=practiceNextFocus(key,null,snapshot).status;
+ return {status:state,text:$('quickResult').textContent,guide_hint:[...controls,
+  !$('quickSensitivityNote').hidden?$('quickSensitivityNote').textContent:'',disclaimer].filter(Boolean).join('\\n')};
  }}`
 ].join('\n'))();
+const quickLabels=Object.fromEntries(['quickListen','quickUseDetected','quickRetryHigh','quickRepeat'].map(id=>{
+ const label=html.match(new RegExp('<button id="'+id+'"[^>]*>([^<]+)</button>'))?.[1];
+ if(!label)throw Error('Quick button unavailable');return [id,label];
+}));
+const quickDisclaimer=between('<div id="quickResultPanel"','</section>').match(/<small>(1半音[^<]*)<\/small>/)?.[1];
+if(!quickDisclaimer)throw Error('Quick disclosure unavailable');
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(v)&&!/[\s]/.test(v);
 const inside=(base,p)=>p===base||p.startsWith(base+path.sep);
@@ -55,7 +73,7 @@ function makeSnapshot(analysis,row){
   // Original data's instructed note is externally declared for this review,
   // not a prospective plan recorded in this app.
   analysis.targetPractice=measureTargetPractice(analysis.frames,{...whole,target_hz,intent:row.intent,hop_s:analysis.hopSamples/analysis.sampleRate});
-  return {snapshot:app.target(analysis,whole),range:whole};
+  return {snapshot:app.target(analysis,whole),range:whole,analysis};
  }
  // Blind stimulus was selected first. Only actual app candidates are used.
  // Selection is deterministic: longest wholly contained candidate, earliest tie.
@@ -69,11 +87,12 @@ function makeSnapshot(analysis,row){
 }
 function validateRow(r){
  const keys=['case_id','singer_group','source_group','split','task','stratum','focus_key','context','target_note','intent','file','start_s','end_s','gain','compare_original'];
- if(!exact(r,keys)||!id(r.case_id)||!id(r.singer_group)||!id(r.source_group)||!['development','holdout'].includes(r.split)||
+ if(!(exact(r,keys)||exact(r,[...keys,'surface']))||!id(r.case_id)||!id(r.singer_group)||!id(r.source_group)||!['development','holdout'].includes(r.split)||
   !['target','periodic'].includes(r.task)||!['representative','boundary'].includes(r.stratum)||typeof r.focus_key!=='string'||!Object.hasOwn(FOCUS,r.focus_key)||!FOCUS[r.focus_key].startsWith(r.task+':')||
   typeof r.context!=='string'||!r.context.trim()||r.context.length>500||typeof r.file!=='string'||
   !Number.isFinite(r.start_s)||!Number.isFinite(r.end_s)||r.start_s<0||r.end_s-r.start_s<.1||r.end_s-r.start_s>15||
   !Number.isFinite(r.gain)||r.gain<=0||r.gain>1||typeof r.compare_original!=='boolean'||r.compare_original&&r.gain===1)fail('Invalid preparation row');
+ if(Object.hasOwn(r,'surface')&&(r.surface!=='quick'||r.task!=='target'||r.intent!=='direct'||r.compare_original))fail('Quick study requires one direct target recording');
  if(r.task==='target'){
   if(typeof r.target_note!=='string'||!['steady','direct'].includes(r.intent)||!Number.isFinite(parseNote(r.target_note)))fail('Invalid target task');
  }else if(r.target_note!==null||r.intent!==null)fail('Periodic task must not invent a numeric goal');
@@ -103,7 +122,7 @@ function prepare(spec,sourceRoot,outRoot){
    const bfile=path.join(bd,'B.wav'),b=makeSnapshot(crop(p,bfile,r.start_s,r.end_s,r.gain),r);
    let a=null;const afile=path.join(bd,'A.wav');
    if(r.compare_original)a=makeSnapshot(crop(p,afile,r.start_s,r.end_s,1),r);
-   const rendered=app.render(r.focus_key,a?.snapshot,b.snapshot,false);
+   const rendered=r.surface==='quick'?app.renderQuick(r.focus_key,r.target_note,b.analysis,b.snapshot,quickLabels,quickDisclaimer):app.render(r.focus_key,a?.snapshot,b.snapshot,false);
    // The first-stage description excludes all app metrics, chosen focus,
    // strata, source identifiers, review groups and the actual cue.
    const task={task:r.task,context:r.context,target_note:r.target_note,intent:r.intent,
@@ -113,12 +132,12 @@ function prepare(spec,sourceRoot,outRoot){
    const presentation={app_version:version,app_html_sha256:appHash,focus_key:r.focus_key,
     app_status:rendered.status,focus_card:rendered.text,guide_hint:rendered.guide_hint,
     // Candidate ranges are post-blind, relative to played cropped input.
-    current_measurement_range:b.range,reference_measurement_range:a?.range??null};
+    current_measurement_range:b.range,reference_measurement_range:a?.range??null,...(r.surface?{surface:r.surface}:{})};
    save(path.join(cd,'presentation.json'),presentation);
    const m={case_id,singer_group:r.singer_group,source_group:r.source_group,split:r.split,task:r.task,stratum:r.stratum,repeat_of:null,material_sha256};
    const c={case_id,focus_key:r.focus_key,app_status:rendered.status,presentation_sha256:hash(fs.readFileSync(path.join(cd,'presentation.json')))};
    manifest.records.push(m);cues.records.push(c);
-   audit.push({case_id,source_sha256,source_file:r.file,start_s:r.start_s,end_s:r.end_s,gain:r.gain,compare_original:r.compare_original});
+   audit.push({case_id,source_sha256,source_file:r.file,start_s:r.start_s,end_s:r.end_s,gain:r.gain,compare_original:r.compare_original,...(r.surface?{surface:r.surface}:{})});
    built.set(case_id,{m,c,bd,cd});
   }
   for(const [case_id,r] of rows)if(Object.hasOwn(r,'repeat_of')){
@@ -148,7 +167,9 @@ function verifyPackage(root){
   const t=path.join(bd,'task.json'),b=path.join(bd,'B.wav'),a=path.join(bd,'A.wav'),p=path.join(cd,'presentation.json');
   const task=read(t),presentation=read(p);
   if(!exact(task,['task','context','target_note','intent','recording_relation'])||task.task!==r.task||
-   !exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range'])||
+   !(exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range'])||
+     (presentation.surface==='quick'&&r.task==='target'&&task.intent==='direct'&&!fs.existsSync(a)&&
+      exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range','surface'])))||
    presentation.app_version!==c.app_version||presentation.focus_key!==q.focus_key||presentation.app_status!==q.app_status)fail('Package metadata changed');
   const material_sha256=jsonHash({task_sha256:hash(bytes(t)),b:hash(bytes(b)),a:fs.existsSync(a)?hash(bytes(a)):null});
   if(material_sha256!==r.material_sha256||hash(bytes(p))!==q.presentation_sha256)fail('Package material changed');

@@ -108,3 +108,14 @@ node tests/practice-feedback-material.cjs /private/spec.json /private/source-wav
 node tests/practice-feedback-material.cjs verify /private/calibration-package
 ```
 実素材の開発校正12一次＋2再提示（既存の入力先・出所・合法性を確認）で生成＆照合に成功。単音は4代表例と同じ発声を低レベル化した4境界例、周期は1ビブラート例とtrill/trillo/straight対照3例。代表はこの固定練習に限り、自然歌唱一般の無作為母集団ではない。すべて開発群で、本番評価や保持群の評価ではない。外部の専門家へ提示/依頼/費用の発生は未実施。本評価の32一次例は別に計画しており、2音・自然な移動の独立目標/素材が不足している。これらは実測と校正の準備であり歌唱の上手さを評価した結果ではない。
+
+### 簡単画面の初回助言の開発校正（Ver.0.3.48）
+同じ素材作成CLIに `surface:"quick"` を追加。単音・direct・1録音（Aなし）の場合のみ許可し、実際の本体の `refreshQuickPractice` を隔離した表示ノードで動かして、結果の短文、測れなかった理由、録音を聞く/測れた区間/小さい音の再確認ボタンの可視状態と半音・採点に関する注意文を固定する。数値やボタン文言を別実装して予測する方式ではない。元データに記録された指示音で再解析する校正用で、実際にアプリで事前目標を設定して録音したことにはしない。このため反復ボタン・実際に区間/高感度を選んだ後の表示・前後2録音の助言は本素材の評価範囲外。初回画面における分かりやすさと助言の妥当性を別評価し、本人の好み/理解・独立専門家の助言を区別する。
+```sh
+umask 077
+python tests/vqs-selective-fetch.py /private/vqs --subset quick-practice-calibration
+python tests/practice-feedback-calibration.py /private/vqs /private/quick-spec.json --quick
+node tests/practice-feedback-material.cjs /private/quick-spec.json /private/vqs /private/quick-package
+node tests/practice-feedback-material.cjs verify /private/quick-package
+```
+VQS既出4歌手の指定C4/a/normal中央1.5秒を固定。標準4例と同じ発声のgain=.02の境界4例、2再提示（正常1、低レベル1）の計10提示。4代表はsingle、4境界はheldで高感度ボタンあり。全10提示の固定照合成功。元の校正パックと4歌手・4元音源が重複しているため、合わせて別の独立歌唱例や保持群として数えない。初回の助言評価は1件2〜4分なら10提示で約20–40分＋説明 per 評定者の仮見積。専門家に依頼/提供する場合は権利・条件と費用を整理して事前承認。実際の回答・独立評価は未取得。人工信号の検証は支持、低レベル保留・高感度提示、前後無音の検出範囲提案、再提示/改変拒否を確認。

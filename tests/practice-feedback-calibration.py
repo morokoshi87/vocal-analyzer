@@ -25,7 +25,7 @@ def centered(p, seconds):
     start=round((d-seconds)/2,3)
     return start,start+seconds
 
-def generate(source):
+def generate(source, quick=False):
     records=[]
     def add(cid,singer,origin,task,stratum,focus,context,filename,seconds,target=None,intent=None,gain=1,compare=False):
         p=source/filename
@@ -33,14 +33,17 @@ def generate(source):
         start,end=centered(p,seconds)
         records.append(dict(case_id=cid,singer_group=singer,source_group=origin,split="development",
             task=task,stratum=stratum,focus_key=focus,context=context,target_note=target,intent=intent,
-            file=filename,start_s=start,end_s=end,gain=gain,compare_original=compare))
+            file=filename,start_s=start,end_s=end,gain=gain,compare_original=compare,**({"surface":"quick"} if quick else {})))
     for n in range(1,5):
         filename=f"c1_a_normal_S{n}.wav"
         prompt="元の指定課題はC4の通常声質の母音aの持続音。録音内で次の1音の練習に役立つ項目を考える。声質そのものの優劣を判定しない。"
         focus="target:center" if n%2 else "target:width"
         common=(f"vqs-{n}",f"vqs-origin-{n}","target")
-        add(f"c{n:02}",*common,"representative",focus,prompt,filename,1.5,"C4","steady")
-        add(f"c{n+4:02}",*common,"boundary",focus,prompt,filename,1.5,"C4","steady",.02,True)
+        add(f"c{n:02}",*common,"representative",focus,prompt,filename,1.5,"C4","direct" if quick else "steady")
+        add(f"c{n+4:02}",*common,"boundary",focus,prompt,filename,1.5,"C4","direct" if quick else "steady",.02,not quick)
+    if quick:
+        records.extend([dict(case_id="c09",repeat_of="c01"),dict(case_id="c10",repeat_of="c06")])
+        return dict(schema="practice-feedback-material-spec-v1",records=records)
     for n,(filename,blob,label,stratum,focus) in enumerate(F2,9):
         p=source/filename
         if subprocess.check_output(["git","hash-object",str(p)],text=True).strip()!=blob:raise ValueError("Unexpected official vowel/exercise file")
@@ -50,9 +53,9 @@ def generate(source):
     return dict(schema="practice-feedback-material-spec-v1",records=records)
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("source",type=Path);p.add_argument("output",type=Path);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("source",type=Path);p.add_argument("output",type=Path);p.add_argument("--quick",action="store_true",help="Only four isolated VQS sources; review initial simple screen");a=p.parse_args()
     # Do not write the case map into the public repository.
     root=Path(__file__).resolve().parent.parent
     if a.source.resolve()==root or a.output.resolve()==root or root in a.output.resolve().parents or root in a.source.resolve().parents:raise ValueError("Use a private directory outside repository")
     os.umask(0o077)
-    with a.output.open("x") as f:json.dump(generate(a.source.resolve()),f,ensure_ascii=False,indent=2)
+    with a.output.open("x") as f:json.dump(generate(a.source.resolve(),a.quick),f,ensure_ascii=False,indent=2)
