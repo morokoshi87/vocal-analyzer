@@ -76,6 +76,7 @@ jobs:
       - run: node tests/clip-target-snapshot.test.cjs
       - run: node tests/clip-periodic-snapshot.test.cjs
       - run: node tests/clip-glide-snapshot.test.cjs
+      - run: node tests/clip-interval-snapshot.test.cjs
       - run: node tests/clip-target-invariance.test.cjs
       - run: node tests/dynamic-reference.test.cjs
   timbre-diagnostic:

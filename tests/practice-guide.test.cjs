@@ -341,6 +341,42 @@ async function end(){
  await e('clipPlay').onclick();assert.equal(rig.clipCurrent().audio,gCurrent);e('clipStop').onclick();
  e('clipPin').onclick();assert.equal(rig.clipReference().measurement,null);e('clipRefClear').onclick();assert.equal(JSON.stringify([...storage]),gStorage);
  selectTask('dynamic');assert.equal(e('guideCompare').hidden,true);
+ // Two independent elementary tones with silence between them. The
+ // middle-phase A/B span includes the gap unchanged but only two subranges
+ // contribute to the note/interval summary.
+ function fillInterval(factor){let phase=0;for(let i=0;i<pcm.length;i++){
+   const t=i/sr,hz=(t<.9?220:330)*factor;phase+=2*Math.PI*hz/sr;
+   pcm[i]=t>.8&&t<1.1?0:.18*Math.sin(phase)+.045*Math.sin(2*phase+.2);
+ }}
+ selectTask('interval');fillInterval(1);now=0;await begin('visible');await end();await e('guideAnalyze').onclick();
+ assert.equal(e('guideCompare').disabled,true);assert.equal(e('intervalClipCompare').disabled,true);
+ function intervalMeasure(phase='middle'){
+   e('intervalNote1').value='A3';e('intervalNote2').value='E4';
+   e('intervalStart1').value='.15';e('intervalEnd1').value='.7';e('intervalStart2').value='1.25';e('intervalEnd2').value='1.85';
+   e('intervalPhase').value=phase;e('intervalAnalyze').onclick();assert.ok(rig.state().analysis.targetIntervalPractice);
+ }
+ intervalMeasure();assert.equal(e('guideCompare').disabled,false);e('guideCompare').onclick();
+ const iMeasure=rig.state().analysis.targetIntervalPractice;
+ assert.equal(+e('clipStart').value,iMeasure.first.start_s);assert.equal(+e('clipEnd').value,iMeasure.second.end_s);
+ assert.equal(e('clipPinInterval').disabled,false);
+ const iJSON=JSON.stringify(rig.json()),iStorage=JSON.stringify([...storage]),iNodes=clipNodes.length;
+ e('clipPinInterval').onclick();const iRef=rig.clipReference(),iSnap=iRef.measurement;
+ assert.equal(iSnap.kind,'interval');assert.equal(iSnap.phase,'middle');assert.ok(Math.abs(iSnap.interval_error_cent)<10);
+ assert.match(e('clipMeasurementStatus').textContent,/1音目.*2音目/s);assert.match(e('clipMeasurementStatus').textContent,/間.*再生のみ・計測の対象外/);
+ assert.equal(JSON.stringify(rig.json()),iJSON);assert.equal(JSON.stringify([...storage]),iStorage);assert.equal(clipNodes.length,iNodes);
+ // A single selected note cannot replace the paired reference.
+ e('intervalSeek1').onclick();assert.equal(e('clipPinInterval').disabled,true);e('clipPinInterval').onclick();assert.equal(rig.clipReference(),iRef);
+ e('clipUseInterval').onclick();assert.equal(e('clipPinInterval').disabled,false);
+ e('intervalPhase').value='whole';e('intervalPhase').onchange();assert.equal(e('clipPinInterval').disabled,true);assert.equal(e('guideCompare').disabled,true);
+ intervalMeasure('whole');e('intervalClipCompare').onclick();assert.match(e('clipMeasurementStatus').textContent,/異なります/);
+ fillInterval(2);now=0;await begin('visible');assert.equal(e('clipPinInterval').disabled,true);assert.equal(rig.clipReference(),iRef);
+ await end();await e('guideAnalyze').onclick();intervalMeasure();e('guideCompare').onclick();
+ assert.match(e('clipMeasurementStatus').textContent,/同方向に大きくずれている/);assert.match(e('clipMeasurementStatus').textContent,/比較保留/);
+ const iCurrent=rig.currentBlob();assert.notEqual(iRef.blob,iCurrent);
+ await e('clipRefPlay').onclick();assert.equal(rig.clipCurrent().audio,iRef.blob);e('clipStop').onclick();
+ await e('clipPlay').onclick();assert.equal(rig.clipCurrent().audio,iCurrent);e('clipStop').onclick();e('clipRefClear').onclick();
+ assert.equal(JSON.stringify([...storage]),iStorage);
+ console.log('PASS interval A/B actual UI: two elementary pitches, middle ranges and gap, phase invalidation, octave shift held, guide, prior/current playback and privacy');
  console.log('PASS glide A/B actual UI: analytic up/down glide, exact selection, distinct bases, invalidation, audio identity and privacy');
  console.log('PASS periodic A/B actual UI: analytic FM, exact interval, target change, candidate clear, new recording, fast width hold, audio identity and privacy');
  console.log('PASS memory-only A/B reference: explicit pin, different recording, exact old/new source and offset, busy/late decode cancellation, replacement, clear and pagehide, no export/storage');

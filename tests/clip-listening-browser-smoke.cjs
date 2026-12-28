@@ -21,9 +21,12 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    // Only this isolated fixture substitutes an original basic 220Hz signal.
    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
      const ac=new Native(),osc=ac.createOscillator(),gain=ac.createGain(),dest=ac.createMediaStreamDestination();
-     const number=window.__syntheticCount++;osc.frequency.value=number===0?220:number===1?330:220;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);await ac.resume();
+     const number=window.__syntheticCount++;osc.frequency.value=number===0?220:number===1?330:number===7?440:220;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);await ac.resume();
      if(number>=2&&number<4){const lfo=ac.createOscillator(),depth=ac.createGain();lfo.frequency.value=number===2?5:8;depth.gain.value=number===2?60:80;lfo.connect(depth);depth.connect(osc.detune);lfo.start()}
-     if(number>=4){const begin=ac.currentTime;osc.detune.setValueAtTime(0,begin+.65);osc.detune.linearRampToValueAtTime(number===4?300:-300,begin+1.15);}
+     if(number>=4&&number<6){const begin=ac.currentTime;osc.detune.setValueAtTime(0,begin+.65);osc.detune.linearRampToValueAtTime(number===4?300:-300,begin+1.15);}
+     if(number>=6){const begin=ac.currentTime,factor=number===6?1:2;
+       osc.frequency.setValueAtTime(330*factor,begin+1.1);
+       gain.gain.setValueAtTime(.12,begin+.8);gain.gain.linearRampToValueAtTime(0,begin+.85);gain.gain.setValueAtTime(0,begin+1.15);gain.gain.linearRampToValueAtTime(.12,begin+1.2);}
      osc.start();
      window.__syntheticContext=ac;return dest.stream;
    }});
@@ -193,6 +196,39 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.evaluate(()=>window.__testStarts.length),nG+2);
   await page.locator('#clipRefClear').click();assert.equal(await page.evaluate(()=>localStorage.length),1);assert.deepEqual(errors,[]);
   console.log('PASS actual Chrome directed glide A/B: exact selected interval, opposite directions, old/current audio playback and privacy');
+  await page.locator('#guideTask').selectOption('interval');await page.locator('#guidePrepare').click();
+  async function intervalRecording(){
+   await page.locator('#start').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('測定中'));
+   assert.equal(await page.locator('#clipPinInterval').isEnabled(),false);
+   await page.waitForTimeout(2450);await page.locator('#stop').click();
+   await page.waitForFunction(()=>document.querySelector('#exportStatus').textContent.includes('保存可能'));
+   await page.locator('#offlineRun').click();await page.waitForFunction(()=>document.querySelector('#offlineStatus').textContent.includes('完了'),{},{timeout:20000});
+   await page.locator('#intervalNote1').fill('A3');await page.locator('#intervalNote2').fill('E4');
+   await page.locator('#intervalStart1').fill('.2');await page.locator('#intervalEnd1').fill('.7');
+   await page.locator('#intervalStart2').fill('1.4');await page.locator('#intervalEnd2').fill('2.1');
+   await page.locator('#intervalPhase').selectOption('middle');await page.locator('#intervalAnalyze').click();
+   assert.equal(await page.locator('#guideCompare').isEnabled(),true);await page.locator('#guideCompare').click();
+   assert.equal(await page.locator('#clipPinInterval').isEnabled(),true);
+  }
+  await intervalRecording();await page.locator('#clipPinInterval').click();
+  const ia=await page.locator('#clipMeasurementStatus').innerText();
+  assert.match(ia,/参照A：2音比較 各音の中央50%/);assert.match(ia,/1音目 A3/);assert.match(ia,/2音目 E4/);assert.match(ia,/間.*再生のみ・計測の対象外/);
+  await page.locator('#clipEnd').fill('1.8');assert.equal(await page.locator('#clipPinInterval').isEnabled(),false);
+  await page.locator('#clipUseInterval').click();assert.equal(await page.locator('#clipPinInterval').isEnabled(),true);
+  await intervalRecording();
+  const ib=await page.locator('#clipMeasurementStatus').innerText();assert.match(ib,/参照A：2音比較/);assert.match(ib,/現在B：2音比較/);
+  assert.match(ib,/同方向に大きくずれている/);assert.match(ib,/比較保留/);
+  const nI=await page.evaluate(()=>window.__testStarts.length);
+  await page.locator('#clipRefPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();
+  await page.locator('#clipPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();
+  assert.equal(await page.evaluate(()=>window.__testStarts.length),nI+2);
+  for(const id of ['intervalClipCompare','clipUseInterval','clipPinInterval','clipMeasurementStatus']){
+    const bounds=await page.locator('#'+id).evaluate(e=>({left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right,visible:e.getBoundingClientRect().width>0,scroll:e.scrollWidth,client:e.clientWidth}));
+    assert.ok(bounds.visible&&bounds.left>=-1&&bounds.right<=361,id+' clipped horizontally: '+JSON.stringify(bounds));
+    if(id==='clipMeasurementStatus')assert.ok(bounds.scroll<=bounds.client+1);
+  }
+  await page.locator('#clipRefClear').click();assert.equal(await page.evaluate(()=>localStorage.length),1);assert.deepEqual(errors,[]);
+  console.log('PASS actual Chrome 2-note A/B: middle phases, uninterrupted audio gap, common octave shift held, guide and narrow viewport');
   restoredContext=await browser.newContext();const other=await restoredContext.newPage();const otherErrors=[];
   other.on('pageerror',e=>otherErrors.push(e.message));await other.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+port+'/')?r.continue():r.abort());
   await other.goto('http://127.0.0.1:'+port+'/');await other.locator('#historyOverviewPanel summary').click();
