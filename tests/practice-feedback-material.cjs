@@ -1,0 +1,166 @@
+'use strict';
+// Local research material preparation. Only authorized isolated exercises
+// already held locally. Never downloads, uploads, or stores material in the repo.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFileSync}=require('node:child_process');
+const {analyzeFile}=require('./reanalyze.cjs'),{measureTargetPractice,parseNote}=require('./target-practice-probe.cjs');
+const {measureCycles}=require('./periodic-cycle-probe.cjs');
+const {SCHEMAS,FOCUS,validateBundle}=require('./practice-feedback-review.cjs');
+const repo=path.resolve(__dirname,'..'),html=fs.readFileSync(path.join(repo,'index.html'),'utf8');
+const SCHEMA='practice-feedback-material-spec-v1';
+const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
+const jsonHash=x=>hash(JSON.stringify(x));
+const appHash=hash(html),version=html.match(/<title>Vocal Analyzer (\d+\.\d+\.\d+)<\/title>/)?.[1];
+if(!version)throw Error('App version unavailable');
+const between=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x+1);if(x<0||y<=x)throw Error('App source boundary changed');return html.slice(x,y)};
+const block=k=>between('// BEGIN '+k,'// END '+k);
+// Execute the actual app's snapshot, next-focus and render functions, not
+// a separately maintained translation or handwritten reproduction of advice.
+const app=new Function([
+ between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),block('PERIODIC PRACTICE'),
+ ...['CLIP TARGET SNAPSHOT','CLIP PERIODIC SNAPSHOT','CLIP GLIDE SNAPSHOT','CLIP INTERVAL SNAPSHOT','PRACTICE NEXT FOCUS'].map(block),
+ `return {target:clipTargetSnapshot,periodic:clipPeriodicSnapshot,render(key,a,b,sameRecording){
+ const nodes={clipFocusSelect:{value:key},clipFocusStatus:{},guideFocusHint:{}},$=id=>nodes[id];
+ const recordedBlob={},clipReference=a?{measurement:a,blob:sameRecording?recordedBlob:{}}:null,clipState=null,guideBusy=()=>false;
+ ${between('function refreshClipFocus(','function refreshClipControls(').trim()}
+ refreshClipFocus(b?.kind?null:b,b?.kind==='periodic'?b:null,b?.kind==='glide'?b:null,b?.kind==='interval'?b:null);
+ const x=practiceNextFocus(key,a,b,sameRecording);
+ return {status:x.status,text:nodes.clipFocusStatus.textContent,guide_hint:nodes.guideFocusHint.textContent};
+ }}`
+].join('\n'))();
+const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(v)&&!/[\s]/.test(v);
+const inside=(base,p)=>p===base||p.startsWith(base+path.sep);
+const fail=s=>{throw Error(s)};
+const save=(file,v)=>fs.writeFileSync(file,JSON.stringify(v,null,2)+'\n',{mode:0o600,flag:'wx'});
+function sourceAt(root,relative){
+ if(typeof relative!=='string'||!relative||path.isAbsolute(relative)||!/^.+\.wav$/i.test(relative))fail('Expected relative local WAV path');
+ const p=fs.realpathSync(path.resolve(root,relative));
+ if(!inside(root,p)||inside(repo,p)||!fs.statSync(p).isFile()||fs.statSync(p).size>32*1024*1024)fail('Invalid local source');
+ return p;
+}
+function crop(file,out,start,end,gain){
+ // A new local study stimulus, not a copy of identity-bearing WAV metadata.
+ // Preserve first channel, sample rate, and amplitude except explicit gain.
+ execFileSync('ffmpeg',['-nostdin','-v','error','-protocol_whitelist','file,pipe','-ss',String(start),'-i',file,
+  '-t',String(end-start),'-map','0:a:0','-vn','-sn','-dn','-map_metadata','-1','-map_chapters','-1',
+  '-af','pan=mono|c0=c0,volume='+gain,'-c:a','pcm_s16le','-n',out],{stdio:['ignore','pipe','pipe'],timeout:30000});
+ const analysis=analyzeFile(out);
+ if(Math.abs(analysis.duration-(end-start))>.004)fail('Source interval does not match declared duration');
+ return analysis;
+}
+function makeSnapshot(analysis,row){
+ const whole={start_s:0,end_s:analysis.duration,duration_s:analysis.duration};
+ if(row.task==='target'){
+  const target_hz=parseNote(row.target_note);
+  // Original data's instructed note is externally declared for this review,
+  // not a prospective plan recorded in this app.
+  analysis.targetPractice=measureTargetPractice(analysis.frames,{...whole,target_hz,intent:row.intent,hop_s:analysis.hopSamples/analysis.sampleRate});
+  return {snapshot:app.target(analysis,whole),range:whole};
+ }
+ // Blind stimulus was selected first. Only actual app candidates are used.
+ // Selection is deterministic: longest wholly contained candidate, earliest tie.
+ const e=analysis.periodicMotion.filter(q=>q.start_s>=0&&q.end_s<=analysis.duration+1e-7)
+  .sort((a,b)=>(b.end_s-b.start_s)-(a.end_s-a.start_s)||a.start_s-b.start_s)[0];
+ if(!e)return {snapshot:null,range:null};
+ analysis.periodicCycleDetail=measureCycles(analysis.frames,e);
+ const w=analysis.periodicCycleDetail.window;
+ const r={start_s:w.start_s,end_s:w.end_s,duration_s:w.end_s-w.start_s};
+ return {snapshot:app.periodic(analysis,r),range:r};
+}
+function validateRow(r){
+ const keys=['case_id','singer_group','source_group','split','task','stratum','focus_key','context','target_note','intent','file','start_s','end_s','gain','compare_original'];
+ if(!exact(r,keys)||!id(r.case_id)||!id(r.singer_group)||!id(r.source_group)||!['development','holdout'].includes(r.split)||
+  !['target','periodic'].includes(r.task)||!['representative','boundary'].includes(r.stratum)||typeof r.focus_key!=='string'||!Object.hasOwn(FOCUS,r.focus_key)||!FOCUS[r.focus_key].startsWith(r.task+':')||
+  typeof r.context!=='string'||!r.context.trim()||r.context.length>500||typeof r.file!=='string'||
+  !Number.isFinite(r.start_s)||!Number.isFinite(r.end_s)||r.start_s<0||r.end_s-r.start_s<.1||r.end_s-r.start_s>15||
+  !Number.isFinite(r.gain)||r.gain<=0||r.gain>1||typeof r.compare_original!=='boolean'||r.compare_original&&r.gain===1)fail('Invalid preparation row');
+ if(r.task==='target'){
+  if(typeof r.target_note!=='string'||!['steady','direct'].includes(r.intent)||!Number.isFinite(parseNote(r.target_note)))fail('Invalid target task');
+ }else if(r.target_note!==null||r.intent!==null)fail('Periodic task must not invent a numeric goal');
+}
+function prepare(spec,sourceRoot,outRoot){
+ const source=fs.realpathSync(sourceRoot),parent=fs.realpathSync(path.dirname(path.resolve(outRoot))),out=path.join(parent,path.basename(path.resolve(outRoot)));
+ if(inside(repo,source)||inside(repo,out)||inside(source,out)||inside(out,source)||fs.existsSync(out))fail('Use a new private directory outside repository and source');
+ if(!exact(spec,['schema','records'])||spec.schema!==SCHEMA||!Array.isArray(spec.records)||!spec.records.length||spec.records.length>100)fail('Invalid preparation specification');
+ const rows=new Map(),primary=new Map(),sourceGroups=new Map();
+ for(const r of spec.records){
+  if(!id(r?.case_id)||rows.has(r.case_id))fail('Invalid or duplicate case');
+  if(!exact(r,['case_id','repeat_of'])){
+   validateRow(r);const p=sourceAt(source,r.file),h=hash(fs.readFileSync(p)),prev=sourceGroups.get(h);
+   if(prev&&(prev.singer_group!==r.singer_group||prev.source_group!==r.source_group||prev.split!==r.split))fail('Same source misgrouped');
+   sourceGroups.set(h,r);primary.set(r.case_id,{row:r,path:p,source_sha256:h});
+  }else if(!id(r.repeat_of))fail('Invalid repeat case');
+  rows.set(r.case_id,r);
+ }
+ for(const r of rows.values())if(Object.hasOwn(r,'repeat_of')&&!primary.has(r.repeat_of))fail('Repeat must link a primary case');
+ fs.mkdirSync(out,{mode:0o700});
+ try{
+  const blind=path.join(out,'blind'),cue=path.join(out,'cue');
+  fs.mkdirSync(blind,{mode:0o700});fs.mkdirSync(cue,{mode:0o700});
+  const manifest={schema:SCHEMAS.manifest,records:[]},cues={schema:SCHEMAS.cues,app_version:version,records:[]},audit=[],built=new Map();
+  for(const [case_id,{row:r,path:p,source_sha256}] of primary){
+   const bd=path.join(blind,case_id),cd=path.join(cue,case_id);fs.mkdirSync(bd,{mode:0o700});fs.mkdirSync(cd,{mode:0o700});
+   const bfile=path.join(bd,'B.wav'),b=makeSnapshot(crop(p,bfile,r.start_s,r.end_s,r.gain),r);
+   let a=null;const afile=path.join(bd,'A.wav');
+   if(r.compare_original)a=makeSnapshot(crop(p,afile,r.start_s,r.end_s,1),r);
+   const rendered=app.render(r.focus_key,a?.snapshot,b.snapshot,false);
+   // The first-stage description excludes all app metrics, chosen focus,
+   // strata, source identifiers, review groups and the actual cue.
+   const task={task:r.task,context:r.context,target_note:r.target_note,intent:r.intent,
+    recording_relation:r.compare_original?'A/Bは同じ発声の録音レベルだけを変えた対照。別試行ではない。':'現在Bの単独の録音。'};
+   save(path.join(bd,'task.json'),task);
+   const material_sha256=jsonHash({task_sha256:hash(fs.readFileSync(path.join(bd,'task.json'))),b:hash(fs.readFileSync(bfile)),a:a?hash(fs.readFileSync(afile)):null});
+   const presentation={app_version:version,app_html_sha256:appHash,focus_key:r.focus_key,
+    app_status:rendered.status,focus_card:rendered.text,guide_hint:rendered.guide_hint,
+    // Candidate ranges are post-blind, relative to played cropped input.
+    current_measurement_range:b.range,reference_measurement_range:a?.range??null};
+   save(path.join(cd,'presentation.json'),presentation);
+   const m={case_id,singer_group:r.singer_group,source_group:r.source_group,split:r.split,task:r.task,stratum:r.stratum,repeat_of:null,material_sha256};
+   const c={case_id,focus_key:r.focus_key,app_status:rendered.status,presentation_sha256:hash(fs.readFileSync(path.join(cd,'presentation.json')))};
+   manifest.records.push(m);cues.records.push(c);
+   audit.push({case_id,source_sha256,source_file:r.file,start_s:r.start_s,end_s:r.end_s,gain:r.gain,compare_original:r.compare_original});
+   built.set(case_id,{m,c,bd,cd});
+  }
+  for(const [case_id,r] of rows)if(Object.hasOwn(r,'repeat_of')){
+   const p=built.get(r.repeat_of);
+   fs.cpSync(p.bd,path.join(blind,case_id),{recursive:true,errorOnExist:true,force:false});
+   fs.cpSync(p.cd,path.join(cue,case_id),{recursive:true,errorOnExist:true,force:false});
+   manifest.records.push({...p.m,case_id,repeat_of:r.repeat_of});cues.records.push({...p.c,case_id});
+  }
+  validateBundle(manifest,cues);
+  save(path.join(out,'manifest.json'),manifest);save(path.join(out,'cues.json'),cues);
+  save(path.join(out,'source-audit.json'),{app_html_sha256:appHash,app_version:version,primary:audit});
+  // Never emit case-level content, hashes, private files, paths or IDs.
+  return {primary:primary.size,repeats:rows.size-primary.size,app_version:version,states:Object.fromEntries(['single','comparable','same_recording','held','different'].map(k=>[k,cues.records.filter(x=>x.app_status===k).length]))};
+ }catch(e){fs.rmSync(out,{recursive:true,force:true});throw e}
+}
+// Recheck the exact bytes to detect accidental changes after preparation.
+function verifyPackage(root){
+ const dir=fs.realpathSync(root);
+ if(inside(repo,dir))fail('Private package must be outside repository');
+ const bytes=(p,max=32*1024*1024)=>{const real=fs.realpathSync(p),st=fs.statSync(real);if(!inside(dir,real)||!st.isFile()||st.size>max)fail('Invalid package file');return fs.readFileSync(real)};
+ const read=p=>JSON.parse(bytes(p,1024*1024).toString('utf8'));
+ const m=read(path.join(dir,'manifest.json')),c=read(path.join(dir,'cues.json'));
+ validateBundle(m,c);
+ const lookup=new Map(c.records.map(r=>[r.case_id,r]));
+ for(const r of m.records){
+  const bd=path.join(dir,'blind',r.case_id),cd=path.join(dir,'cue',r.case_id),q=lookup.get(r.case_id);
+  const t=path.join(bd,'task.json'),b=path.join(bd,'B.wav'),a=path.join(bd,'A.wav'),p=path.join(cd,'presentation.json');
+  const task=read(t),presentation=read(p);
+  if(!exact(task,['task','context','target_note','intent','recording_relation'])||task.task!==r.task||
+   !exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range'])||
+   presentation.app_version!==c.app_version||presentation.focus_key!==q.focus_key||presentation.app_status!==q.app_status)fail('Package metadata changed');
+  const material_sha256=jsonHash({task_sha256:hash(bytes(t)),b:hash(bytes(b)),a:fs.existsSync(a)?hash(bytes(a)):null});
+  if(material_sha256!==r.material_sha256||hash(bytes(p))!==q.presentation_sha256)fail('Package material changed');
+ }
+ return {verified:m.records.length,app_version:c.app_version};
+}
+if(require.main===module)(function(){
+ process.umask(0o077);
+ try{
+  const args=process.argv.slice(2);if(args.length===2&&args[0]==='verify'){console.log(JSON.stringify(verifyPackage(args[1])));return}if(args.length!==3)fail('Usage: node tests/practice-feedback-material.cjs spec.json PRIVATE_SOURCE_DIR NEW_PRIVATE_OUTPUT_DIR');
+  const stat=fs.statSync(args[0]);if(stat.size>1024*1024)fail('Specification too large');
+  const r=prepare(JSON.parse(fs.readFileSync(args[0],'utf8')),args[1],args[2]);console.log(JSON.stringify(r,null,2));
+ }catch(e){console.error('Local material preparation failed; verify paths, specification, source audio and measurement compatibility.');process.exitCode=1}
+})();
+module.exports={prepare,verifyPackage,makeSnapshot,app,SCHEMA};

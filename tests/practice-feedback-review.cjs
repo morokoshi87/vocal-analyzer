@@ -239,4 +239,5 @@ if(require.main===module)try{main(process.argv.slice(2))}catch(e){
  // Filesystem errors may contain private paths; never echo them.
  process.stderr.write((e.code?'Could not read local file':e.message)+'\n');process.exitCode=1;
 }
-module.exports={SCHEMAS,FOCUS,blindSheet,seal,cueSheet,evaluate};
+function validateBundle(manifest,cues){cueOf(manifestOf(manifest),cues);return true}
+module.exports={SCHEMAS,FOCUS,blindSheet,seal,cueSheet,evaluate,validateBundle};

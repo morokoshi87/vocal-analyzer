@@ -79,3 +79,22 @@ node "$REVIEW" evaluate holdout manifest.json blind-lock.json cues.json r01-cue.
 - 2音・移動：候補範囲の依存性は既存の実声反証で確認したが、意図した音・自然な移動区間の独立注釈は不足。別録音の連結は測定器の対照であり、自然なレガートの代用ではない。プロの上行/下行・異なる意図・速さを固定した単独基礎練習の新規合法素材を優先。現時点で完全な32件の確保を主張しない。
 - まず開発群の資料を用いた少量の練習用例で説明・回答負荷を確かめ、測定/助言の区別を指導者間で校正する。この手順は本評定から除外し、保持群の内容・評定は事前に見せない。2段階の40提示を2名に依頼する場合の概算は、両段階合わせ1件2〜4分なら各80〜160分＋説明・校正。実物の準備および小試行後に見積りを更新し、外部依頼や費用は所有者判断を得る。安全・労務・プライバシーを維持する。
 - [VocalCoachBench v2, Bang et al., 2026](https://arxiv.org/html/2609.04241v2) §3.1・§4.2・付録H.2（先行調査済み）では、4名のポップス専門家でも総合評点のKrippendorff α≈.323。筆者らは具体的な指導の課題・診断・修正の評価へ設計変更し、専門注釈の前に内容の説明と少量の校正を行った。歌唱評価の不一致を明示し、単なる数値差の判定を実際の助言の正しさとしない本手順の根拠。対象は英語の独唱楽曲、基礎練習への妥当性を直接証明しない。楽曲/注釈系列は取得していない。
+
+## 5. ローカル素材作成ツール（単音・周期の開発校正用）
+`tests/practice-feedback-material.cjs` は権利を別途確認した個別の非楽曲基礎練習WAVを私有ディレクトリから読み、別の新しい私有ディレクトリに匿名の初回素材、2回目の**実際のアプリの次の観察項目欄の文言**、対応するハッシュ/マニフェストを分離して作る。元音源の第1ch、指定時間を切り出し、指定gain（0より大きく1以下）、元サンプルレートの16-bit WAVに固定（元録音そのものや別の実演への一般化ではない）。WAVの個別メタデータをコピーしない。出力のWAVを本体と同じオフライン計測関数で再解析、既存のUI関数を用いて次の観察項目を描画する。単音は指定した1音の全範囲・事後の指定音、周期は固定した聴取範囲内の実際の候補のうち最長、同長なら先頭を選ぶ。候補なしは保留。これは独立注釈ではない。A/Bを選ぶ場合は同じ起源の無加工Aとgainのみ変更Bに限定、盲検の課題説明にその関係を明示する。
+
+例（架空のファイル名。実際には利用権と課題内容を確認した単独基礎練習のみ）：
+```json
+{"schema":"practice-feedback-material-spec-v1","records":[
+  {"case_id":"c01","singer_group":"g01","source_group":"o01","split":"development","task":"target","stratum":"representative","focus_key":"target:center","context":"元の課題は母音aの1音。高さと揺れの練習で次に確認すると良い項目を選ぶ。","target_note":"C4","intent":"steady","file":"isolated-vowel.wav","start_s":0.2,"end_s":2.2,"gain":1,"compare_original":false},
+  {"case_id":"c08","repeat_of":"c01"}
+]}
+```
+周期はtask=periodic、target_noteとintentはnull、focus_keyは周期の4キーから事前に固定する。新規ディレクトリはリポジトリと元音源ディレクトリの外。再提示は同じ素材/表示内容のコピーで、初回提示には別の匿名IDとして出す。代表・境界例のタグや焦点を文中に書いて初回の判断を誘導しない。
+```sh
+umask 077
+node tests/practice-feedback-material.cjs /private/spec.json /private/source-wav /private/review-package
+node tests/practice-feedback-material.cjs verify /private/review-package
+```
+- blind/<case_id> のB.wav・必要ならA.wav・task.jsonを初回に提示。cue/<case_id>/presentation.jsonは初回を固定した後だけ提示。manifest.json、cues.json、source-audit.jsonは保管担当のみ用いる。音声・個別値・識別子・ハッシュ・具体的出力は公開しない。固定ハッシュは実際のtask.json/WAV/表示JSONのバイト列に基づく（素材全体はタスク・A/BそれぞれのSHA-256をJSON化したハッシュ）。verifyで誤編集を拒否。実際の専門家への提示・登録・費用は未実施。
+- 人工の単音、遅い/速いFM、減衰による支持不足、周期候補なしで実UI文言の取得、個人情報を含まない盲検シート、再提示、元音源のsplit漏洩、改変拒否を確認した。自然歌唱の品質・助言の妥当性そのものは未検証。Ver.0.3.45のかんたん練習の短い文言は別途実使用・専門評価が必要。

@@ -32,6 +32,33 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    }});
   });
   await page.goto('http://127.0.0.1:'+port+'/');
+  // First run the primary, simplified workflow at mobile width, without
+  // opening the advanced controls or using any technical field.
+  await page.setViewportSize({width:360,height:760});
+  assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
+  assert.equal(await page.locator('#start').isVisible(),false);
+  assert.equal(await page.locator('#quickStart').isVisible(),true);
+  await page.locator('#quickStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+  assert.equal(await page.locator('#quickCheck').isEnabled(),false);
+  await page.waitForTimeout(1900);await page.locator('#quickStop').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
+  await page.locator('#quickCheck').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+  assert.match(await page.locator('#quickResult').innerText(),/見本の音|十分に測れません/);
+  await page.locator('#quickFocus').selectOption('target:width');
+  assert.match(await page.locator('#quickResult').innerText(),/揺れ|十分に測れません/);
+  for(const id of ['quickPractice','quickStart','quickStop','quickCheck','quickNote','quickResultPanel','advancedWorkspace']){
+   const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
+   assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));
+  }
+  assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  await page.reload();
+  await page.setViewportSize({width:1280,height:720});
+  await page.locator('#advancedWorkspace > summary').click();
+  assert.equal(await page.locator('#start').isVisible(),true);
+  console.log('PASS simplified quick one-note recording, actual reanalysis, explanation, narrow viewport, advanced opt-in, no storage');
   // Explore an educational reference before the recording. Merely opening
   // the guide and selecting an example must not mutate the goal or record.
   await page.locator('#guideTask').selectOption('periodic');
@@ -259,7 +286,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   console.log('PASS actual Chrome 2-note A/B: middle phases, uninterrupted audio gap, common octave shift held, guide and narrow viewport');
   restoredContext=await browser.newContext();const other=await restoredContext.newPage();const otherErrors=[];
   other.on('pageerror',e=>otherErrors.push(e.message));await other.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+port+'/')?r.continue():r.abort());
-  await other.goto('http://127.0.0.1:'+port+'/');await other.locator('#historyOverviewPanel summary').click();
+  await other.goto('http://127.0.0.1:'+port+'/');await other.locator('#advancedWorkspace > summary').click();await other.locator('#historyOverviewPanel summary').click();
   await other.waitForFunction(()=>document.querySelector('#backupSummary-steady').textContent.includes('0件'));
   assert.match(await other.locator('#backupSummary-steady').innerText(),/0件/);
   await other.locator('#backupFile').setInputFiles({name:'synthetic-only.json',mimeType:'application/json',buffer:bytes});

@@ -398,6 +398,19 @@ async function end(){
  await e('clipRefPlay').onclick();assert.equal(rig.clipCurrent().audio,iRef.blob);e('clipStop').onclick();
  await e('clipPlay').onclick();assert.equal(rig.clipCurrent().audio,iCurrent);e('clipStop').onclick();e('clipRefClear').onclick();
  assert.equal(JSON.stringify([...storage]),iStorage);
+ // Simplified entry point uses the same microphone, target plan, analysis
+ // and local-only data. It refuses to silently clear other exercises.
+ e('intervalPlanEnabled').checked=true;e('quickNote').value='A3';await e('quickStart').onclick();
+ assert.equal(e('intervalPlanEnabled').checked,true);assert.match(e('quickStatus').textContent,/別の練習目標/);
+ e('intervalPlanEnabled').checked=false;e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;
+ e('quickLower').onclick();assert.equal(e('quickNote').value,'G#3');e('quickHigher').onclick();assert.equal(e('quickNote').value,'A3');
+ e('quickFocus').value='target:center';e('guideFeedback').value='visible';now=0;
+ const qStart=e('quickStart').onclick();releaseMic();await qStart;assert.ok(rig.state().running);assert.equal(e('quickCheck').disabled,true);
+ await end();assert.equal(e('quickCheck').disabled,false);await e('quickCheck').onclick();
+ assert.equal(e('quickResultPanel').hidden,false);assert.match(e('quickResult').textContent,/同じ高さ|半音|十分に測れません/);
+ e('quickFocus').value='target:width';e('quickFocus').onchange();assert.match(e('quickResult').textContent,/揺れ|十分に測れません/);
+ assert.equal(JSON.stringify([...storage]),iStorage);
+ console.log('PASS quick practice: note shifts, conflicts, real recording/reanalysis, plain result, no storage');
  console.log('PASS interval A/B actual UI: two elementary pitches, middle ranges and gap, phase invalidation, octave shift held, guide, prior/current playback and privacy');
  console.log('PASS glide A/B actual UI: analytic up/down glide, exact selection, distinct bases, invalidation, audio identity and privacy');
  console.log('PASS periodic A/B actual UI: analytic FM, exact interval, target change, candidate clear, new recording, fast width hold, audio identity and privacy');
