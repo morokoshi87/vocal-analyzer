@@ -4050,7 +4050,7 @@ function refreshClipMeasurement(b,periodic,glide){
  if(a.kind==='glide'){
   const status=clipGlidePairStatus(a,glide);
   const note={missing:'Bにも同じ課題の音程移動の計測と一致する再生区間を指定してください。',different:'測定基準・区間長・目標・指定時期・移動方向または解析設定のいずれかが異なります。',held:'比較保留：観測支持や目標境界などの注意を確認し、元の音声も聴いてください。',same:'計測設定・基準・区間長・目標の指定条件は一致。音の前後、母音、録音条件は本人が確認してください。'}[status];
-  el.textContent=[formatClipGlideSnapshot('参照A',a),formatClipGlideSnapshot('現在B',glide),note,'10〜90%は選んだ基準に対する局所的な変化時間で、知覚上のしゃくり・フォール・ポルタメントの長さではありません。音名基準の時間は詳細の計測欄で確認します。差は表現や技能の優劣・上達とは判定しません。'].join('\n');return;
+  el.textContent=[formatClipGlideSnapshot('参照A',a),formatClipGlideSnapshot('現在B',glide),note,'10〜90%は選んだ基準に対する局所的な変化時間で、知覚上のしゃくり・フォール・ポルタメントの長さではありません。同じ録音・同じ区間長でも切り出す位置により両端の音程が変わり、幅・時間は変化します。前後の安定部を同じように含めて元音声を確認してください。音名基準の時間は詳細の計測欄で確認します。差は表現や技能の優劣・上達とは判定しません。'].join('\n');return;
  }
  if(a.kind==='periodic'){
    const status=clipPeriodicPairStatus(a,periodic);
