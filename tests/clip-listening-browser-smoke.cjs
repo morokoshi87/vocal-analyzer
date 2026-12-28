@@ -22,7 +22,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
      const ac=new Native(),osc=ac.createOscillator(),gain=ac.createGain(),dest=ac.createMediaStreamDestination();
      const number=window.__syntheticCount++;osc.frequency.value=number===0?220:number===1?330:number===7?440:220;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);await ac.resume();
-     if(number>=2&&number<4){const lfo=ac.createOscillator(),depth=ac.createGain();lfo.frequency.value=number===2?5:8;depth.gain.value=number===2?60:80;lfo.connect(depth);depth.connect(osc.detune);lfo.start()}
+     if(number>=2&&number<4&&!window.__quickFixture){const lfo=ac.createOscillator(),depth=ac.createGain();lfo.frequency.value=number===2?5:8;depth.gain.value=number===2?60:80;lfo.connect(depth);depth.connect(osc.detune);lfo.start()}
      if(number>=4&&number<6){const begin=ac.currentTime;osc.detune.setValueAtTime(0,begin+.65);osc.detune.linearRampToValueAtTime(number===4?300:-300,begin+1.15);}
      if(window.__intervalWobble){
        const begin=ac.currentTime,lfo=ac.createOscillator(),depth=ac.createGain();
@@ -33,7 +33,12 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
      }else if(number>=6){const begin=ac.currentTime,factor=number===6?1:2;
        osc.frequency.setValueAtTime(330*factor,begin+1.1);
        gain.gain.setValueAtTime(.12,begin+.8);gain.gain.linearRampToValueAtTime(0,begin+.85);gain.gain.setValueAtTime(0,begin+1.15);gain.gain.linearRampToValueAtTime(.12,begin+1.2);}
-     if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
+     if(window.__quickFixture==='pair'){
+       const begin=ac.currentTime;osc.frequency.value=220;gain.gain.setValueAtTime(0,begin);
+       gain.gain.setValueAtTime(.12,begin+.3);gain.gain.setValueAtTime(0,begin+1.45);
+       osc.frequency.setValueAtTime(329.6275569,begin+1.65);
+       gain.gain.setValueAtTime(.12,begin+2.05);gain.gain.setValueAtTime(0,begin+3.25);
+     }else if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
      else if(window.__quickFixture){const begin=ac.currentTime;gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.65);gain.gain.setValueAtTime(0,begin+2.1)}
      osc.start();
      window.__syntheticContext=ac;return dest.stream;
@@ -102,6 +107,48 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.evaluate(()=>window.__syntheticCount),micBefore);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   await page.evaluate(()=>window.__syntheticContext?.close());
+
+  // Same three steps, now with a separate opt-in two-note exercise.
+  assert.equal(await page.locator('#quickMode').isEnabled(),true);
+  await page.locator('#quickMode').selectOption('interval');
+  assert.equal(await page.locator('#quickStart').isVisible(),false);assert.equal(await page.locator('#quickPairStart').isVisible(),true);
+  assert.equal(await page.locator('#planEnabled').isChecked(),false);
+  assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
+  await page.locator('#quickPairNote2').fill('E4');
+  const refMic=await page.evaluate(()=>window.__syntheticCount);
+  await page.locator('#quickPairTone1').click();
+  await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('1音目の見本を再生しました'));
+  await page.locator('#quickPairTone2').click();
+  await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('2音目の見本を再生しました'));
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),refMic);
+  await page.evaluate(()=>window.__quickFixture='pair');
+  await page.locator('#quickPairStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
+  assert.equal(await page.locator('#quickMode').isEnabled(),false);
+  await page.waitForTimeout(3730);await page.locator('#quickPairStop').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
+  await page.locator('#quickPairCheck').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
+  assert.match(await page.locator('#quickPairResult').innerText(),/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
+  assert.match(await page.locator('#quickPairScope').innerText(),/実際に2つの音/);
+  await page.locator('#quickPairHigher').click();
+  assert.notEqual(await page.locator('#quickPairNote1').inputValue(),'A3');
+  assert.match(await page.locator('#quickPairResult').innerText(),/A3 → E4/);
+  const pairMic=await page.evaluate(()=>window.__syntheticCount);
+  await page.locator('#quickPairRepeat').click();
+  assert.equal(await page.locator('#quickPairNote1').inputValue(),'A3');assert.equal(await page.locator('#quickPairNote2').inputValue(),'E4');
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),pairMic);
+  for(const id of ['quickPairPane','quickPairNote1','quickPairNote2','quickPairTone1','quickPairTone2','quickPairLower','quickPairHigher','quickPairStart','quickPairStop','quickPairCheck','quickPairResultPanel']){
+   const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
+   assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));
+  }
+  await page.locator('#quickMode').selectOption('single');
+  assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);
+  assert.equal(await page.locator('#quickPairStart').isVisible(),false);
+  assert.equal(await page.locator('#quickResultPanel').isVisible(),false);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  console.log('PASS simplified two-note recording, all two ranges, recorded goal, repeat without mic, clear own goal, mobile width and privacy');
 
   await page.reload();
   assert.equal(await page.locator('#quickPreviousResult').isVisible(),false);

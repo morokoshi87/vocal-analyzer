@@ -96,6 +96,27 @@ try{
  assert.ok(Math.abs(itask.interval_windows.second.start_s-1.8)<.004);
  assert.deepEqual(fs.readdirSync(path.join(ip,'blind','i-a')).sort(),['B.wav','task.json']);
  assert.doesNotMatch(JSON.stringify(itask),/straight.wav|second.wav|source_group|focus_key/);
+ // Simplified two-note screen uses only its actual automatic fixed-result
+ // path. The blind task still carries the known independent source windows.
+ const iq=path.join(tmp,'interval-quick'),iqSpec={schema:SCHEMA,records:[
+  intervalRow('iq-a',{surface:'quickInterval',gap_s:.6}),
+  intervalRow('iq-b',{surface:'quickInterval',stratum:'boundary',second_gain:.005,gap_s:.6}),
+  intervalRow('iq-c',{surface:'quickInterval',file:'slow.wav',stratum:'boundary',gap_s:.6}),{case_id:'iq-r',repeat_of:'iq-b'}]};
+ const iqReport=prepare(iqSpec,src,iq);assert.equal(iqReport.primary,3);assert.equal(verifyPackage(iq).verified,4);
+ const iqpres=id=>read(path.join(iq,'cue',id,'presentation.json'));
+ assert.equal(iqpres('iq-a').surface,'quickInterval');assert.equal(iqpres('iq-a').app_status,'single');
+ assert.match(iqpres('iq-a').focus_card,/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
+ assert.match(iqpres('iq-a').guide_hint,/前後や間の部分は含みません/);assert.equal(iqpres('iq-a').detected_ranges.length,2);
+ assert.ok(iqpres('iq-a').detected_ranges[0].end_s<iqpres('iq-a').detected_ranges[1].start_s);
+ assert.equal(iqpres('iq-b').app_status,'held');assert.equal(iqpres('iq-b').current_measurement_range,null);assert.equal(iqpres('iq-b').detected_ranges,null);
+ assert.doesNotMatch(iqpres('iq-b').guide_hint,/前後や間の部分/);assert.deepEqual(iqpres('iq-b'),iqpres('iq-r'));
+ assert.equal(iqpres('iq-c').app_status,'held');assert.match(iqpres('iq-c').focus_card,/参考値.*保留/);
+ const iqTask=read(path.join(iq,'blind','iq-a','task.json'));
+ assert.ok(Math.abs(iqTask.interval_windows.second.start_s-2.1)<.004);
+ assert.doesNotMatch(JSON.stringify(iqTask),/surface|focus_key|app_status/);
+ for(const variant of [intervalRow('not-whole',{surface:'quickInterval',phase:'middle'}),intervalRow('not-main',{surface:'quickInterval',focus_key:'interval:first'}),intervalRow('wrong-surface',{surface:'quick'})]){
+  const d=path.join(tmp,'bad-iq');assert.throws(()=>prepare({schema:SCHEMA,records:[variant]},src,d));assert.ok(!fs.existsSync(d));
+ }
  const iAudit=read(path.join(ip,'source-audit.json'));assert.match(iAudit.primary[0].second_source_sha256,/^[a-f0-9]{64}$/);
  for(const variant of [
   {...intervalRow('bad'),second_file:'straight.wav'},

@@ -154,3 +154,14 @@ node tests/practice-feedback-material.cjs verify /private/glide-pack
 node tests/glide-review-reference.cjs /private/glide-pack
 ```
 依存: NumPy、SciPy、FFmpeg、Praat-Parselmouth。最後の診断は固定窓で別推定器との条件付き一致を集計。独立の発声指導者の回答・自然な歌唱滑走の代表例・実際の学習効果は未取得。4主要課題のレビュー用表示を固定可能になったが、計画の32一次自然例が揃ったことにはしない。HFAは非商用条件、元音源と派生物を再配布しない。外部の評定者に提供する際は権利・条件を再確認し事前承認を得る。
+
+### 簡単2音画面の助言校正（0.3.51）
+interval の固定別録音対照に surface:quickInterval を指定（phase:whole、focus_key:interval:spacing、Aなし）。独立の初回提示には元の2つの指定音・固定連結範囲を提示。アプリ側ではその範囲を答えとして使わず actual quickIntervalRanges、measureIntervalPractice、clipIntervalSnapshot、quickIntervalResultText、quickIntervalScope を使用。2回目は実際の簡単結果、留保、録音聴取/再試行ラベル、注意文と実際の2つの選択範囲を固定。範囲が保留ならnull。focus_keyは評価の中心（間隔）で、表示は各音の高さも含むため評価者はすべての文言を考慮する。元の指定音は独立した資料から、アプリで録音前に設定したことにはしない。前後の比較や自動学習効果は評価範囲外。
+```sh
+python tests/practice-feedback-calibration.py /private/interval-a /private/quick-pair-a.json --interval --quick-interval-surface --gap .6
+node tests/practice-feedback-material.cjs /private/quick-pair-a.json /private/interval-a /private/quick-pair-a
+node tests/practice-feedback-material.cjs verify /private/quick-pair-a
+# interval-replication、gap .3 でも同じ手順を実施できる
+node tests/quick-interval-real-probe.cjs /private/quick-pair-a
+```
+既出8人の固定2音、gap0.3/0.6秒、各gap標準8/第二音減衰8。各4歌手群に2再提示を加え合計32一次＋8再提示。独立した32録音者/自然音程移動の事例ではない。元の資料と同じ音声を使用しているため、保持群や新しい歌唱例として数えない。外部への素材提供・実際の評定は未実施。

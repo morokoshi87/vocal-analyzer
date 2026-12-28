@@ -25,7 +25,7 @@ def centered(p, seconds):
     start=round((d-seconds)/2,3)
     return start,start+seconds
 
-def generate_interval(source, replication=False):
+def generate_interval(source, replication=False, quick=False, gap=.3):
     records=[]
     for i,n in enumerate(range(5,9) if replication else range(1,5),1):
         for boundary in (False,True):
@@ -39,11 +39,11 @@ def generate_interval(source, replication=False):
             start2,end2=centered(source/second,1.5)
             records.append(dict(case_id=f"i{i+4*boundary:02}",singer_group=f"vqs-{n}",source_group=f"vqs-origin-{n}",
                 split="development",task="interval",stratum="boundary" if boundary else "representative",
-                focus_key="interval:spacing" if n%2 else "interval:second",
+                focus_key="interval:spacing" if quick or n%2 else "interval:second",
                 context="同じ歌手が別々に収録した指定音の母音aを、固定中央区間と無音で連結した測定対照。各音の高さと間隔を別々に考え、滑らかな移動や上手さは評価しない。",
                 target_note=na,intent=None,file=first,start_s=start,end_s=end,gain=1,compare_original=False,
                 second_file=second,second_start_s=start2,second_end_s=end2,second_target_note=nb,second_gain=.02 if boundary else 1,
-                gap_s=.3,phase="whole"))
+                gap_s=gap,phase="whole",**({"surface":"quickInterval"} if quick else {})))
     records.extend([dict(case_id="i09",repeat_of="i01"),dict(case_id="i10",repeat_of="i06")])
     return dict(schema="practice-feedback-material-spec-v1",records=records)
 
@@ -75,9 +75,10 @@ def generate(source, quick=False):
     return dict(schema="practice-feedback-material-spec-v1",records=records)
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("source",type=Path);p.add_argument("output",type=Path);g=p.add_mutually_exclusive_group();g.add_argument("--quick",action="store_true",help="Only four isolated VQS sources; review initial simple screen");g.add_argument("--interval",action="store_true",help="Eight isolated VQS notes; separated elementary interval control");g.add_argument("--interval-replication",action="store_true",help="Same protocol, four additional previously available VQS singers");a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("source",type=Path);p.add_argument("output",type=Path);g=p.add_mutually_exclusive_group();g.add_argument("--quick",action="store_true",help="Only four isolated VQS sources; review initial simple screen");g.add_argument("--interval",action="store_true",help="Eight isolated VQS notes; separated elementary interval control");g.add_argument("--interval-replication",action="store_true",help="Same protocol, four additional previously available VQS singers");p.add_argument("--quick-interval-surface",action="store_true");p.add_argument("--gap",type=float,choices=(.3,.6),default=.3);a=p.parse_args()
+    if (a.quick_interval_surface or a.gap!=.3) and not (a.interval or a.interval_replication):p.error("Interval options require an interval mode")
     # Do not write the case map into the public repository.
     root=Path(__file__).resolve().parent.parent
     if a.source.resolve()==root or a.output.resolve()==root or root in a.output.resolve().parents or root in a.source.resolve().parents:raise ValueError("Use a private directory outside repository")
     os.umask(0o077)
-    with a.output.open("x") as f:json.dump(generate_interval(a.source.resolve(),a.interval_replication) if a.interval or a.interval_replication else generate(a.source.resolve(),a.quick),f,ensure_ascii=False,indent=2)
+    with a.output.open("x") as f:json.dump(generate_interval(a.source.resolve(),a.interval_replication,a.quick_interval_surface,a.gap) if a.interval or a.interval_replication else generate(a.source.resolve(),a.quick),f,ensure_ascii=False,indent=2)

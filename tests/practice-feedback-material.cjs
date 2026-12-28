@@ -19,8 +19,11 @@ const block=k=>between('// BEGIN '+k,'// END '+k);
 // a separately maintained translation or handwritten reproduction of advice.
 const app=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),block('PERIODIC PRACTICE'),
- ...['CLIP TARGET SNAPSHOT','CLIP PERIODIC SNAPSHOT','CLIP GLIDE SNAPSHOT','CLIP INTERVAL SNAPSHOT','PRACTICE NEXT FOCUS','QUICK PRACTICE SUPPORT'].map(block),
- `return {target:clipTargetSnapshot,periodic:clipPeriodicSnapshot,glide:clipGlideSnapshot,interval:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,render(key,a,b,sameRecording){
+ ...['CLIP TARGET SNAPSHOT','CLIP PERIODIC SNAPSHOT','CLIP GLIDE SNAPSHOT','CLIP INTERVAL SNAPSHOT','PRACTICE NEXT FOCUS','QUICK PRACTICE SUPPORT','QUICK INTERVAL SUPPORT'].map(block),
+ `return {target:clipTargetSnapshot,periodic:clipPeriodicSnapshot,glide:clipGlideSnapshot,interval:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,intervalRanges:quickIntervalRanges,renderQuickInterval(plan,selection,snapshot,labels,disclaimer){
+ const state=practiceNextFocus('interval:spacing',null,snapshot).status;
+ return {status:state,text:quickIntervalResultText(snapshot,plan,selection.reason),guide_hint:[quickIntervalScope(selection),...labels,disclaimer].filter(Boolean).join('\\n')};
+ },render(key,a,b,sameRecording){
  const nodes={clipFocusSelect:{value:key},clipFocusStatus:{},guideFocusHint:{}},$=id=>nodes[id];
  const recordedBlob={},clipReference=a?{measurement:a,blob:sameRecording?recordedBlob:{}}:null,clipState=null,guideBusy=()=>false;
  ${between('function refreshClipFocus(','function refreshClipControls(').trim()}
@@ -47,6 +50,12 @@ const quickLabels=Object.fromEntries(['quickListen','quickUseDetected','quickRet
 }));
 const quickDisclaimer=between('<div id="quickResultPanel"','</section>').match(/<small>(1半音[^<]*)<\/small>/)?.[1];
 if(!quickDisclaimer)throw Error('Quick disclosure unavailable');
+const pairLabels=['quickPairListen','quickPairRepeat'].map(id=>{
+ const label=html.match(new RegExp('<button id="'+id+'"[^>]*>([^<]+)</button>'))?.[1];
+ if(!label)throw Error('Quick pair button unavailable');return label;
+});
+const pairDisclaimer=between('<div id="quickPairResultPanel"','</section>').match(/<small>(1半音[^<]*)<\/small>/)?.[1];
+if(!pairDisclaimer)throw Error('Quick pair disclosure unavailable');
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(v)&&!/[\s]/.test(v);
 const inside=(base,p)=>p===base||p.startsWith(base+path.sep);
@@ -95,12 +104,16 @@ function intervalStimulus(first,second,out,r){
   if(Math.abs(duration-(secondStart+ib.duration))>.004)fail('Unexpected joined stimulus length');
   const firstTask={target_hz:parseNote(r.target_note),start_s:0,end_s:ia.duration};
   const secondTask={target_hz:parseNote(r.second_target_note),start_s:secondStart,end_s:duration};
-  analysis.targetIntervalPractice=measureIntervalPractice(analysis.frames,{first:firstTask,second:secondTask,duration_s:duration,
+  const windows={first:{start_s:0,end_s:firstTask.end_s},second:{start_s:secondStart,end_s:duration},phase:r.phase};
+  const selection=r.surface==='quickInterval'?app.intervalRanges(analysis):null;
+  if(selection&&!selection.ranges)return {snapshot:null,range:null,analysis,windows,selection};
+  const tasks=selection?selection.ranges.map((w,i)=>({...w,target_hz:[firstTask,secondTask][i].target_hz})):[firstTask,secondTask];
+  analysis.targetIntervalPractice=measureIntervalPractice(analysis.frames,{first:tasks[0],second:tasks[1],duration_s:duration,
    hop_s:analysis.hopSamples/analysis.sampleRate,phase:r.phase},analysis.octaveAlternatives,analysis.periodicMotion);
   const w=app.intervalWindow(analysis),range=w?{...w,duration_s:w.end_s-w.start_s}:null;
   const snapshot=range?app.interval(analysis,range):null;
   if(!snapshot)fail('Interval snapshot unavailable');
-  return {snapshot,range,analysis,windows:{first:{start_s:0,end_s:firstTask.end_s},second:{start_s:secondStart,end_s:duration},phase:r.phase}};
+  return {snapshot,range,analysis,windows,selection};
  }finally{fs.rmSync(a,{force:true});fs.rmSync(b,{force:true})}
 }
 function makeSnapshot(analysis,row){
@@ -136,12 +149,13 @@ function validateRow(r){
  const keys=['case_id','singer_group','source_group','split','task','stratum','focus_key','context','target_note','intent','file','start_s','end_s','gain','compare_original'];
  const glideKeys=['glide_start_s','glide_end_s'];
  const intervalKeys=['second_file','second_start_s','second_end_s','second_target_note','second_gain','gap_s','phase'];
- if(!(r.task==='interval'?exact(r,[...keys,...intervalKeys]):r.task==='glide'?exact(r,[...keys,...glideKeys]):exact(r,keys)||exact(r,[...keys,'surface']))||!id(r.case_id)||!id(r.singer_group)||!id(r.source_group)||!['development','holdout'].includes(r.split)||
+ if(!(r.task==='interval'?(exact(r,[...keys,...intervalKeys])||exact(r,[...keys,...intervalKeys,'surface'])):r.task==='glide'?exact(r,[...keys,...glideKeys]):exact(r,keys)||exact(r,[...keys,'surface']))||!id(r.case_id)||!id(r.singer_group)||!id(r.source_group)||!['development','holdout'].includes(r.split)||
   !['target','periodic','interval','glide'].includes(r.task)||!['representative','boundary'].includes(r.stratum)||typeof r.focus_key!=='string'||!Object.hasOwn(FOCUS,r.focus_key)||!FOCUS[r.focus_key].startsWith(r.task+':')||
   typeof r.context!=='string'||!r.context.trim()||r.context.length>500||typeof r.file!=='string'||
   !Number.isFinite(r.start_s)||!Number.isFinite(r.end_s)||r.start_s<0||r.end_s-r.start_s<.1||r.end_s-r.start_s>15||
   !Number.isFinite(r.gain)||r.gain<=0||r.gain>1||typeof r.compare_original!=='boolean'||r.compare_original&&r.gain===1)fail('Invalid preparation row');
- if(Object.hasOwn(r,'surface')&&(r.surface!=='quick'||r.task!=='target'||r.intent!=='direct'||r.compare_original))fail('Quick study requires one direct target recording');
+ if(Object.hasOwn(r,'surface')&&!((r.surface==='quick'&&r.task==='target'&&r.intent==='direct'&&!r.compare_original)||
+  (r.surface==='quickInterval'&&r.task==='interval'&&r.phase==='whole'&&!r.compare_original&&r.focus_key==='interval:spacing')))fail('Invalid quick study surface');
  if(r.task==='target'){
   if(typeof r.target_note!=='string'||!['steady','direct'].includes(r.intent)||!Number.isFinite(parseNote(r.target_note)))fail('Invalid target task');
  }else if(r.task==='interval'){
@@ -187,7 +201,7 @@ function prepare(spec,sourceRoot,outRoot){
    const bfile=path.join(bd,'B.wav'),b=second?intervalStimulus(p,second.path,bfile,r):makeSnapshot(crop(p,bfile,r.start_s,r.end_s,r.gain),r);
    let a=null;const afile=path.join(bd,'A.wav');
    if(r.compare_original)a=makeSnapshot(crop(p,afile,r.start_s,r.end_s,1),r);
-   const rendered=r.surface==='quick'?app.renderQuick(r.focus_key,r.target_note,b.analysis,b.snapshot,quickLabels,quickDisclaimer):app.render(r.focus_key,a?.snapshot,b.snapshot,false);
+   const rendered=r.surface==='quickInterval'?app.renderQuickInterval({first_note:r.target_note,second_note:r.second_target_note},b.selection,b.snapshot,pairLabels,pairDisclaimer):r.surface==='quick'?app.renderQuick(r.focus_key,r.target_note,b.analysis,b.snapshot,quickLabels,quickDisclaimer):app.render(r.focus_key,a?.snapshot,b.snapshot,false);
    // The first-stage description excludes all app metrics, chosen focus,
    // strata, source identifiers, review groups and the actual cue.
    const task={task:r.task,context:r.context,target_note:r.target_note,intent:r.intent,
@@ -197,7 +211,8 @@ function prepare(spec,sourceRoot,outRoot){
    const presentation={app_version:version,app_html_sha256:appHash,focus_key:r.focus_key,
     app_status:rendered.status,focus_card:rendered.text,guide_hint:rendered.guide_hint,
     // Candidate ranges are post-blind, relative to played cropped input.
-    current_measurement_range:b.range,reference_measurement_range:a?.range??null,...(r.surface?{surface:r.surface}:{})};
+    current_measurement_range:b.range,reference_measurement_range:a?.range??null,...(r.surface?{surface:r.surface}:{}),
+    ...(r.surface==='quickInterval'?{detected_ranges:b.selection.ranges}:{})};
    save(path.join(cd,'presentation.json'),presentation);
    const m={case_id,singer_group:r.singer_group,source_group:r.source_group,split:r.split,task:r.task,stratum:r.stratum,repeat_of:null,material_sha256};
    const c={case_id,focus_key:r.focus_key,app_status:rendered.status,presentation_sha256:hash(fs.readFileSync(path.join(cd,'presentation.json')))};
@@ -235,7 +250,9 @@ function verifyPackage(root){
   if(!(r.task==='interval'?exact(task,[...taskKeys,'second_target_note','interval_windows'])&&!fs.existsSync(a):r.task==='glide'?exact(task,[...taskKeys,'glide_window','observation_basis']):exact(task,taskKeys))||task.task!==r.task||
    !(exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range'])||
      (presentation.surface==='quick'&&r.task==='target'&&task.intent==='direct'&&!fs.existsSync(a)&&
-      exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range','surface'])))||
+      exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range','surface']))||
+     (presentation.surface==='quickInterval'&&r.task==='interval'&&task.interval_windows?.phase==='whole'&&presentation.focus_key==='interval:spacing'&&!fs.existsSync(a)&&
+      exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range','surface','detected_ranges'])))||
    presentation.app_version!==c.app_version||presentation.focus_key!==q.focus_key||presentation.app_status!==q.app_status)fail('Package metadata changed');
   const material_sha256=jsonHash({task_sha256:hash(bytes(t)),b:hash(bytes(b)),a:fs.existsSync(a)?hash(bytes(a)):null});
   if(material_sha256!==r.material_sha256||hash(bytes(p))!==q.presentation_sha256)fail('Package material changed');

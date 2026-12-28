@@ -407,7 +407,7 @@ async function end(){
  for(let i=0;i<pcm.length;i++)pcm[i]=.16*Math.sin(2*Math.PI*220*i/sr);
  e('quickFocus').value='target:center';e('guideFeedback').value='visible';now=0;
  const qStart=e('quickStart').onclick();releaseMic();await qStart;assert.ok(rig.state().running);assert.equal(e('quickCheck').disabled,true);
- await end();assert.equal(e('quickCheck').disabled,false);await e('quickCheck').onclick();
+ await end();assert.equal(e('quickCheck').disabled,false);await e('quickCheck').onclick();assert.equal(e('quickMode').disabled,false);
  assert.equal(e('quickResultPanel').hidden,false);assert.match(e('quickResult').textContent,/同じ高さ|半音|十分に測れません/);
  e('quickFocus').value='target:width';e('quickFocus').onchange();assert.match(e('quickResult').textContent,/録音時の目標音：A3.*(揺れ|十分に測れません)/s);
  e('quickHigher').onclick();assert.notEqual(e('quickNote').value,'A3');assert.match(e('quickResult').textContent,/録音時の目標音：A3/);
@@ -439,9 +439,42 @@ async function end(){
  // A note change cancels the selected reference. A new recording taken without
  // the repeat button must never show a stale previous value.
  e('quickRepeat').onclick();e('quickHigher').onclick();e('quickLower').onclick();
+ e('planEnabled').checked=false;
  const n=e('quickStart').onclick();releaseMic();await n;await end();await e('quickCheck').onclick();
  assert.equal(e('quickPreviousResult').hidden,true);
  assert.equal(JSON.stringify([...storage]),iStorage);
+ // Select one exercise at a time; switching removes only the simple
+ // flow's own unchanged goal. Use two synthetic elementary notes.
+ e('quickMode').value='interval';e('quickMode').change();
+ assert.equal(e('quickSinglePane').hidden,true);assert.equal(e('quickPairPane').hidden,false);
+ assert.equal(e('planEnabled').checked,false);
+ e('quickPairNote1').value='A3';e('quickPairNote2').value='E4';
+ e('quickPairHigher').onclick();assert.equal(e('quickPairNote1').value,'A#3');assert.equal(e('quickPairNote2').value,'F4');
+ e('quickPairLower').onclick();assert.equal(e('quickPairNote1').value,'A3');assert.equal(e('quickPairNote2').value,'E4');
+ for(let i=0;i<pcm.length;i++){const t=i/sr;pcm[i]=t>=.09&&t<.72?.16*Math.sin(2*Math.PI*220*t):t>=1.15&&t<1.9?.16*Math.sin(2*Math.PI*330*t):0}
+ const pr=e('quickPairStart').onclick();releaseMic();await pr;
+ assert.equal(e('quickMode').disabled,true);assert.equal(rig.state().sessionMeta.intervalPracticePlan.first_note,'A3');
+ assert.equal(rig.state().sessionMeta.intervalPracticePlan.second_note,'E4');
+ assert.ok(!rig.state().sessionMeta.practicePlan);
+ await end();await e('quickPairCheck').onclick();
+ assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
+ assert.match(e('quickPairScope').textContent,/実際に2つの音/);
+ const pairMic=mic,pairBlob=rig.currentBlob();
+ e('quickPairHigher').onclick();assert.notEqual(e('quickPairNote1').value,'A3');assert.match(e('quickPairResult').textContent,/A3 → E4/);
+ e('quickPairRepeat').onclick();assert.equal(e('quickPairNote1').value,'A3');assert.equal(e('quickPairNote2').value,'E4');
+ assert.equal(mic,pairMic);assert.equal(rig.currentBlob(),pairBlob);assert.equal(JSON.stringify([...storage]),iStorage);
+ assert.equal(rig.clipReference(),null);assert.equal(JSON.stringify(rig.json()).includes('quickPairState'),false);
+ // A continuous single note cannot be split into the two intended pitches.
+ for(let i=0;i<pcm.length;i++)pcm[i]=.16*Math.sin(2*Math.PI*220*i/sr);
+ const badpr=e('quickPairStart').onclick();releaseMic();await badpr;await end();await e('quickPairCheck').onclick();
+ assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/時間で分けて確認できません/);assert.equal(e('quickPairScope').hidden,true);
+ assert.equal(rig.state().analysis.targetIntervalPractice,undefined);
+ e('quickMode').value='single';e('quickMode').change();assert.equal(e('quickPairPane').hidden,true);assert.equal(e('intervalPlanEnabled').checked,false);assert.equal(e('quickResultPanel').hidden,true);
+ // Separately declared advanced goal must not be silently removed.
+ e('quickMode').value='interval';e('quickMode').change();e('intervalPlanEnabled').checked=true;e('intervalPlanEnabled').change();
+ e('quickMode').value='single';e('quickMode').change();assert.equal(e('intervalPlanEnabled').checked,true);
+ const noMic=mic;await e('quickStart').onclick();assert.equal(mic,noMic);assert.match(e('quickStatus').textContent,/別の練習目標/);
+ console.log('PASS quick two-note UI: exclusive modes, all observed intervals, hold continuous sound, captured goal, repeat, no storage and advanced goal preserved');
  console.log('PASS quick practice: note shifts, conflicts, real recording/reanalysis, plain result, no storage');
  console.log('PASS interval A/B actual UI: two elementary pitches, middle ranges and gap, phase invalidation, octave shift held, guide, prior/current playback and privacy');
  console.log('PASS glide A/B actual UI: analytic up/down glide, exact selection, distinct bases, invalidation, audio identity and privacy');
