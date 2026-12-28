@@ -35,10 +35,11 @@ const insufficient=analytic().map((p,i)=>i>=30&&i<105?{...p,f:null}:p);
 const recovered=analytic().map((p,i)=>i===60?{...p,gapRecoveryHz:220}:p);
 const alternatives={events:[{start_s:.5,end_s:.7,direction:'lower'}]};
 const outsideAlternatives={events:[{start_s:1.3,end_s:1.6,direction:'lower'}]};
-const held=[take(blocked),take(insufficient),take(recovered),take(analytic(i=>i<70?0:1200)),take(analytic(1200)),take(analytic(-1200)),take(analytic(),task,{octaveAlternatives:alternatives}),take(analytic(),task,{higherHarmonicAlternatives:alternatives})];
+const held=[take(blocked),take(insufficient),take(recovered),take(analytic(i=>i<70?0:1200)),take(analytic(1200)),take(analytic(-1200)),take(analytic(),task,{octaveAlternatives:alternatives}),take(analytic(),task,{higherHarmonicAlternatives:alternatives}),take(analytic(),task,{octaveAlternatives:null})];
 for(const x of held){assert.equal(x.uncertain,true);assert.equal(pair(a,x),'held')}
+assert.match(held[0].warning,/検出率80%未満/);assert.match(held.at(-1).warning,/参考計測を取得できず/);assert.match(take(analytic(1200)).warning,/目標との差が大きい/);
 near(held[0].coverage_pct,70);assert.equal(held[0].measured,true);assert.equal(held[1].measured,false);assert.equal(held[1].center_cent,null);
 assert.equal(pair(a,take(analytic(),task,{octaveAlternatives:outsideAlternatives})),'same');
 const frozen=analysis(analytic(12)),save=snapshot(frozen,range(task));frozen.targetPractice.whole.signed_median_cent=99;near(save.center_cent,12);
-assert.deepEqual(Object.keys(save).sort(),['target_hz','intent','hop_s','duration_s','estimator','prospective','coverage_pct','measured','center_cent','abs_cent','width_cent','uncertain'].sort());
+assert.deepEqual(Object.keys(save).sort(),['target_hz','intent','hop_s','duration_s','estimator','prospective','coverage_pct','measured','center_cent','abs_cent','width_cent','uncertain','warning'].sort());
 console.log('PASS A/B scalar snapshot: known center/error/width, exact selection, condition mismatches, missing support, recovery, large jumps and alternatives held; immutable aggregate only');
