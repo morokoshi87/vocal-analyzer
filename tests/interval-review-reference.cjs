@@ -68,4 +68,4 @@ function run(dir){
  return {scope:'separated exercises; not natural transitions or quality assessment',reference:'two settings of one Praat AC estimator; 80% support and <=10cent median agreement; not truth',groups:Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,finish(v)]))};
 }
 if(require.main===module){try{if(process.argv.length!==3)throw Error('Usage');console.log(JSON.stringify(run(process.argv[2]),null,2))}catch{console.error('Private interval reference diagnostic failed; check package and local pinned Praat dependency');process.exitCode=1}}
-module.exports={referenceNote,referencePair,record,finish,fresh,run};
+module.exports={referenceNote,referencePair,record,finish,fresh,run,loadPraat};

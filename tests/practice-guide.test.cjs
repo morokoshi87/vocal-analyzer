@@ -409,12 +409,13 @@ async function end(){
  const qStart=e('quickStart').onclick();releaseMic();await qStart;assert.ok(rig.state().running);assert.equal(e('quickCheck').disabled,true);
  await end();assert.equal(e('quickCheck').disabled,false);await e('quickCheck').onclick();
  assert.equal(e('quickResultPanel').hidden,false);assert.match(e('quickResult').textContent,/同じ高さ|半音|十分に測れません/);
- e('quickFocus').value='target:width';e('quickFocus').onchange();assert.match(e('quickResult').textContent,/揺れ|十分に測れません/);
+ e('quickFocus').value='target:width';e('quickFocus').onchange();assert.match(e('quickResult').textContent,/録音時の目標音：A3.*(揺れ|十分に測れません)/s);
+ e('quickHigher').onclick();assert.notEqual(e('quickNote').value,'A3');assert.match(e('quickResult').textContent,/録音時の目標音：A3/);
  // Repeat only after explicitly selecting a supported reference. No recording,
  // history, audio pin or export is triggered by this button.
  assert.equal(e('quickRepeat').hidden,false);
  const firstSession=rig.state().sessionId,firstBlob=rig.currentBlob(),firstMic=mic;
- e('quickRepeat').onclick();assert.equal(mic,firstMic);assert.equal(rig.currentBlob(),firstBlob);
+ e('quickRepeat').onclick();assert.equal(e('quickNote').value,'A3');assert.equal(mic,firstMic);assert.equal(rig.currentBlob(),firstBlob);
  assert.equal(e('quickPractice').scrolled,true);assert.match(e('quickStatus').textContent,/同じ音・同じ/);
  const repeat=e('quickStart').onclick();releaseMic();await repeat;
  assert.notEqual(rig.state().sessionId,firstSession);assert.equal(e('quickPreviousResult').hidden,true);

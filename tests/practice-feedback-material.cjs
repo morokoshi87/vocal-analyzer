@@ -5,6 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {analyzeFile}=require('./reanalyze.cjs'),{measureTargetPractice,parseNote}=require('./target-practice-probe.cjs');
 const {measureCycles}=require('./periodic-cycle-probe.cjs');
 const {measureIntervalPractice}=require('./interval-practice-probe.cjs');
+const {measureGlideObservation,manualGlideContext}=require('./glide-observation-core.cjs');
 const {SCHEMAS,FOCUS,validateBundle}=require('./practice-feedback-review.cjs');
 const repo=path.resolve(__dirname,'..'),html=fs.readFileSync(path.join(repo,'index.html'),'utf8');
 const SCHEMA='practice-feedback-material-spec-v1';
@@ -19,7 +20,7 @@ const block=k=>between('// BEGIN '+k,'// END '+k);
 const app=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),block('PERIODIC PRACTICE'),
  ...['CLIP TARGET SNAPSHOT','CLIP PERIODIC SNAPSHOT','CLIP GLIDE SNAPSHOT','CLIP INTERVAL SNAPSHOT','PRACTICE NEXT FOCUS','QUICK PRACTICE SUPPORT'].map(block),
- `return {target:clipTargetSnapshot,periodic:clipPeriodicSnapshot,interval:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,render(key,a,b,sameRecording){
+ `return {target:clipTargetSnapshot,periodic:clipPeriodicSnapshot,glide:clipGlideSnapshot,interval:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,render(key,a,b,sameRecording){
  const nodes={clipFocusSelect:{value:key},clipFocusStatus:{},guideFocusHint:{}},$=id=>nodes[id];
  const recordedBlob={},clipReference=a?{measurement:a,blob:sameRecording?recordedBlob:{}}:null,clipState=null,guideBusy=()=>false;
  ${between('function refreshClipFocus(','function refreshClipControls(').trim()}
@@ -111,6 +112,16 @@ function makeSnapshot(analysis,row){
   analysis.targetPractice=measureTargetPractice(analysis.frames,{...whole,target_hz,intent:row.intent,hop_s:analysis.hopSamples/analysis.sampleRate});
   return {snapshot:app.target(analysis,whole),range:whole,analysis};
  }
+ if(row.task==='glide'){
+  // The evaluation window is explicitly specified before any F0 analysis,
+  // relative to the actual cropped stimulus (never an app-selected candidate).
+  const context=manualGlideContext(row.glide_start_s,row.glide_end_s,analysis.duration);
+  const range={start_s:context.start_s,end_s:context.end_s,duration_s:context.end_s-context.start_s};
+  analysis.glideObservation={source_id:'manual',...measureGlideObservation(analysis.frames,context,analysis.octaveAlternatives,analysis.periodicMotion)};
+  const snapshot=app.glide(analysis,range);
+  if(!snapshot)fail('Glide snapshot unavailable');
+  return {snapshot,range,analysis};
+ }
  // Blind stimulus was selected first. Only actual app candidates are used.
  // Selection is deterministic: longest wholly contained candidate, earliest tie.
  const e=analysis.periodicMotion.filter(q=>q.start_s>=0&&q.end_s<=analysis.duration+1e-7)
@@ -123,9 +134,10 @@ function makeSnapshot(analysis,row){
 }
 function validateRow(r){
  const keys=['case_id','singer_group','source_group','split','task','stratum','focus_key','context','target_note','intent','file','start_s','end_s','gain','compare_original'];
+ const glideKeys=['glide_start_s','glide_end_s'];
  const intervalKeys=['second_file','second_start_s','second_end_s','second_target_note','second_gain','gap_s','phase'];
- if(!(r.task==='interval'?exact(r,[...keys,...intervalKeys]):exact(r,keys)||exact(r,[...keys,'surface']))||!id(r.case_id)||!id(r.singer_group)||!id(r.source_group)||!['development','holdout'].includes(r.split)||
-  !['target','periodic','interval'].includes(r.task)||!['representative','boundary'].includes(r.stratum)||typeof r.focus_key!=='string'||!Object.hasOwn(FOCUS,r.focus_key)||!FOCUS[r.focus_key].startsWith(r.task+':')||
+ if(!(r.task==='interval'?exact(r,[...keys,...intervalKeys]):r.task==='glide'?exact(r,[...keys,...glideKeys]):exact(r,keys)||exact(r,[...keys,'surface']))||!id(r.case_id)||!id(r.singer_group)||!id(r.source_group)||!['development','holdout'].includes(r.split)||
+  !['target','periodic','interval','glide'].includes(r.task)||!['representative','boundary'].includes(r.stratum)||typeof r.focus_key!=='string'||!Object.hasOwn(FOCUS,r.focus_key)||!FOCUS[r.focus_key].startsWith(r.task+':')||
   typeof r.context!=='string'||!r.context.trim()||r.context.length>500||typeof r.file!=='string'||
   !Number.isFinite(r.start_s)||!Number.isFinite(r.end_s)||r.start_s<0||r.end_s-r.start_s<.1||r.end_s-r.start_s>15||
   !Number.isFinite(r.gain)||r.gain<=0||r.gain>1||typeof r.compare_original!=='boolean'||r.compare_original&&r.gain===1)fail('Invalid preparation row');
@@ -139,6 +151,9 @@ function validateRow(r){
    !Number.isFinite(r.second_start_s)||!Number.isFinite(r.second_end_s)||r.second_start_s<0||r.second_end_s-r.second_start_s<.1||r.second_end_s-r.second_start_s>15||
    !Number.isFinite(r.second_gain)||r.second_gain<=0||r.second_gain>1||
    !Number.isFinite(r.gap_s)||r.gap_s<.1||r.gap_s>2||!['whole','middle'].includes(r.phase))fail('Invalid separated two-note task');
+ }else if(r.task==='glide'){
+  if(r.target_note!==null||r.intent!==null||![r.glide_start_s,r.glide_end_s].every(Number.isFinite)||
+   r.glide_start_s<0||r.glide_end_s-r.glide_start_s<.05||r.glide_end_s>r.end_s-r.start_s+1e-8)fail('Invalid fixed glide observation window');
  }else if(r.target_note!==null||r.intent!==null)fail('Periodic task must not invent a numeric goal');
 }
 function prepare(spec,sourceRoot,outRoot){
@@ -176,7 +191,7 @@ function prepare(spec,sourceRoot,outRoot){
    // The first-stage description excludes all app metrics, chosen focus,
    // strata, source identifiers, review groups and the actual cue.
    const task={task:r.task,context:r.context,target_note:r.target_note,intent:r.intent,
-    recording_relation:second?'別々に収録した同じ歌手の単母音2音を無音で連結した測定対照。自然な音程移動や連続歌唱ではない。':r.compare_original?'A/Bは同じ発声の録音レベルだけを変えた対照。別試行ではない。':'現在Bの単独の録音。',...(second?{second_target_note:r.second_target_note,interval_windows:b.windows}:{})};
+    recording_relation:second?'別々に収録した同じ歌手の単母音2音を無音で連結した測定対照。自然な音程移動や連続歌唱ではない。':r.compare_original?'A/Bは同じ発声の録音レベルだけを変えた対照。別試行ではない。':'現在Bの単独の録音。',...(second?{second_target_note:r.second_target_note,interval_windows:b.windows}:r.task==='glide'?{glide_window:{start_s:r.glide_start_s,end_s:r.glide_end_s},observation_basis:'指定した区間の両端の観測。目標音や技法の正解を指定したものではない。'}:{})};
    save(path.join(bd,'task.json'),task);
    const material_sha256=jsonHash({task_sha256:hash(fs.readFileSync(path.join(bd,'task.json'))),b:hash(fs.readFileSync(bfile)),a:a?hash(fs.readFileSync(afile)):null});
    const presentation={app_version:version,app_html_sha256:appHash,focus_key:r.focus_key,
@@ -187,7 +202,7 @@ function prepare(spec,sourceRoot,outRoot){
    const m={case_id,singer_group:r.singer_group,source_group:r.source_group,split:r.split,task:r.task,stratum:r.stratum,repeat_of:null,material_sha256};
    const c={case_id,focus_key:r.focus_key,app_status:rendered.status,presentation_sha256:hash(fs.readFileSync(path.join(cd,'presentation.json')))};
    manifest.records.push(m);cues.records.push(c);
-   audit.push({case_id,source_sha256,source_file:r.file,start_s:r.start_s,end_s:r.end_s,gain:r.gain,compare_original:r.compare_original,...(r.surface?{surface:r.surface}:{}),...(second?{second_source_sha256:second.source_sha256,second_source_file:r.second_file,second_start_s:r.second_start_s,second_end_s:r.second_end_s,second_gain:r.second_gain,gap_s:r.gap_s,phase:r.phase}:{})});
+   audit.push({case_id,source_sha256,source_file:r.file,start_s:r.start_s,end_s:r.end_s,gain:r.gain,compare_original:r.compare_original,...(r.surface?{surface:r.surface}:{}),...(r.task==='glide'?{glide_start_s:r.glide_start_s,glide_end_s:r.glide_end_s}:{}),...(second?{second_source_sha256:second.source_sha256,second_source_file:r.second_file,second_start_s:r.second_start_s,second_end_s:r.second_end_s,second_gain:r.second_gain,gap_s:r.gap_s,phase:r.phase}:{})});
    built.set(case_id,{m,c,bd,cd});
   }
   for(const [case_id,r] of rows)if(Object.hasOwn(r,'repeat_of')){
@@ -217,7 +232,7 @@ function verifyPackage(root){
   const t=path.join(bd,'task.json'),b=path.join(bd,'B.wav'),a=path.join(bd,'A.wav'),p=path.join(cd,'presentation.json');
   const task=read(t),presentation=read(p);
   const taskKeys=['task','context','target_note','intent','recording_relation'];
-  if(!(r.task==='interval'?exact(task,[...taskKeys,'second_target_note','interval_windows'])&&!fs.existsSync(a):exact(task,taskKeys))||task.task!==r.task||
+  if(!(r.task==='interval'?exact(task,[...taskKeys,'second_target_note','interval_windows'])&&!fs.existsSync(a):r.task==='glide'?exact(task,[...taskKeys,'glide_window','observation_basis']):exact(task,taskKeys))||task.task!==r.task||
    !(exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range'])||
      (presentation.surface==='quick'&&r.task==='target'&&task.intent==='direct'&&!fs.existsSync(a)&&
       exact(presentation,['app_version','app_html_sha256','focus_key','app_status','focus_card','guide_hint','current_measurement_range','reference_measurement_range','surface'])))||

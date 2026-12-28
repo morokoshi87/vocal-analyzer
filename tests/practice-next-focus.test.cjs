@@ -51,5 +51,11 @@ for(const axis of ['crest','trough']){
  const insufficient={...periodic,[axis]:{...periodic[axis],count:2}};
  assert.equal(focus('periodic:'+axis+'_rate',null,insufficient).status,'held');
 }
+for(const key of ['glide:width','glide:time']){
+ const x=focus(key,null,glide);
+ assert.match(x.action,/意図して音の高さを変えたか確認/);
+ assert.match(x.action,/移動を練習した場合だけ/);
+ assert.match(x.limit,/声区の切り替え/);
+}
 assert.equal(focus('glide:time',glide,{...glide,change_cent:-300}).status,'different');
 console.log('PASS next practice focus: all 11 choices, signed/zero/finite values, single/paired conditions, held uncertainty, fast width, no quality score or mutation');

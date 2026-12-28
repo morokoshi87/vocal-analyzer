@@ -139,3 +139,18 @@ node tests/interval-review-reference.cjs /private/interval-pack-a
 node tests/interval-review-reference.cjs /private/interval-pack-b
 ```
 VQSの指定C4/E4通常声質a、8歌手の固定中央1.5秒×2、間0.3秒、順序は奇数上行/偶数下行。各群は元PCMの4例、同じ2音の第二音のみ.02倍にした4境界例、2再提示。両群で16一次＋4再提示20提示を生成・照合。標準8例のうちsingle 1、周期的な揺れの注意のみでheld 7、低レベル8例はheld。変更前は7例も助言欄で保留・なしだったが、0.3.49では測定参考値と保留を明確に分離。低レベル8例には参考値なし。専門家の実際の回答は未取得。評価者への外部依頼や費用は未実施。
+
+### 音程移動の固定区間での校正（0.3.50、自然な歌唱滑走の真値ではない）
+- task:glide、target_note/intent:null、glide_start_s/glide_end_s（切り出した提示WAVの相対秒）を事前に固定。実際の manualGlideContext → measureGlideObservation → clipGlideSnapshot → refreshClipFocus を使用。初回に同じ指定区間を提示し、アプリの候補を見て範囲を選び直さない。事前目標・開始/終了の技法注釈は作らない。二段階の提示物、ハッシュ、再提示・同一起源/歌手の分割制約を維持。
+- VQS既出4歌手の固定C4/a/normal（Public Domain Mark 1.0）を時間軸変換した4例（単一の人工変化）、HFA公開非言語発声の4例（単音、立ち上がり、声区移行、短い鼻音）を固定。すべて開発群・境界対照で、自然な歌唱滑走の代表例には加えない。VQS元音源は既出、HFAすべて同一制作者。8一次＋2再提示を最終版で固定・照合成功。2単独支持、6保留（再提示含む3/7）。計測や注意条件は変更していない。
+- 実声境界の1例はアプリ/別推定値の幅・時間が一致したが、元の課題は声区移行、歌唱上の音程移動の意図は未指定。従来の文言は参考音がある/音程移動の練習だと読み取れたため、まず元音声で意図を確認し、本人が移動を練習している場合だけ次の聴き比べを提案するよう変更。観測一致から技法・品質や声区移行時間を断定しない。
+```sh
+umask 077
+python tests/vqs-selective-fetch.py /private/glide-src/vqs --subset quick-practice-calibration
+# VALIDATION_DATASETS のHFA固定4個別ファイルを指定名で同じprivateルートへ配置。
+python tests/glide-review-calibration.py /private/glide-src /private/glide-spec.json /private/glide-provenance.json
+node tests/practice-feedback-material.cjs /private/glide-spec.json /private/glide-src /private/glide-pack
+node tests/practice-feedback-material.cjs verify /private/glide-pack
+node tests/glide-review-reference.cjs /private/glide-pack
+```
+依存: NumPy、SciPy、FFmpeg、Praat-Parselmouth。最後の診断は固定窓で別推定器との条件付き一致を集計。独立の発声指導者の回答・自然な歌唱滑走の代表例・実際の学習効果は未取得。4主要課題のレビュー用表示を固定可能になったが、計画の32一次自然例が揃ったことにはしない。HFAは非商用条件、元音源と派生物を再配布しない。外部の評定者に提供する際は権利・条件を再確認し事前承認を得る。

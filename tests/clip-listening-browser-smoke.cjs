@@ -54,7 +54,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
   await page.locator('#quickCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
-  assert.match(await page.locator('#quickResult').innerText(),/十分に測れません/);
+  assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3.*十分に測れません/s);
   assert.match(await page.locator('#quickResult').innerText(),/測れたのは約/);
   assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
   await page.locator('#quickUseDetected').click();
@@ -62,7 +62,10 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.match(await page.locator('#quickResult').innerText(),/見本の音/);
   assert.equal(await page.locator('#quickUseDetected').isVisible(),false);
   await page.locator('#quickFocus').selectOption('target:width');
-  assert.match(await page.locator('#quickResult').innerText(),/揺れ|十分に測れません/);
+  assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3.*(揺れ|十分に測れません)/s);
+  await page.locator('#quickHigher').click();
+  assert.notEqual(await page.locator('#quickNote').inputValue(),'A3');
+  assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3/);
   for(const id of ['quickPractice','quickStart','quickStop','quickCheck','quickNote','quickResultPanel','advancedWorkspace']){
    const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
    assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));
@@ -75,6 +78,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#quickFocus').selectOption('target:center');
   const beforeRepeat=await page.evaluate(()=>window.__syntheticCount);
   await page.locator('#quickRepeat').click();
+  assert.equal(await page.locator('#quickNote').inputValue(),'A3');
   assert.match(await page.locator('#quickStatus').innerText(),/同じ音・同じ/);
   assert.equal(await page.evaluate(()=>window.__syntheticCount),beforeRepeat);
   await page.locator('#quickStart').click();
