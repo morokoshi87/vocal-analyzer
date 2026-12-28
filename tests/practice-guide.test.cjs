@@ -10,19 +10,21 @@ const el=id=>({id,value:'',disabled:false,checked:false,textContent:'',innerHTML
  getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:300,left:0,top:0}),replaceChildren(){this.children=[];this.value=''},append(...items){this.children.push(...items);if(this.children.length===1&&items[0].value)this.value=items[0].value},appendChild(e){this.append(e)},
  setAttribute(){},removeAttribute(){},click(){if(this.download)downloadName=this.download},remove(){},pause(){},load(){},scrollIntoView(){this.scrolled=true},classList:{values:new Set(),toggle(k,v){if(v)this.values.add(k);else this.values.delete(k)},add(){},remove(){}}});
 const ids=[...html.matchAll(/id="([^"]+)"/g)].map(m=>m[1]),els=new Map(ids.map(id=>[id,el(id)])),e=id=>{assert.ok(els.has(id),'unknown ID '+id);return els.get(id)};
-for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',rangeTolerance:'50',rangeMinimum:'1',rangePracticeTolerance:'50',rangePracticeMinimum:'1',planNote:'A3',planIntent:'direct',guideFeedback:'visible',guideTask:'steady',backupKind:'steady',markerType:'フォール',motionLayer:'periodic'}))e(id).value=val;
+for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',rangeTolerance:'50',rangeMinimum:'1',rangePracticeTolerance:'50',rangePracticeMinimum:'1',planNote:'A3',planIntent:'direct',guideFeedback:'visible',guideTask:'steady',backupKind:'steady',clipRepeat:'1',markerType:'フォール',motionLayer:'periodic'}))e(id).value=val;
 const doc={getElementById:e,createElement:el,addEventListener(){},querySelectorAll(){return []},body:el('body'),documentElement:el('html')};
 const storage=new Map(),localStorage={getItem:k=>{if(readFailure)throw Error('storage unavailable');return storage.get(k)??null},setItem:(k,v)=>{if(writeFailure)throw Error('quota');storage.set(k,v)}};
-let mic=0,micFailure=false,decodeFailure=false,releaseMic=null,now=0,recorder=null;
+let mic=0,micFailure=false,decodeFailure=false,releaseMic=null,now=0,recorder=null,clipDecodeDeferred=false,releaseClipDecode=null,clipNodes=[],clipContexts=[];
 const sr=12000,pcm=Float32Array.from({length:2*sr},(_,i)=>.16*Math.sin(2*Math.PI*220*i/sr));
 const track={readyState:'live',getSettings:()=>({sampleRate:sr}),stop(){}},stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
 const nav={mediaDevices:{getUserMedia(){mic++;if(micFailure)return Promise.reject(Error('test mic rejection'));return new Promise(resolve=>{releaseMic=()=>resolve(stream)})}}};
 class AC{
- constructor(){this.sampleRate=sr;this.state='running'}
+ constructor(){this.sampleRate=sr;this.state='running';this.currentTime=2;this.destination={};clipContexts.push(this)}
  async resume(){} async close(){this.state='closed'}
  createAnalyser(){return {fftSize:8192,getFloatTimeDomainData(out){for(let i=0;i<out.length;i++)out[i]=pcm[i]}}}
  createMediaStreamSource(){return {connect(){}}}
- async decodeAudioData(){if(decodeFailure)throw Error('test decode failure');return {sampleRate:sr,duration:2,getChannelData(){return pcm}}}
+ async decodeAudioData(){if(decodeFailure)throw Error('test decode failure');if(clipDecodeDeferred)await new Promise(resolve=>{releaseClipDecode=resolve});return {sampleRate:sr,duration:2,getChannelData(){return pcm}}}
+ createGain(){return {gain:{value:1},connect(){},disconnect(){this.disconnected=true}}}
+ createBufferSource(){const n={buffer:null,connect(){},disconnect(){this.disconnected=true},start(...args){this.args=args},stop(){this.stopped=true}};clipNodes.push(n);return n}
 }
 class Recorder{
  constructor(){this.mimeType='audio/webm';this.state='inactive';recorder=this}
@@ -30,7 +32,7 @@ class Recorder{
  stop(){this.state='inactive';this.ondataavailable({data:new Blob(['mock'])});queueMicrotask(()=>this.onstop())}
 }
 const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm','setTimeout',script+`
-return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry};`)
+return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipCurrent:()=>clipState,selectClip:setClipRange,seekAnalysisEvent};`)
 (doc,{addEventListener(){},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(blob){if(blob?.type==='application/json')downloaded=blob;return 'blob:mock'},revokeObjectURL(){}},()=>true,(f,ms)=>setTimeout(f,ms===30000?0:ms));
 const hidden=()=>doc.body.classList.values.has('pitch-feedback-hidden');
 async function begin(mode){
@@ -177,6 +179,43 @@ async function end(){
  e('backupFile').files=[{size:allBytes.length,text:async()=>allBytes}];await e('backupFile').onchange();e('backupKind').value='steady';e('backupKind').onchange();
  const previous=JSON.stringify(rig.backup(localStorage));now=0;await begin('visible');assert.equal(e('backupRestore').disabled,true);e('backupRestore').onclick();e('backupExport').onclick();assert.equal(JSON.stringify(rig.backup(localStorage)),previous);
  e('stop').onclick();await Promise.resolve();assert.equal(e('backupRestore').disabled,false);
+ // Actual UI clip playback uses original recorded blob and bounded Web Audio
+ // source offset/duration. Does not alter analysis or history.
+ assert.equal(e('clipPlay').disabled,true);await e('guideAnalyze').onclick();
+ assert.equal(e('clipUseView').disabled,false);assert.equal(e('clipPlay').disabled,true);assert.equal(clipNodes.length,0);
+ e('clipUseView').onclick();assert.equal(e('clipStart').value,'0');assert.equal(e('clipEnd').value,'2');
+ assert.equal(e('clipPlay').disabled,false);assert.equal(clipNodes.length,0);
+ assert.throws(()=>rig.clipRange('',1,2));assert.throws(()=>rig.clipRange(0,2.1,2));assert.throws(()=>rig.clipRange(0,.02,2));assert.throws(()=>rig.clipRange(0,31,40));
+ assert.deepEqual(rig.clipRange('.2','1.2',2),{start_s:.2,end_s:1.2,duration_s:1});
+ rig.seekAnalysisEvent({start_s:.25,end_s:.8},'periodic');
+ assert.equal(e('clipListeningPanel').open,true);assert.equal(e('clipStart').value,'0.25');assert.equal(e('clipEnd').value,'0.8');assert.equal(clipNodes.length,0);
+ const beforePlayback=JSON.stringify(rig.state().analysis),beforeHistory=JSON.stringify([...storage]),beforeMeta=JSON.stringify(rig.state().sessionMeta),oldMic2=mic;
+ e('detailAudio').volume=.3;e('clipRepeat').value='3';e('clipRepeat').onchange();await e('clipPlay').onclick();assert.equal(rig.clipCurrent().gain.gain.value,.3);e('detailAudio').muted=true;for(const fn of e('detailAudio').listeners.volumechange)fn();assert.equal(rig.clipCurrent().gain.gain.value,0);e('detailAudio').muted=false;for(const fn of e('detailAudio').listeners.volumechange)fn();
+ assert.equal(clipNodes.length,3);assert.equal(e('clipPlay').disabled,true);assert.equal(e('clipStop').disabled,false);
+ assert.ok(Math.abs(clipNodes[0].args[0]-2.04)<1e-8);for(const n of clipNodes){assert.equal(n.args[1],.25);assert.ok(Math.abs(n.args[2]-.55)<1e-8)}
+ assert.ok(Math.abs(clipNodes[1].args[0]-clipNodes[0].args[0]-.9)<1e-8);
+ assert.equal(clipNodes[0].buffer,clipNodes[2].buffer);
+ clipNodes[0].onended();assert.ok(rig.clipCurrent());clipNodes[2].onended();assert.equal(rig.clipCurrent(),null);assert.match(e('clipStatus').textContent,/終了/);assert.equal(e('clipPlay').disabled,false);
+ assert.equal(JSON.stringify(rig.state().analysis),beforePlayback);assert.equal(JSON.stringify([...storage]),beforeHistory);assert.equal(JSON.stringify(rig.state().sessionMeta),beforeMeta);assert.equal(mic,oldMic2);
+ e('clipRepeat').value='1';await e('clipPlay').onclick();assert.equal(clipNodes.length,4);e('clipStop').onclick();assert.equal(clipNodes[3].stopped,true);assert.equal(rig.clipCurrent(),null);
+ // Selecting a new range or ordinary media "play" stops pending playback.
+ await e('clipPlay').onclick();assert.equal(clipNodes.length,5);rig.seekAnalysisEvent({start_s:.4,end_s:.9},'legacy');assert.equal(clipNodes[4].stopped,true);
+ await e('clipPlay').onclick();assert.equal(clipNodes.length,6);for(const fn of e('audio').listeners.play)fn();assert.equal(clipNodes[5].stopped,true);
+ // Cancel after async preparation started; late decode completion cannot start sound.
+ clipDecodeDeferred=true;const delayed=e('clipPlay').onclick();while(!releaseClipDecode)await new Promise(resolve=>setTimeout(resolve,0));e('clipStop').onclick();releaseClipDecode();await delayed;clipDecodeDeferred=false;releaseClipDecode=null;assert.equal(clipNodes.length,6);assert.equal(rig.clipCurrent(),null);
+ decodeFailure=true;await e('clipPlay').onclick();assert.match(e('clipStatus').textContent,/再生できません/);assert.equal(e('clipPlay').disabled,false);decodeFailure=false;
+ await e('clipPlay').onclick();const lastCtx=clipContexts.at(-1);lastCtx.state='interrupted';lastCtx.onstatechange();assert.equal(rig.clipCurrent(),null);assert.equal(clipNodes.at(-1).stopped,true);
+ // New analysis cancels selected playback and clears the selection.
+ await e('clipPlay').onclick();const oldNode=clipNodes.at(-1);await e('guideAnalyze').onclick();assert.equal(oldNode.stopped,true);assert.equal(e('clipStart').value,'');assert.equal(e('clipPlay').disabled,true);
+ // Target and viewport can populate the range, but neither plays automatically.
+ e('targetNote').value='A3';e('targetIntent').value='steady';e('targetStart').value='.2';e('targetEnd').value='1.2';e('targetAnalyze').onclick();
+ assert.equal(e('clipUseTarget').disabled,false);e('clipUseTarget').onclick();assert.equal(e('clipStart').value,'0.2');assert.equal(e('clipEnd').value,'1.2');assert.equal(rig.clipCurrent(),null);
+ const noAuto=clipNodes.length;e('voiceRefStartA').value='.3';e('voiceRefEndA').value='.9';e('voiceClipA').onclick();assert.equal(e('clipStart').value,'0.3');assert.equal(e('clipEnd').value,'0.9');
+ e('voiceRefStartB').value='1.1';e('voiceRefEndB').value='1.8';e('voiceClipB').onclick();assert.equal(e('clipStart').value,'1.1');assert.equal(e('clipEnd').value,'1.8');
+ e('dynamicStart').value='0';e('dynamicEnd').value='2';e('dynamicClip').onclick();assert.equal(e('clipStart').value,'0');assert.equal(e('clipEnd').value,'2');assert.equal(clipNodes.length,noAuto);
+ e('voiceRefStartA').value='';e('voiceClipA').onclick();assert.equal(e('clipPlay').disabled,true);e('dynamicClip').onclick();
+ await e('clipPlay').onclick();const playing=clipNodes.at(-1);now=0;await begin('visible');assert.equal(playing.stopped,true);assert.equal(e('clipUseView').disabled,true);assert.equal(e('clipStart').value,'');e('stop').onclick();await Promise.resolve();assert.equal(e('clipPlay').disabled,true);
+ console.log('PASS bounded clip listening: exact offset and duration, three scheduled repeats, cancellation and interruption, no auto-play, no changes to analysis/history');
  console.log('PASS all-history overview and local backup: five real schema types, one-key restore, deduplication/conflicts, quota/corruption, stale file reads, recording interlock and privacy');
  console.log('PASS multi-task guide: target and 6 other navigation paths, history links, no auto-plan changes, conflict/validation, recording/analysis interlock');
  console.log('PASS guide: conflict/invalid note, async mic failure/snapshot, hidden/visible exact same realtime and PCM analysis, navigation, preview invalidation, local-only explicit save');
