@@ -152,4 +152,4 @@ function selfTest(){
  console.log('PASS independent fixed reference windows: known isolated transition, missing support, jump, reference disagreement');
 }
 if(require.main===module){try{if(process.argv[2]==='--self-test')selfTest();else console.log(JSON.stringify(run(process.argv.slice(2)),null,2))}catch(e){console.error('Scale transition diagnostic failed:',e.message);process.exitCode=1}}
-module.exports={selfTest,selectWindows,independentCrossing};
+module.exports={selfTest,selectWindows,independentCrossing,stationaryBlock,crossingTime,frozenSources};
