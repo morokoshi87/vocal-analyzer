@@ -6,17 +6,39 @@ on:
 permissions:
   contents: read
 jobs:
-  regression:
+  change-scope:
     runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/ci-scope.test.cjs
+      - run: node tests/regression-inventory.test.cjs
+      - name: Determine if only Markdown documentation changed
+        id: scope
+        env:
+          CI_EVENT: ${{ github.event_name }}
+          CI_BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
+          CI_HEAD: ${{ github.sha }}
+        run: node scripts/ci-scope.cjs
+  node-regression:
+    needs: change-scope
+    if: needs.change-scope.outputs.full != 'false'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node tests/regression.cjs
-      - run: node tests/replay.test.cjs
-      - run: node tests/technique-benchmark.test.cjs
-      - run: node tests/reviewed-shape-evaluator.test.cjs
       - name: Ensure FFmpeg is installed
         run: |
           if ! command -v ffmpeg || ! command -v ffprobe; then
@@ -25,61 +47,10 @@ jobs:
           fi
           ffmpeg -version
           ffprobe -version
-      - run: node tests/reanalyze.test.cjs
-      - run: node tests/pitch-compare.test.cjs
-      - run: node tests/harmonic-stress.test.cjs
-      - run: node tests/voicing-benchmark.test.cjs
-      - run: node tests/periodic-motion-probe.test.cjs
-      - run: node tests/periodic-motion-integration.test.cjs
-      - run: node tests/f0-gap-probe.test.cjs
-      - run: node tests/f0-gap-recovery.test.cjs
-      - run: node tests/pitch-center-probe.test.cjs
-      - run: node tests/pitch-center-integration.test.cjs
-      - run: node tests/periodic-center-probe.test.cjs
-      - run: node tests/periodic-cycle-probe.test.cjs
-      - run: node tests/periodic-cycle-integration.test.cjs
-      - run: node tests/periodic-practice-probe.test.cjs
-      - run: node tests/periodic-width-alternatives.test.cjs
-      - run: node tests/periodic-practice-integration.test.cjs
-      - run: node tests/periodic-example-matrix.test.cjs
-      - run: node tests/periodic-practice-recording.test.cjs
-      - run: node tests/periodic-history-integration.test.cjs
-      - run: node tests/glide-observation-probe.test.cjs
-      - run: node tests/glide-goal-probe.test.cjs
-      - run: node tests/glide-practice-range.test.cjs
-      - run: node tests/glide-history-integration.test.cjs
-      - run: node tests/openglot-known-source-probe.test.cjs
-      - run: node tests/f0-dynamic-response-probe.test.cjs
-      - run: node tests/local-period-probe.test.cjs
-      - run: node tests/input-support-probe.test.cjs
-      - run: node tests/pause-observation-probe.test.cjs
-      - run: node tests/input-support-integration.test.cjs
-      - run: node tests/input-support-offline-run.test.cjs
-      - run: node tests/target-practice-probe.test.cjs
-      - run: node tests/long-note-temporal-probe.test.cjs
-      - run: node tests/target-practice-integration.test.cjs
-      - run: node tests/interval-practice-probe.test.cjs
-      - run: node tests/interval-practice-integration.test.cjs
-      - run: node tests/interval-history-integration.test.cjs
-      - run: node tests/target-hold-probe.test.cjs
-      - run: node tests/practice-repeat-probe.test.cjs
-      - run: node tests/practice-plan-integration.test.cjs
-      - run: node tests/practice-history-integration.test.cjs
-      - run: node tests/octave-alternative-probe.test.cjs
-      - run: node tests/octave-alternative-integration.test.cjs
-      - run: node tests/higher-harmonic-alternative-integration.test.cjs
-      - run: node tests/higher-harmonic-low-energy-probe.test.cjs
-      - run: node tests/voice-reference.test.cjs
-      - run: node tests/sustained-range.test.cjs
-      - run: node tests/range-practice-history.test.cjs
-      - run: node tests/practice-guide.test.cjs
-      - run: node tests/clip-target-snapshot.test.cjs
-      - run: node tests/clip-periodic-snapshot.test.cjs
-      - run: node tests/clip-glide-snapshot.test.cjs
-      - run: node tests/clip-interval-snapshot.test.cjs
-      - run: node tests/clip-target-invariance.test.cjs
-      - run: node tests/dynamic-reference.test.cjs
+      - run: node scripts/run-node-regression.cjs --shard ${{ matrix.shard }}/3
   timbre-diagnostic:
+    needs: change-scope
+    if: needs.change-scope.outputs.full != 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -101,6 +72,8 @@ jobs:
       - run: python tests/onset-envelope-probe.py
 
   browser-smoke:
+    needs: change-scope
+    if: needs.change-scope.outputs.full != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -117,3 +90,34 @@ jobs:
           test -n "$CHROMIUM_PATH"
           "$CHROMIUM_PATH" --version
           node tests/clip-listening-browser-smoke.cjs
+
+  regression:
+    # Preserve the existing named result; skipped required workflows can
+    # remain pending, so classify inside the workflow rather than paths-ignore.
+    # An unavailable scope or failed/skipped required shard must fail release.
+    needs: [change-scope, node-regression, timbre-diagnostic, browser-smoke]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify complete regression or explicit docs-only scope
+        env:
+          SCOPE_RESULT: ${{ needs.change-scope.result }}
+          FULL: ${{ needs.change-scope.outputs.full }}
+          NODE_RESULT: ${{ needs.node-regression.result }}
+          PYTHON_RESULT: ${{ needs.timbre-diagnostic.result }}
+          BROWSER_RESULT: ${{ needs.browser-smoke.result }}
+        run: |
+          set -eu
+          test "$SCOPE_RESULT" = success
+          if [ "$FULL" = false ]; then
+            test "$NODE_RESULT" = skipped
+            test "$PYTHON_RESULT" = skipped
+            test "$BROWSER_RESULT" = skipped
+            echo "PASS verified Markdown-only change: application unchanged; no new full regression claim."
+          else
+            test "$FULL" = true
+            test "$NODE_RESULT" = success
+            test "$PYTHON_RESULT" = success
+            test "$BROWSER_RESULT" = success
+            echo "PASS all Node shards, Python diagnostics and real Chrome regression."
+          fi

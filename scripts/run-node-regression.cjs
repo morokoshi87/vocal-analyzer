@@ -1,0 +1,31 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..');
+function inventory(dir=path.join(root,'tests')){
+ // All old workflow entrypoints are either regression.cjs or *.test.cjs.
+ // Discover additions automatically, with deterministic order and no
+ // optional omissions. Each test gets a separate Node process.
+ const list=fs.readdirSync(dir).filter(f=>f==='regression.cjs'||f.endsWith('.test.cjs')).sort();
+ if(!list.includes('regression.cjs')||list.length<58||list.some(f=>!fs.statSync(path.join(dir,f)).isFile()))throw Error('Unexpected regression inventory');
+ return list.map(f=>'tests/'+f);
+}
+function shard(list,index,total){
+ if(!Number.isInteger(index)||!Number.isInteger(total)||total<1||index<0||index>=total||total>list.length)throw Error('Invalid regression shard');
+ return list.filter((_,i)=>i%total===index);
+}
+if(require.main===module){
+ const args=process.argv.slice(2),list=inventory();
+ if(args[0]==='--list'){console.log(list.join('\n'));process.exit(0)}
+ if(args.length!==0&&!(args.length===2&&args[0]==='--shard'&&/^\d+\/\d+$/.test(args[1])))throw Error('Usage: node scripts/run-node-regression.cjs [--list | --shard 0/3]');
+ const [index,total]=args.length?args[1].split('/').map(Number):[0,1],chosen=shard(list,index,total);
+ console.log(`NODE REGRESSION shard ${index}/${total}: ${chosen.length}/${list.length} tests`);
+ const started=Date.now();
+ for(const file of chosen){
+  const t=Date.now();console.log('RUN '+file);
+  const r=spawnSync(process.execPath,[file],{cwd:root,stdio:'inherit'});
+  if(r.error||r.status!==0){console.error('FAIL '+file);process.exit(r.status||1)}
+  console.log('PASS '+file+' '+(Date.now()-t)+'ms');
+ }
+ console.log(`PASS shard ${index}/${total} ${chosen.length}/${list.length} tests in ${Date.now()-started}ms`);
+}
+module.exports={inventory,shard};
