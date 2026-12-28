@@ -60,7 +60,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.waitForFunction(()=>document.querySelector('#exportStatus').textContent.includes('保存可能'));
   await page.locator('#offlineRun').click();
   await page.waitForFunction(()=>document.querySelector('#offlineStatus').textContent.includes('完了'),{},{timeout:20000});
-  await page.locator('#clipListeningPanel summary').click();
+  await page.locator('#clipListeningPanel > summary').click();
   await page.locator('#clipStart').fill('.2');await page.locator('#clipStart').press('Tab');
   await page.locator('#clipEnd').fill('.5');await page.locator('#clipEnd').press('Tab');
   assert.equal(await page.locator('#clipPlay').isEnabled(),true);
