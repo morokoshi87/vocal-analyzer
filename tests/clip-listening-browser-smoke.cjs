@@ -61,6 +61,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   restoredContext=await browser.newContext();const other=await restoredContext.newPage();const otherErrors=[];
   other.on('pageerror',e=>otherErrors.push(e.message));await other.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+port+'/')?r.continue():r.abort());
   await other.goto('http://127.0.0.1:'+port+'/');await other.locator('#historyOverviewPanel summary').click();
+  await other.waitForFunction(()=>document.querySelector('#backupSummary-steady').textContent.includes('0件'));
   assert.match(await other.locator('#backupSummary-steady').innerText(),/0件/);
   await other.locator('#backupFile').setInputFiles({name:'synthetic-only.json',mimeType:'application/json',buffer:bytes});
   await other.waitForFunction(()=>document.querySelector('#backupStatus').textContent.includes('確認完了'));
