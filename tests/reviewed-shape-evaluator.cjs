@@ -26,14 +26,14 @@ function windows(rows,d){
 }
 function partition(events,m,d,truth=false){
  if(!Array.isArray(events)||events.length>3000)fail('Invalid event list');
- const out={};for(const k of TYPES)out[k]={eligible:[],boundary:0,unreviewed:0};
+ const out={};for(const k of TYPES)out[k]={eligible:[],boundary:[],unreviewed:0};
  for(const row of events){
   const v=region(row,d),list=m[v.type],bucket=out[v.type];
   const overlap=list.some(r=>Math.min(r.end_s,v.end_s)-Math.max(r.start_s,v.start_s)>EPS);
   if(!overlap){if(truth)fail('Annotation event completely outside reviewed time');bucket.unreviewed++;continue}
   const full=list.some(r=>v.start_s>=r.start_s-EPS&&v.end_s<=r.end_s+EPS&&
     (r.start_s<=EPS||v.start_s>r.start_s+EPS)&&(r.end_s>=d-EPS||v.end_s<r.end_s-EPS));
-  if(full)bucket.eligible.push(v);else bucket.boundary++;
+  if(full)bucket.eligible.push(v);else bucket.boundary.push(v);
  }
  return out;
 }
@@ -45,15 +45,25 @@ function intersect(a,b){
  }}
  return m;
 }
-function empty(){return {reviewed_seconds:0,reviewed_recordings:0,reference_events:0,predicted_events:0,reference_boundary_held:0,predicted_boundary_held:0,reference_unreviewed:0,predicted_unreviewed:0,matched:0,fp:0,fn:0,start_error_sum_ms:0,end_error_sum_ms:0,iou_sum:0}}
-function accumulate(t,p,m,threshold,stats){
+function empty(){return {reviewed_seconds:0,reviewed_recordings:0,reference_events:0,predicted_events:0,reference_boundary_held:0,predicted_boundary_held:0,reference_boundary_context_held:0,predicted_boundary_context_held:0,reference_unreviewed:0,predicted_unreviewed:0,matched:0,fp:0,fn:0,start_error_sum_ms:0,end_error_sum_ms:0,iou_sum:0}}
+function intersects(a,b){return Math.min(a.end_s,b.end_s)-Math.max(a.start_s,b.start_s)>EPS}
+function accumulate(t,p,m,threshold,stats,symmetric=false){
  for(const k of TYPES){
   const a=t[k],b=p[k],z=stats[k],review=m[k];
   z.reviewed_seconds+=review.reduce((s,x)=>s+x.end_s-x.start_s,0);if(review.length)z.reviewed_recordings++;
-  z.reference_events+=a.eligible.length;z.predicted_events+=b.eligible.length;
-  z.reference_boundary_held+=a.boundary;z.predicted_boundary_held+=b.boundary;z.reference_unreviewed+=a.unreviewed;z.predicted_unreviewed+=b.unreviewed;
-  const mm=matchEvents(a.eligible,b.eligible,threshold);
-  z.matched+=mm.length;z.fp+=b.eligible.length-mm.length;z.fn+=a.eligible.length-mm.length;
+  z.reference_boundary_held+=a.boundary.length;z.predicted_boundary_held+=b.boundary.length;z.reference_unreviewed+=a.unreviewed;z.predicted_unreviewed+=b.unreviewed;
+  // First match complete, independently reviewable events. An otherwise
+  // unmatched candidate intersecting a partially reviewed reference is not a
+  // verified negative: its full extent cannot be independently judged.
+  const mm=matchEvents(a.eligible,b.eligible,threshold),matchedTruth=new Set(mm.map(x=>x.truth)),matchedPrediction=new Set(mm.map(x=>x.prediction));
+  const heldPred=b.eligible.filter(v=>!matchedPrediction.has(v)&&a.boundary.some(w=>intersects(v,w))).length;
+  // Candidate boundary crossing must not excuse an algorithm missing a
+  // fully reviewed reference. For two independent reviewers only, use a
+  // symmetric rule on their shared review time.
+  const heldTruth=symmetric?a.eligible.filter(v=>!matchedTruth.has(v)&&b.boundary.some(w=>intersects(v,w))).length:0;
+  z.reference_boundary_context_held+=heldTruth;z.predicted_boundary_context_held+=heldPred;
+  z.reference_events+=a.eligible.length-heldTruth;z.predicted_events+=b.eligible.length-heldPred;
+  z.matched+=mm.length;z.fp+=b.eligible.length-mm.length-heldPred;z.fn+=a.eligible.length-mm.length-heldTruth;
   for(const x of mm){z.start_error_sum_ms+=Math.abs(x.truth.start_s-x.prediction.start_s)*1000;z.end_error_sum_ms+=Math.abs(x.truth.end_s-x.prediction.end_s)*1000;z.iou_sum+=x.iou}
  }
 }
@@ -89,13 +99,13 @@ function evaluate(d){
   for(let i=0;i<names.length;i++)for(let j=i+1;j<names.length;j++){
    const a=raters.get(names[i]),b=raters.get(names[j]),m=intersect(a.m,b.m),t=partition(a.events,m,duration),p=partition(b.events,m,duration);
    const key=JSON.stringify([names[i],names[j]]);if(!pairs.has(key))pairs.set(key,byThreshold());
-   for(const th of THRESHOLDS)accumulate(t,p,m,th,pairs.get(key)[String(th)]);
+   for(const th of THRESHOLDS)accumulate(t,p,m,th,pairs.get(key)[String(th)],true);
   }
  }
  // Do not return IDs, event-level data, private annotations or source material.
  // Rater labels are anonymized by index (only the caller has the input).
  const names=[...byRater.keys()].sort(),anon=n=>'rater_'+(names.indexOf(n)+1);
- return {schema:'reviewed-shape-evaluation-v1',reference_kind:d.reference_kind,recordings:d.records.length,
+ return {schema:'reviewed-shape-evaluation-v2',reference_kind:d.reference_kind,recordings:d.records.length,
   interpretation:'reviewed shape-event agreement only; never singing quality, physiological mechanism, musical correctness, or unreviewed negatives',
   thresholds:THRESHOLDS,by_rater:Object.fromEntries(names.map(n=>[anon(n),finish(byRater.get(n))])),
   between_raters:Object.fromEntries([...pairs].map(([k,v])=>[JSON.parse(k).map(anon).join('_vs_'),finish(v)]))};

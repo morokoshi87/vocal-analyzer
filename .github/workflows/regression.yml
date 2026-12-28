@@ -92,3 +92,21 @@ jobs:
       - run: python tests/periodic-center-shape-probe.test.py
       - run: python tests/dynamic-envelope-probe.py
       - run: python tests/onset-envelope-probe.py
+
+  browser-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser test library (no browser download)
+        run: npm install --prefix "$RUNNER_TEMP/va-browser" --no-save --ignore-scripts playwright-core@1.56.1
+      - name: Local-only synthetic recording and history backup
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/va-browser/node_modules"
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v google-chrome-stable)"
+          test -n "$CHROMIUM_PATH"
+          "$CHROMIUM_PATH" --version
+          node tests/clip-listening-browser-smoke.cjs

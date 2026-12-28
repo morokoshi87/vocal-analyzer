@@ -24,6 +24,21 @@ const unknown=structuredClone(doc);unknown.records[0].annotations[0].events.push
 const endCase={schema:SCHEMA,reference_kind:'annotated',records:[{id:'x',duration_s:1,annotations:[{rater:'teacher',reviewed:[p(0,1)],events:[p(0,1)]}],predictions:[p(0,1)]}]};
 assert.equal(evaluate(endCase).by_rater.rater_1['0.7'].periodic_motion.f1,1);
 const invalidEnd=structuredClone(endCase);invalidEnd.records[0].predictions=[p(1,1+1e-9)];assert.throws(()=>evaluate(invalidEnd));
+// A candidate completely within reviewed time may still intersect a boundary
+// reference. Without a complete label it is NOT a verified false positive.
+const boundary={schema:SCHEMA,reference_kind:'annotated',records:[{id:'partial',duration_s:10,
+annotations:[{rater:'one',reviewed:[p(0,5)],events:[p(3.2,4.1),p(4.2,6)]},
+ {rater:'two',reviewed:[p(0,5),p(5,7)],events:[p(4.3,4.9),p(3,6)]}],
+predictions:[p(3.25,4.05),p(4.3,4.9),p(.2,.8),p(3,6)]}]};
+const v2=evaluate(boundary);assert.equal(v2.schema,'reviewed-shape-evaluation-v2');
+const partial=v2.by_rater.rater_1['0.3'].periodic_motion;
+assert.equal(partial.matched,1);assert.equal(partial.predicted_boundary_held,1);assert.equal(partial.predicted_boundary_context_held,1);assert.equal(partial.fp,1);assert.equal(partial.predicted_events,2);
+// No broad detector candidate removes a fully reviewed true event from recall.
+const noComplete=structuredClone(boundary);noComplete.records[0].predictions=[p(3,6)];
+const recall=evaluate(noComplete).by_rater.rater_1['0.3'].periodic_motion;assert.equal(recall.fn,1);assert.equal(recall.reference_boundary_context_held,0);
+const pair=v2.between_raters.rater_1_vs_rater_2['0.3'].periodic_motion;
+assert.equal(pair.matched,0);assert.equal(pair.reference_boundary_context_held,1);assert.equal(pair.predicted_boundary_context_held,1);assert.equal(pair.fp,0);assert.equal(pair.fn,0);assert.equal(pair.f1,null);
+assert.equal(pair.reference_events,0);assert.equal(pair.predicted_events,0);
 console.log('PASS reviewed shape evaluator: explicit reviewed negative vs unreviewed, boundary held, multi-rater intersection, matching, unknowns, privacy aggregation');
 
 // The adapter deliberately excludes the legacy duplicate vibrato label. Run

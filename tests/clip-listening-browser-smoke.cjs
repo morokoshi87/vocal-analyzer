@@ -1,0 +1,77 @@
+'use strict';
+// Standalone development test: isolated local-only headless browser, synthetic
+// single-frequency audio stream, no real microphone, accounts or external data.
+const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
+const path=require('node:path');
+const {chromium}=require('playwright-core');
+const html=fs.readFileSync(path.join(__dirname,'..','index.html'));
+const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html)}else{res.writeHead(404);res.end()}});
+(async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const port=server.address().port,browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'})});let ctx,restoredContext;
+ try{
+  ctx=await browser.newContext();const page=await ctx.newPage(),errors=[];
+  await page.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+port+'/')?r.continue():r.abort());
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+   const Native=window.AudioContext;window.__testStarts=[];window.__testStops=0;
+   window.AudioContext=class extends Native{
+    createBufferSource(){const n=super.createBufferSource(),start=n.start.bind(n),stop=n.stop.bind(n);n.start=(...args)=>{window.__testStarts.push(args);return start(...args)};n.stop=(...args)=>{window.__testStops++;return stop(...args)};return n}
+   };
+   // Only this isolated fixture substitutes an original basic 220Hz signal.
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
+     const ac=new Native(),osc=ac.createOscillator(),gain=ac.createGain(),dest=ac.createMediaStreamDestination();
+     osc.frequency.value=220;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);await ac.resume();osc.start();
+     window.__syntheticContext=ac;return dest.stream;
+   }});
+  });
+  await page.goto('http://127.0.0.1:'+port+'/');await page.locator('#guidePrepare').click();await page.locator('#start').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('測定中'));
+  await page.waitForTimeout(1600);await page.locator('#stop').click();
+  await page.waitForFunction(()=>document.querySelector('#exportStatus').textContent.includes('保存可能'));
+  await page.locator('#offlineRun').click();
+  await page.waitForFunction(()=>document.querySelector('#offlineStatus').textContent.includes('完了'),{},{timeout:20000});
+  await page.locator('#clipListeningPanel summary').click();
+  await page.locator('#clipStart').fill('.2');await page.locator('#clipStart').press('Tab');
+  await page.locator('#clipEnd').fill('.5');await page.locator('#clipEnd').press('Tab');
+  assert.equal(await page.locator('#clipPlay').isEnabled(),true);
+  await page.locator('#clipPlay').click();
+  await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('終了'),{},{timeout:10000});
+  const one=await page.evaluate(()=>window.__testStarts);assert.equal(one.length,1);assert.equal(one[0][1],.2);assert.ok(Math.abs(one[0][2]-.3)<1e-8);
+  await page.locator('#clipRepeat').selectOption('3');await page.locator('#clipPlay').click();
+  await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('終了'),{},{timeout:10000});
+  const all=await page.evaluate(()=>window.__testStarts);assert.equal(all.length,4);assert.ok(Math.abs(all[2][0]-all[1][0]-.65)<1e-8);
+  await page.locator('#clipPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();
+  assert.match(await page.locator('#clipStatus').innerText(),/停止/);assert.equal(await page.locator('#clipPlay').isEnabled(),true);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
+  // Save only the synthetic recording's summary, export local JSON and test
+  // a second isolated browser context's category-level restoration. No cloud
+  // website, external upload, actual microphone or user data.
+  await page.locator('#rangePracticePanel summary').click();
+  await page.locator('#rangePracticeSingle').check();await page.locator('#rangePracticeEffort').selectOption('easy');
+  await page.locator('#rangePracticeCondition').fill('synthetic smoke');
+  await page.locator('#rangePracticeSave').click();
+  await page.waitForFunction(()=>document.querySelector('#rangePracticeSaveStatus').textContent.includes('保存しました'));
+  await page.locator('#historyOverviewPanel summary').click();
+  await page.waitForFunction(()=>document.querySelector('#backupSummary-steady').textContent.includes('1件'));
+  const dp=page.waitForEvent('download');await page.locator('#backupExport').click();const download=await dp;
+  const file=await download.path(),bytes=fs.readFileSync(file),doc=JSON.parse(bytes.toString('utf8'));
+  assert.equal(doc.schema,'practice-history-backup-v1');assert.equal(doc.histories.steady.entries.length,1);
+  assert.equal(doc.histories.steady.entries[0].condition_key,'synthetic smoke');assert.ok(!bytes.toString().includes('"frames"'));
+  restoredContext=await browser.newContext();const other=await restoredContext.newPage();const otherErrors=[];
+  other.on('pageerror',e=>otherErrors.push(e.message));await other.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+port+'/')?r.continue():r.abort());
+  await other.goto('http://127.0.0.1:'+port+'/');await other.locator('#historyOverviewPanel summary').click();
+  assert.match(await other.locator('#backupSummary-steady').innerText(),/0件/);
+  await other.locator('#backupFile').setInputFiles({name:'synthetic-only.json',mimeType:'application/json',buffer:bytes});
+  await other.waitForFunction(()=>document.querySelector('#backupStatus').textContent.includes('確認完了'));
+  assert.match(await other.locator('#backupSummary-steady').innerText(),/0件/);
+  await other.locator('#backupKind').selectOption('steady');await other.locator('#backupRestore').click();
+  assert.match(await other.locator('#backupStatus').innerText(),/1件追加/);
+  assert.match(await other.locator('#backupSummary-steady').innerText(),/1件/);
+  await other.locator('#backupRestore').click();assert.match(await other.locator('#backupStatus').innerText(),/0件追加、重複 1件/);
+  assert.equal(await other.evaluate(()=>localStorage.length),1);assert.deepEqual(otherErrors,[]);
+  console.log('PASS isolated actual browser synthetic history export, preview, single-category restore and duplicate rejection');
+  console.log('PASS actual local Chromium MediaRecorder, decode, Web Audio source playback/finish, repeats, cancellation, no storage or external access');
+  console.log('source starts',all.length, 'stops',await page.evaluate(()=>window.__testStops));
+ }finally{if(restoredContext)await restoredContext.close();if(ctx)await ctx.close();await browser.close();server.close()}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1});
