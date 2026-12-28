@@ -48,6 +48,7 @@
   "tests/practice-history-integration.test.cjs": 65,
   "tests/practice-plan-integration.test.cjs": 37,
   "tests/practice-repeat-probe.test.cjs": 833,
+  "tests/quick-practice-support.test.cjs": 1500,
   "tests/range-practice-history.test.cjs": 238,
   "tests/reanalyze.test.cjs": 435,
   "tests/regression-inventory.test.cjs": 33,

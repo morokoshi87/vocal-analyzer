@@ -27,6 +27,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
      if(number>=6){const begin=ac.currentTime,factor=number===6?1:2;
        osc.frequency.setValueAtTime(330*factor,begin+1.1);
        gain.gain.setValueAtTime(.12,begin+.8);gain.gain.linearRampToValueAtTime(0,begin+.85);gain.gain.setValueAtTime(0,begin+1.15);gain.gain.linearRampToValueAtTime(.12,begin+1.2);}
+     if(window.__quickFixture){const begin=ac.currentTime;gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.65);gain.gain.setValueAtTime(0,begin+2.1)}
      osc.start();
      window.__syntheticContext=ac;return dest.stream;
    }});
@@ -38,14 +39,21 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
   assert.equal(await page.locator('#start').isVisible(),false);
   assert.equal(await page.locator('#quickStart').isVisible(),true);
+  await page.evaluate(()=>window.__quickFixture=true);
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
   assert.equal(await page.locator('#quickCheck').isEnabled(),false);
-  await page.waitForTimeout(1900);await page.locator('#quickStop').click();
+  await page.waitForTimeout(2850);await page.locator('#quickStop').click();
   await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
   await page.locator('#quickCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
-  assert.match(await page.locator('#quickResult').innerText(),/見本の音|十分に測れません/);
+  assert.match(await page.locator('#quickResult').innerText(),/十分に測れません/);
+  assert.match(await page.locator('#quickResult').innerText(),/測れたのは約/);
+  assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
+  await page.locator('#quickUseDetected').click();
+  assert.match(await page.locator('#quickScope').innerText(),/録音全体ではなく/);
+  assert.match(await page.locator('#quickResult').innerText(),/見本の音/);
+  assert.equal(await page.locator('#quickUseDetected').isVisible(),false);
   await page.locator('#quickFocus').selectOption('target:width');
   assert.match(await page.locator('#quickResult').innerText(),/揺れ|十分に測れません/);
   for(const id of ['quickPractice','quickStart','quickStop','quickCheck','quickNote','quickResultPanel','advancedWorkspace']){
