@@ -27,7 +27,8 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
      if(number>=6){const begin=ac.currentTime,factor=number===6?1:2;
        osc.frequency.setValueAtTime(330*factor,begin+1.1);
        gain.gain.setValueAtTime(.12,begin+.8);gain.gain.linearRampToValueAtTime(0,begin+.85);gain.gain.setValueAtTime(0,begin+1.15);gain.gain.linearRampToValueAtTime(.12,begin+1.2);}
-     if(window.__quickFixture){const begin=ac.currentTime;gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.65);gain.gain.setValueAtTime(0,begin+2.1)}
+     if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
+     else if(window.__quickFixture){const begin=ac.currentTime;gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.65);gain.gain.setValueAtTime(0,begin+2.1)}
      osc.start();
      window.__syntheticContext=ac;return dest.stream;
    }});
@@ -62,6 +63,27 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   }
   assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
   await page.evaluate(()=>window.__syntheticContext?.close());
+  // A quieter independent single-note recording; retry uses this same blob,
+  // does not record again, and restores the prior selected sensitivity.
+  await page.evaluate(()=>window.__quickFixture='quiet');
+  await page.locator('#quickFocus').selectOption('target:center');
+  await page.locator('#quickStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+  await page.waitForTimeout(1900);await page.locator('#quickStop').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
+  await page.locator('#quickCheck').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+  assert.equal(await page.locator('#quickRetryHigh').isVisible(),true);
+  const micBefore=await page.evaluate(()=>window.__syntheticCount),senseBefore=await page.locator('#sens').inputValue();
+  await page.locator('#quickRetryHigh').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+  assert.equal(await page.locator('#quickRetryHigh').isVisible(),false);
+  assert.match(await page.locator('#quickSensitivityNote').innerText(),/参考値/);
+  assert.equal(await page.locator('#sens').inputValue(),senseBefore);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),micBefore);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  await page.evaluate(()=>window.__syntheticContext?.close());
+
   await page.reload();
   await page.setViewportSize({width:1280,height:720});
   await page.locator('#advancedWorkspace > summary').click();

@@ -98,3 +98,13 @@ node tests/practice-feedback-material.cjs verify /private/review-package
 ```
 - blind/<case_id> のB.wav・必要ならA.wav・task.jsonを初回に提示。cue/<case_id>/presentation.jsonは初回を固定した後だけ提示。manifest.json、cues.json、source-audit.jsonは保管担当のみ用いる。音声・個別値・識別子・ハッシュ・具体的出力は公開しない。固定ハッシュは実際のtask.json/WAV/表示JSONのバイト列に基づく（素材全体はタスク・A/BそれぞれのSHA-256をJSON化したハッシュ）。verifyで誤編集を拒否。実際の専門家への提示・登録・費用は未実施。
 - 人工の単音、遅い/速いFM、減衰による支持不足、周期候補なしで実UI文言の取得、個人情報を含まない盲検シート、再提示、元音源のsplit漏洩、改変拒否を確認した。自然歌唱の品質・助言の妥当性そのものは未検証。Ver.0.3.45のかんたん練習の短い文言は別途実使用・専門評価が必要。
+
+### 開発校正素材の準備（0.3.47）
+既存合法VQSの固定4単母音を `python tests/vqs-selective-fetch.py /private/vqs --subset quick-practice-calibration` で個別取得し、既出CC BY4.0 VocalSet公式コミット77870f7179bf5c8476f740a6a9594109fad73636の4個別基礎練習（ファイル名と固定blobは `tests/practice-feedback-calibration.py`）のみを同じ私有入力フォルダへ置く。楽曲や全アーカイブは取得しない。
+```sh
+umask 077
+python tests/practice-feedback-calibration.py /private/source-wav /private/spec.json
+node tests/practice-feedback-material.cjs /private/spec.json /private/source-wav /private/calibration-package
+node tests/practice-feedback-material.cjs verify /private/calibration-package
+```
+実素材の開発校正12一次＋2再提示（既存の入力先・出所・合法性を確認）で生成＆照合に成功。単音は4代表例と同じ発声を低レベル化した4境界例、周期は1ビブラート例とtrill/trillo/straight対照3例。代表はこの固定練習に限り、自然歌唱一般の無作為母集団ではない。すべて開発群で、本番評価や保持群の評価ではない。外部の専門家へ提示/依頼/費用の発生は未実施。本評価の32一次例は別に計画しており、2音・自然な移動の独立目標/素材が不足している。これらは実測と校正の準備であり歌唱の上手さを評価した結果ではない。

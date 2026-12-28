@@ -5,11 +5,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const between=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x+1);assert.ok(x>=0&&y>x);return html.slice(x,y)};
 const {analyzePCM}=require('./reanalyze.cjs'),{measureTargetPractice}=require('./target-practice-probe.cjs');
-const {suggest,reason,snapshot}=new Function([
+const {suggest,reason,snapshot,canRetryHigh}=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),
  between('// BEGIN CLIP TARGET SNAPSHOT','// END CLIP TARGET SNAPSHOT'),
  between('// BEGIN QUICK PRACTICE SUPPORT','// END QUICK PRACTICE SUPPORT'),
- 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot}'
+ 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh}'
 ].join('\n'))();
 const sr=12000,pcm=(kind)=>Float32Array.from({length:4*sr},(_,i)=>{
  const t=i/sr,amp=kind==='quiet'?.001:kind==='noise'&&(t<.9||t>3.1)?.035: t>=.9&&t<3.1?.12:0;
@@ -34,4 +34,11 @@ for(const w of ['急変補正あり','別周期候補あり','幅が広い・跳
 const fake={...a,frames:a.frames.map((f,i)=>i===20?{...f,f:440}:f)};
 const q=suggest(fake,before);if(q)assert.ok(q.start_s<=.2);
 assert.equal(suggest(a,{...before,uncertain:false}),null);
+const highEligible=analyzePCM(Float32Array.from({length:2*sr},(_,i)=>.0047*Math.sin(2*Math.PI*220*i/sr)),sr,.005),two={start_s:0,end_s:2,duration_s:2},hs=measure(highEligible,two);
+assert.equal(hs.uncertain,true);assert.equal(canRetryHigh(highEligible,hs,null),true);
+assert.equal(canRetryHigh(highEligible,hs,{start_s:.2,end_s:1.8}),false);
+for(const warning of ['急変補正あり','目標との差が大きい','別周期候補あり'])assert.equal(canRetryHigh(highEligible,{...hs,warning},null),false);
+assert.equal(canRetryHigh({...highEligible,inputSupport:{...highEligible.inputSupport,sensitivity:.0025}},hs,null),false);
+assert.equal(canRetryHigh(low,lowSnap,null),false);
+assert.match(reason(hs,highEligible,null),/小さい音も調べる/);
 console.log('PASS quick practice support: silent margins reproduce old hold, explicit all-pitch interval, low level/noise octave/ambiguous holds, no F0/quality override');

@@ -47,14 +47,16 @@ def fetch(output, subset="initial"):
     subsets={"initial":(PITCHES,VOWELS,120,10),
              "vowel-holdout":(PITCHES,{"o","u"},120,10),
              "pitch-holdout":({"g1_","a1_"}, {"o","u"},108,9),
-             "low-pitch-holdout":({"c_","g_"},{"o","u"},48,4)}
+             "low-pitch-holdout":({"c_","g_"},{"o","u"},48,4),
+             "quick-practice-calibration":({"c1_"},{"a"},4,4)}
     pitches,vowels,expected,singers=subsets[subset]
-    selected=[r for r in rows if r["req_pitches"] in pitches and r["req_vowel"] in vowels and r["req_vq"] in MODES]
+    modes={"normal"} if subset=="quick-practice-calibration" else MODES
+    selected=[r for r in rows if r["req_pitches"] in pitches and r["req_vowel"] in vowels and r["req_vq"] in modes and (subset!="quick-practice-calibration" or r["singer"] in {"S1","S2","S3","S4"})]
     if len(selected)!=expected or len(set(r["singer"] for r in selected))!=singers or len(set(r["filenames"] for r in selected))!=expected:
         raise ValueError("Expected balanced local subset of rated vowels")
     picked_singers={r["singer"] for r in selected}
     actual={(r["req_pitches"],r["req_vowel"],r["req_vq"],r["singer"]) for r in selected}
-    if actual!={(p,v,m,s) for p in pitches for v in vowels for m in MODES for s in picked_singers}:
+    if actual!={(p,v,m,s) for p in pitches for v in vowels for m in modes for s in picked_singers}:
         raise ValueError("Incomplete singer/vowel/pitch/mode grid")
     if any(r["filenames"]!=f'{r["req_pitches"]}{r["req_vowel"]}_{r["req_vq"]}_{r["singer"]}.wav' for r in selected):
         raise ValueError("Label and filename mismatch")
@@ -95,4 +97,4 @@ def fetch(output, subset="initial"):
 
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path);p.add_argument("--subset",choices=("initial","vowel-holdout","pitch-holdout","low-pitch-holdout"),default="initial");a=p.parse_args();fetch(a.output,a.subset)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("output",type=Path);p.add_argument("--subset",choices=("initial","vowel-holdout","pitch-holdout","low-pitch-holdout","quick-practice-calibration"),default="initial");a=p.parse_args();fetch(a.output,a.subset)
