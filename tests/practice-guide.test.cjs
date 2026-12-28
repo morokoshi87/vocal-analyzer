@@ -47,7 +47,7 @@ async function begin(mode){
 async function end(){
  for(let i=1;i<=16;i++){now+=25;rig.tick(now)}
  e('stop').onclick();assert.equal(hidden(),false);await Promise.resolve();
- assert.equal(rig.state().running,false);assert.equal(e('guideFeedback').disabled,false);assert.equal(e('guideTask').disabled,false);assert.equal(e('guideReview').disabled,false);assert.equal(e('guideListen').disabled,false);assert.equal(e('guideAnalyze').disabled,false);
+ assert.equal(rig.state().running,false);assert.equal(e('guideFeedback').disabled,false);assert.equal(e('guideTask').disabled,false);assert.equal(e('guideReview').disabled,e('guideTask').value!=='steady');assert.equal(e('guideListen').disabled,false);assert.equal(e('guideAnalyze').disabled,false);
 }
 (async()=>{
  assert.equal(e('guideReview').disabled,true);assert.equal(e('guideAnalyze').disabled,true);assert.equal(mic,0);
@@ -309,6 +309,39 @@ async function end(){
  await e('clipPlay').onclick();assert.equal(rig.clipCurrent().audio,pCurrent);e('clipStop').onclick();
  e('clipPin').onclick();assert.equal(rig.clipReference().measurement,null);e('clipRefClear').onclick();
  assert.equal(JSON.stringify([...storage]),pStorage);
+ // Independent original single-tone glide, not a song. Same range is
+ // selected for measurement and replay, with no implicit storage or grade.
+ function fillGlide(delta){let phase=0;for(let i=0;i<pcm.length;i++){
+   const t=i/sr,u=Math.max(0,Math.min(1,(t-.6)/.5));
+   phase+=2*Math.PI*220*2**(delta*(1-Math.cos(Math.PI*u))/2400)/sr;
+   pcm[i]=.18*Math.sin(phase)+.045*Math.sin(2*phase+.2);
+ }}
+ for(const id of ['glideRangeWidthMin','glideRangeWidthMax','glideRangeTimeMin','glideRangeTimeMax'])e(id).value='';
+ fillGlide(300);now=0;await begin('visible');await end();await e('guideAnalyze').onclick();
+ selectTask('glide');assert.equal(e('guideCompare').hidden,false);assert.equal(e('guideCompare').disabled,true);assert.equal(e('glideClipCompare').disabled,true);
+ e('glideStart').value='.2';e('glideEnd').value='1.8';e('glideAnalyze').onclick();
+ assert.equal(rig.state().analysis.glideObservation.status,'measured');assert.equal(e('glideClipCompare').disabled,false);
+ assert.equal(e('guideCompare').disabled,false);e('guideCompare').onclick();assert.equal(e('clipPinGlide').disabled,false);assert.equal(+e('clipStart').value,.2);assert.equal(+e('clipEnd').value,1.8);
+ const gJSON=JSON.stringify(rig.json()),gStorage=JSON.stringify([...storage]),gPlay=clipNodes.length;
+ e('clipPinGlide').onclick();const gRef=rig.clipReference(),gSnap=gRef.measurement;
+ assert.equal(gSnap.kind,'glide');assert.equal(gSnap.basis,'observed_endpoints');assert.ok(gSnap.change_cent>280&&gSnap.change_cent<320);
+ assert.match(e('clipMeasurementStatus').textContent,/計測基準：区間両端3点/);assert.match(e('clipMeasurementStatus').textContent,/10〜90%/);
+ assert.equal(JSON.stringify(rig.json()),gJSON);assert.equal(JSON.stringify([...storage]),gStorage);assert.equal(clipNodes.length,gPlay);
+ e('clipEnd').value='1.7';e('clipEnd').oninput();assert.equal(e('clipPinGlide').disabled,true);e('clipPinGlide').onclick();assert.equal(rig.clipReference(),gRef);
+ e('clipUseGlide').onclick();assert.equal(e('clipPinGlide').disabled,false);
+ e('glideRangeWidthMin').value='250';e('glideRangeWidthMax').value='350';e('glideRangeWidthMin').oninput();
+ assert.equal(e('clipPinGlide').disabled,true);assert.equal(e('guideCompare').disabled,true);e('glideAnalyze').onclick();
+ assert.match(e('clipMeasurementStatus').textContent,/異なります/);assert.match(e('clipMeasurementStatus').textContent,/両端の持続観測中央値/);
+ assert.equal(gSnap.basis,'observed_endpoints');e('glideRangeWidthMin').value='';e('glideRangeWidthMax').value='';e('glideRangeWidthMin').oninput();
+ fillGlide(-300);now=0;await begin('visible');assert.equal(e('clipPinGlide').disabled,true);assert.equal(rig.clipReference(),gRef);
+ await end();await e('guideAnalyze').onclick();e('glideStart').value='.2';e('glideEnd').value='1.8';e('glideAnalyze').onclick();e('glideClipCompare').onclick();
+ assert.equal(rig.state().analysis.glideObservation.status,'measured');assert.match(e('clipMeasurementStatus').textContent,/移動方向.*異なります/);
+ const gCurrent=rig.currentBlob();assert.notEqual(gRef.blob,gCurrent);
+ await e('clipRefPlay').onclick();assert.equal(rig.clipCurrent().audio,gRef.blob);e('clipStop').onclick();
+ await e('clipPlay').onclick();assert.equal(rig.clipCurrent().audio,gCurrent);e('clipStop').onclick();
+ e('clipPin').onclick();assert.equal(rig.clipReference().measurement,null);e('clipRefClear').onclick();assert.equal(JSON.stringify([...storage]),gStorage);
+ selectTask('dynamic');assert.equal(e('guideCompare').hidden,true);
+ console.log('PASS glide A/B actual UI: analytic up/down glide, exact selection, distinct bases, invalidation, audio identity and privacy');
  console.log('PASS periodic A/B actual UI: analytic FM, exact interval, target change, candidate clear, new recording, fast width hold, audio identity and privacy');
  console.log('PASS memory-only A/B reference: explicit pin, different recording, exact old/new source and offset, busy/late decode cancellation, replacement, clear and pagehide, no export/storage');
  console.log('PASS bounded clip listening: exact offset and duration, three scheduled repeats, cancellation and interruption, no auto-play, no changes to analysis/history');

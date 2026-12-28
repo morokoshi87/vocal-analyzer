@@ -22,7 +22,8 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
      const ac=new Native(),osc=ac.createOscillator(),gain=ac.createGain(),dest=ac.createMediaStreamDestination();
      const number=window.__syntheticCount++;osc.frequency.value=number===0?220:number===1?330:220;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);await ac.resume();
-     if(number>=2){const lfo=ac.createOscillator(),depth=ac.createGain();lfo.frequency.value=number===2?5:8;depth.gain.value=number===2?60:80;lfo.connect(depth);depth.connect(osc.detune);lfo.start()}
+     if(number>=2&&number<4){const lfo=ac.createOscillator(),depth=ac.createGain();lfo.frequency.value=number===2?5:8;depth.gain.value=number===2?60:80;lfo.connect(depth);depth.connect(osc.detune);lfo.start()}
+     if(number>=4){const begin=ac.currentTime;osc.detune.setValueAtTime(0,begin+.65);osc.detune.linearRampToValueAtTime(number===4?300:-300,begin+1.15);}
      osc.start();
      window.__syntheticContext=ac;return dest.stream;
    }});
@@ -154,6 +155,33 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#clipRefClear').click();assert.equal(await page.evaluate(()=>localStorage.length),1);
   assert.deepEqual(errors,[]);
   console.log('PASS actual Chrome periodic A/B: measured FM intervals, mismatch refusal, old/new source playback and fast width hold');
+  // Two more original, isolated tones with opposite directed pitch glides.
+  await page.locator('#guideTask').selectOption('glide');await page.locator('#guidePrepare').click();
+  async function glideRecording(){
+   await page.locator('#start').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('測定中'));
+   assert.equal(await page.locator('#clipPinGlide').isEnabled(),false);
+   await page.waitForTimeout(2400);await page.locator('#stop').click();
+   await page.waitForFunction(()=>document.querySelector('#exportStatus').textContent.includes('保存可能'));
+   await page.locator('#offlineRun').click();await page.waitForFunction(()=>document.querySelector('#offlineStatus').textContent.includes('完了'),{},{timeout:20000});
+   await page.locator('#glideStart').fill('.2');await page.locator('#glideEnd').fill('2');
+   await page.locator('#glideAnalyze').click();assert.equal(await page.locator('#guideCompare').isEnabled(),true);await page.locator('#guideCompare').click();
+   assert.equal(await page.locator('#clipPinGlide').isEnabled(),true);
+  }
+  await glideRecording();await page.locator('#clipPinGlide').click();
+  const ga=await page.locator('#clipMeasurementStatus').innerText();
+  assert.match(ga,/参照A：音程移動/);assert.match(ga,/計測基準：区間両端3点/);assert.match(ga,/符号付き幅 \+([23][0-9]{2})\.[0-9]cent/);
+  await page.locator('#clipEnd').fill('1.9');assert.equal(await page.locator('#clipPinGlide').isEnabled(),false);
+  await page.locator('#clipUseGlide').click();assert.equal(await page.locator('#clipPinGlide').isEnabled(),true);
+  await glideRecording();
+  const gb=await page.locator('#clipMeasurementStatus').innerText();
+  assert.match(gb,/参照A：音程移動/);assert.match(gb,/現在B：音程移動/);assert.match(gb,/符号付き幅 -([23][0-9]{2})\.[0-9]cent/);
+  assert.match(gb,/移動方向.*異なります/);
+  const nG=await page.evaluate(()=>window.__testStarts.length);
+  await page.locator('#clipRefPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();
+  await page.locator('#clipPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('再生中'));await page.locator('#clipStop').click();
+  assert.equal(await page.evaluate(()=>window.__testStarts.length),nG+2);
+  await page.locator('#clipRefClear').click();assert.equal(await page.evaluate(()=>localStorage.length),1);assert.deepEqual(errors,[]);
+  console.log('PASS actual Chrome directed glide A/B: exact selected interval, opposite directions, old/current audio playback and privacy');
   restoredContext=await browser.newContext();const other=await restoredContext.newPage();const otherErrors=[];
   other.on('pageerror',e=>otherErrors.push(e.message));await other.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+port+'/')?r.continue():r.abort());
   await other.goto('http://127.0.0.1:'+port+'/');await other.locator('#historyOverviewPanel summary').click();
