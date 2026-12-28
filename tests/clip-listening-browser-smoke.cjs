@@ -47,7 +47,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   // Save only the synthetic recording's summary, export local JSON and test
   // a second isolated browser context's category-level restoration. No cloud
   // website, external upload, actual microphone or user data.
-  await page.locator('#rangePracticePanel summary').click();
+  await page.locator('#rangePracticePanel > summary').click();
   await page.locator('#rangePracticeSingle').check();await page.locator('#rangePracticeEffort').selectOption('easy');
   await page.locator('#rangePracticeCondition').fill('synthetic smoke');
   await page.locator('#rangePracticeSave').click();
