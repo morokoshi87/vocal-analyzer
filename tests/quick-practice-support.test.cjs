@@ -292,10 +292,16 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
  ].join('\n');
  const {parseNote}=require('./target-practice-probe.cjs');
  const midi=f=>69+12*Math.log2(f/440),name=m=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
- const h=new Function('name','midi','parseNote','PLAN_INTENTS',helpers+'\nreturn {groups:quickHistoryGroups,row:quickHistoryRow}')(name,midi,parseNote,{direct:'音を合わせる'});
+ const h=new Function('name','midi','parseNote','PLAN_INTENTS',helpers+'\nreturn {groups:quickHistoryGroups,row:quickHistoryRow,goal:quickHistoryRepeatGoal}')(name,midi,parseNote,{direct:'音を合わせる'});
  const single=(id,date,estimator='config1')=>({id,saved_at:date,estimator,condition_key:'あ・3秒',plan_matched:true,measurement:{
   task:{target_hz:220,intent:'direct'},whole:{start_s:.2,end_s:2.8,status:'measured',signed_median_cent:-18,coverage_pct:100,recovered_s:0,wide_or_discontinuous:false,large_jump_count:0}}});
  const a=single('a','2026-12-27T00:00:00Z'),b=single('b','2026-12-28T00:00:00Z'),c=single('c','2026-12-29T00:00:00Z','config2');
+ assert.deepEqual(h.goal('single',a),{kind:'single',notes:['A3']});
+ assert.equal(h.goal('single',{...a,plan_matched:false}),null);
+ for(const task of [{target_hz:220,intent:'steady'},{target_hz:220.00001,intent:'direct'}]){
+  assert.equal(h.goal('single',{...a,measurement:{...a.measurement,task}}),null);
+ }
+ assert.equal(h.goal('single',null),null);
  const rows=h.groups('single',[a,b,c]);assert.equal(rows.length,2);
  assert.deepEqual(rows.map(r=>r.entries.map(e=>e.id)),[['c'],['b','a']]);
  assert.match(rows[0].label,/あ・3秒.*A3.*別の測定設定 1/);
@@ -309,7 +315,10 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
  const pair={id:'pair',saved_at:a.saved_at,condition_key:'あ・各1秒',estimator:'config1',phase:'whole',target_origin:'prospective_matched',first:note,second:{...note,target_hz:329.6275569128699,start_s:2,end_s:3,error_cent:-8}};
  assert.match(h.groups('interval',[pair])[0].label,/A3 → E4/);
  assert.match(h.row('interval',pair),/1音目：目標音より約 0.12 半音高い.*2音目：目標音より約 0.08 半音低い/s);
- const middle={...pair,id:'middle',phase:'middle'};assert.equal(h.groups('interval',[pair,middle]).length,2);assert.match(h.row('interval',middle),/0.6秒.*0.5秒/);
+ assert.deepEqual(h.goal('interval',pair),{kind:'interval',notes:['A3','E4']});
+ assert.equal(h.goal('interval',{...pair,target_origin:'retrospective'}),null);
+ assert.equal(h.goal('interval',{...pair,second:{...pair.second,target_hz:330}}),null);
+ const middle={...pair,id:'middle',phase:'middle'};assert.equal(h.goal('interval',middle),null);assert.equal(h.groups('interval',[pair,middle]).length,2);assert.match(h.row('interval',middle),/0.6秒.*0.5秒/);
  for(const change of [{coverage_pct:79},{periodic_reference_count:1},{lower_period_reference_count:null},{periodic_reference_count:null}]){
   assert.match(h.row('interval',{...pair,second:{...pair.second,...change}}),/保留/);
  }

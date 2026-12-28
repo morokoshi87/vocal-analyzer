@@ -161,7 +161,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
   assert.equal(await page.evaluate(()=>window.__syntheticCount),beforeSaveMic);
   assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-practice-history-v1')),savedSingleRaw);
-  for(const id of ['quickHistoryView','quickHistoryKind','quickHistoryGroup','quickHistoryViewEntries','quickHistoryViewClose']){
+  for(const id of ['quickHistoryView','quickHistoryKind','quickHistoryGroup','quickHistoryViewEntries','quickHistoryRepeat','quickHistoryViewClose']){
    const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
    assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));}
   await page.locator('#quickHistoryViewClose').click();
@@ -425,6 +425,38 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#quickHistoryKind').selectOption('interval');
   assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/A3 → E4/);
   assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-interval-practice-history-v1')),savedPairRaw);
+  // Repeat a historical target, not an audio recording or condition name.
+  const repeatMic=await page.evaluate(()=>window.__syntheticCount);
+  const priorPlan=await page.locator('#planNote').inputValue();
+  const priorPair=await page.locator('#intervalNote1').inputValue();
+  await page.locator('#quickHistoryRepeat').click();
+  assert.equal(await page.locator('#quickMode').inputValue(),'interval');
+  assert.equal(await page.locator('#quickPairNote1').inputValue(),'A3');
+  assert.equal(await page.locator('#quickPairNote2').inputValue(),'E4');
+  assert.match(await page.locator('#quickPairStatus').innerText(),/前に保存した目標音/);
+  assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),false);
+  assert.equal(await page.locator('#quickPairHistoryCondition').inputValue(),'');
+  assert.equal(await page.locator('#intervalNote1').inputValue(),priorPair);
+  assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);
+  await page.locator('#quickHistoryView > summary').click();
+  await page.locator('#quickHistoryKind').selectOption('single');
+  await page.locator('#quickHistoryRepeat').click();
+  assert.equal(await page.locator('#quickMode').inputValue(),'single');
+  assert.equal(await page.locator('#quickNote').inputValue(),'A3');
+  assert.match(await page.locator('#quickStatus').innerText(),/前に保存した目標音/);
+  assert.equal(await page.locator('#quickHistoryCondition').inputValue(),'');
+  assert.equal(await page.locator('#planNote').inputValue(),priorPlan);
+  assert.equal(await page.locator('#planEnabled').isChecked(),false);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),repeatMic);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-practice-history-v1')),savedSingleRaw);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-interval-practice-history-v1')),savedPairRaw);
+  await page.locator('#quickHistoryView > summary').click();
+  await page.locator('#quickHistoryKind').selectOption('interval');
+  // An invalidated selection must never silently fall back to another goal.
+  await page.evaluate(()=>{localStorage.removeItem('vocal-analyzer-interval-practice-history-v1');$('quickHistoryRepeat').onclick()});
+  assert.equal(await page.locator('#quickMode').inputValue(),'single');
+  assert.equal(await page.locator('#quickHistoryRepeatWrap').isVisible(),false);
+  await page.evaluate(raw=>{localStorage.setItem('vocal-analyzer-interval-practice-history-v1',raw);refreshQuickHistoryView()},savedPairRaw);
   // Corrupt data is reported, not erased or silently scored.
   await page.evaluate(()=>{localStorage.setItem('vocal-analyzer-interval-practice-history-v1','bad');refreshQuickHistoryView()});
   assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/読み込めません/);
