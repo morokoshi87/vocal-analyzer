@@ -61,7 +61,15 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   // A retains the original 220Hz test recording while a new 330Hz test
   // recording becomes B. This confirms actual selected source identity,
   // not pitch grading. Neither reference nor its audio reaches storage.
-  await page.locator('#clipRepeat').selectOption('1');await page.locator('#clipPin').click();
+  await page.locator('#clipRepeat').selectOption('1');
+  // Explicitly measure the very same listening interval before pinning.
+  assert.equal(await page.locator('#clipPinMeasured').isEnabled(),false);
+  await page.locator('#targetNote').fill('A3');await page.locator('#targetIntent').selectOption('steady');
+  await page.locator('#targetStart').fill('.2');await page.locator('#targetEnd').fill('.5');
+  await page.locator('#targetAnalyze').click();await page.locator('#targetClipCompare').click();
+  assert.equal(await page.locator('#clipPinMeasured').isEnabled(),true);
+  await page.locator('#clipPinMeasured').click();assert.match(await page.locator('#clipMeasurementStatus').innerText(),/参照A：A3/);
+
   assert.match(await page.locator('#clipRefStatus').innerText(),/現在の録音/);
   const countBefore=await page.evaluate(()=>window.__testStarts.length);
   await page.locator('#start').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('測定中'));
@@ -76,6 +84,16 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#offlineRun').click();await page.waitForFunction(()=>document.querySelector('#offlineStatus').textContent.includes('完了'),{},{timeout:20000});
   await page.locator('#clipStart').fill('.4');await page.locator('#clipStart').press('Tab');
   await page.locator('#clipEnd').fill('.7');await page.locator('#clipEnd').press('Tab');
+  await page.locator('#targetNote').fill('A3');await page.locator('#targetIntent').selectOption('steady');
+  await page.locator('#targetStart').fill('.4');await page.locator('#targetEnd').fill('.7');await page.locator('#targetAnalyze').click();
+  await page.locator('#targetClipCompare').click();
+  const comparison=await page.locator('#clipMeasurementStatus').innerText();
+  assert.match(comparison,/参照A：A3/);assert.match(comparison,/現在B：A3/);
+  // Both measurements retained independently; the actual two recordings have
+  // intentionally different F0. No claim that different-pitch B is better.
+  assert.match(comparison,/中央値 \+?[0-9.]+ cent/);
+  await page.locator('#targetNote').fill('E4');await page.locator('#targetAnalyze').click();
+  assert.match(await page.locator('#clipMeasurementStatus').innerText(),/異なります/);
   await page.locator('#clipPlay').click();await page.waitForFunction(()=>document.querySelector('#clipStatus').textContent.includes('終了'),{},{timeout:10000});
   const bp=await page.evaluate(()=>window.__testPitches.at(-1));assert.ok(bp>280&&bp<380,'new source: '+bp);
   assert.equal(await page.evaluate(()=>window.__testStarts.length),countBefore+2);

@@ -33,7 +33,7 @@ class Recorder{
  stop(){this.state='inactive';this.ondataavailable({data:new Blob(['mock'])});queueMicrotask(()=>this.onstop())}
 }
 const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm','setTimeout',script+`
-return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
+return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipTargetSnapshot,clipTargetPairStatus,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
 (doc,{addEventListener(k,f){(winListeners[k]??=[]).push(f)},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(blob){if(blob?.type==='application/json')downloaded=blob;return 'blob:mock'},revokeObjectURL(){}},()=>true,(f,ms)=>setTimeout(f,ms===30000?0:ms));
 const hidden=()=>doc.body.classList.values.has('pitch-feedback-hidden');
 async function begin(mode){
@@ -216,6 +216,31 @@ async function end(){
  e('dynamicStart').value='0';e('dynamicEnd').value='2';e('dynamicClip').onclick();assert.equal(e('clipStart').value,'0');assert.equal(e('clipEnd').value,'2');assert.equal(clipNodes.length,noAuto);
  e('voiceRefStartA').value='';e('voiceClipA').onclick();assert.equal(e('clipPlay').disabled,true);e('dynamicClip').onclick();
  await e('clipPlay').onclick();const playing=clipNodes.at(-1);now=0;await begin('visible');assert.equal(playing.stopped,true);assert.equal(e('clipUseView').disabled,true);assert.equal(e('clipStart').value,'');e('stop').onclick();await Promise.resolve();assert.equal(e('clipPlay').disabled,true);
+ // Explicit measured snapshot shares neither the old measurement object nor
+ // the old recording metadata. Different selection never silently copies it.
+ await e('guideAnalyze').onclick();
+ e('targetNote').value='A3';e('targetIntent').value='steady';e('targetStart').value='.2';e('targetEnd').value='1.2';e('targetAnalyze').onclick();
+ assert.equal(e('clipPinMeasured').disabled,true);e('targetClipCompare').onclick();assert.equal(e('clipListeningPanel').scrolled,true);assert.equal(e('clipPinMeasured').disabled,false);
+ const originalAnalysis=JSON.stringify(rig.json()),originalStorage=JSON.stringify([...storage]);
+ e('clipPinMeasured').onclick();const captured=rig.clipReference(),snap=captured.measurement;
+ assert.ok(Object.isFrozen(snap));assert.equal(snap.target_hz,220);assert.equal(snap.duration_s,1);
+ assert.equal(snap.measured,true);assert.ok(Math.abs(snap.center_cent)<10);assert.equal(rig.clipTargetPairStatus(snap,snap),'same');
+ assert.equal(JSON.stringify(rig.json()),originalAnalysis);assert.equal(JSON.stringify([...storage]),originalStorage);
+ assert.match(e('clipMeasurementStatus').textContent,/計測設定・目標・区間長/);assert.match(e('clipMeasurementStatus').textContent,/中央値/);
+ e('clipEnd').value='1.1';e('clipEnd').oninput();assert.equal(e('clipPinMeasured').disabled,true);
+ assert.match(e('clipMeasurementStatus').textContent,/Bにも/);e('clipPinMeasured').onclick();assert.equal(rig.clipReference(),captured);
+ e('clipUseTarget').onclick();e('targetNote').value='C4';e('targetNote').oninput();assert.equal(e('clipPinMeasured').disabled,true);
+ e('targetAnalyze').onclick();assert.equal(e('clipPinMeasured').disabled,false);assert.match(e('clipMeasurementStatus').textContent,/異なります/);
+ assert.equal(captured.measurement.target_hz,220);assert.equal(captured.measurement,snap);
+ e('targetNote').value='A3';e('targetNote').oninput();e('targetAnalyze').onclick();assert.match(e('clipMeasurementStatus').textContent,/計測設定・目標・区間長/);
+ now=0;await begin('visible');assert.equal(e('clipPinMeasured').disabled,true);assert.equal(rig.clipReference(),captured);
+ e('stop').onclick();await Promise.resolve();assert.match(e('clipMeasurementStatus').textContent,/Bにも/);
+ await e('guideAnalyze').onclick();e('targetNote').value='A3';e('targetIntent').value='steady';e('targetStart').value='.4';e('targetEnd').value='1.4';e('targetAnalyze').onclick();e('clipUseTarget').onclick();
+ assert.match(e('clipMeasurementStatus').textContent,/計測設定・目標・区間長/);assert.equal(rig.clipReference(),captured);
+ e('clipPin').onclick();assert.equal(rig.clipReference().measurement,null);assert.match(e('clipMeasurementStatus').textContent,/音声のみ/);
+ e('clipRefClear').onclick();assert.equal(rig.clipReference(),null);
+ assert.equal(JSON.stringify([...storage]),originalStorage);
+ console.log('PASS opt-in exact single-note snapshot and A/B condition checks, previous source retained, no sharing/history');
  // Explicitly pin one immutable recording and range, then record a new
  // trial. Prior audio is not written to storage or included in shared JSON.
  assert.equal(e('clipRefPlay').disabled,true);await e('guideAnalyze').onclick();

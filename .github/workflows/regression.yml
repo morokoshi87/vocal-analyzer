@@ -72,6 +72,7 @@ jobs:
       - run: node tests/sustained-range.test.cjs
       - run: node tests/range-practice-history.test.cjs
       - run: node tests/practice-guide.test.cjs
+      - run: node tests/clip-target-snapshot.test.cjs
       - run: node tests/dynamic-reference.test.cjs
   timbre-diagnostic:
     runs-on: ubuntu-latest
