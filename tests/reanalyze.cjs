@@ -13,7 +13,7 @@ const { offlineFrame, trackOffline, spectralRefine, detectTechniques, summarizeP
 const algorithmMatch = html.match(/offlineResult=\{algorithm:'([^']+)'/);
 if (!algorithmMatch) throw Error('Offline algorithm identifier not found in index.html');
 
-function analyzePCM(source, sourceRate, sensitivity = .005, includeRapidRecovery = true) {
+function analyzePCM(source, sourceRate, sensitivity = .005, includeRapidRecovery = true, researchCorrection = null) {
   if (!(source instanceof Float32Array) || !Number.isInteger(sourceRate) || sourceRate < 8000 || sourceRate > 192000 ||
       !Number.isFinite(sensitivity) || sensitivity <= 0) throw Error('Invalid PCM, sample rate or sensitivity');
   if (source.length < 1) throw Error('Empty audio');
@@ -32,10 +32,14 @@ function analyzePCM(source, sourceRate, sensitivity = .005, includeRapidRecovery
   trackOffline(frames);
   for (const frame of frames) spectralRefine(x,sr,frame);
   const gapRecoveryCount=includeRapidRecovery?recoverRapidPitchGaps(x,sr,frames,sensitivity):0;
+  // Optional diagnostic hook is local-only. Normal CLI and app-mirror calls unchanged.
+  if(researchCorrection!==null&&(!includeRapidRecovery||typeof researchCorrection!=='function'))throw Error('Invalid research correction');
+  const octaveCorrectionCount=researchCorrection?researchCorrection(x,sr,frames):0;
   const periodicMotion=detectPeriodicMotion(frames);
   return {
-    algorithm: includeRapidRecovery?algorithmMatch[1]:"centered-yin-v6-harmonic-evidence",
+    algorithm: researchCorrection?algorithmMatch[1]+'-research-octave-continuity':includeRapidRecovery?algorithmMatch[1]:"centered-yin-v6-harmonic-evidence",
     ...(includeRapidRecovery?{gapRecoveryAlgorithm:"rapid-gap-warp-v1",gapRecoveryCount}:{}), sampleRate:sr, hopSamples:hop, sensitivity,
+    ...(researchCorrection?{octaveCorrectionCount}:{}),
     duration:source.length/sourceRate,
     timeReference:'decoded first audio stream, channel 0; decoder timing may differ from browser',
     frames,pitchSummary:summarizePitch(frames),techniques:detectTechniques(frames),

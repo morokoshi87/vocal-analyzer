@@ -25,6 +25,7 @@
   "tests/long-note-temporal-probe.test.cjs",
   "tests/octave-alternative-integration.test.cjs",
   "tests/octave-alternative-probe.test.cjs",
+  "tests/octave-continuity-candidate.test.cjs",
   "tests/openglot-known-source-probe.test.cjs",
   "tests/pause-observation-probe.test.cjs",
   "tests/periodic-center-probe.test.cjs",
