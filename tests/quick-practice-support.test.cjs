@@ -85,12 +85,12 @@ console.log('PASS quick practice support: silent margins reproduce old hold, exp
 
 // Two independently specified isolated pitches. No best-fit target or omitted
 // detected pitch. Noise, ambiguous missing input, or extra groups must hold.
-function pairPCM(kind){
+function pairPCM(kind,offsets=[0,0]){
  let phase=0;
  return Float32Array.from({length:4*sr},(_,i)=>{
   const t=i/sr,first=t>=.3&&t<1.4,second=t>=2&&t<3.3;
   const a=first?.12:second?(kind==='quietSecond'?.0047:.12):0;
-  let amp=a,f=first?220:329.6275569;
+  let amp=a,f=(first?220:329.6275569)*2**(offsets[first?0:1]/1200);
   if(kind==='contiguous'&&t>=1.4&&t<2)amp=.12;
   if(kind==='extra'&&t>=3.65&&t<3.85)amp=.12;
   if(kind==='quietGap'&&t>=1.5&&t<1.9)amp=.0047;
@@ -130,6 +130,26 @@ const period=pairMeasure(analyzePCM(pairPCM('periodic'),sr));
 assert.ok(period.sel.ranges&&period.s.paired&&period.s.warning);
 assert.match(intervalText(period.s,pairPlan,'selected'),/参考値.*保留/);
 assert.doesNotMatch(intervalText(period.s,pairPlan,'selected'),/上達は判断/);assert.equal(intervalAction(period.s).kind,"listen");assert.match(intervalAction(period.s).outcome,/参考/);
+// Two physically separate known basic tones test the one-focus cue. The
+// first note is prioritized if both are clearly off the chosen goals.
+for(const [offsets,expected] of [[[100,-100],['1音目','低い']],[[-100,100],['1音目','高い']],[[0,100],['2音目','低い']],[[0,-100],['2音目','高い']],[[49,-49],null],[[0,0],null],[[100,100],['1音目','低い']]]) {
+ const a=analyzePCM(pairPCM('normal',offsets),sr,.005),{s}=pairMeasure(a);
+ assert.ok(s?.prospective&&!s.warning,JSON.stringify(s));
+ assert.ok(Math.abs(s.first.error_cent-offsets[0])<.5&&Math.abs(s.second.error_cent-offsets[1])<.5);
+ const context={analysis:a},res=intervalAction(s,context);
+ assert.equal(res.kind,'repeat');assert.match(res.outcome,/1回の結果だけでは上達/);
+ if(expected){assert.ok(res.text.includes(expected[0]+'の見本')&&res.text.includes('今回より'+expected[1]+'音'));assert.equal((res.text.match(/今回より/g)||[]).length,1)}
+ else assert.match(res.text,/同じ2音/);
+ for(const changed of [{...s,prospective:false},{...s,phase:'middle'},{...s,warning:true},{...s,common_shift:true},{...s,first:{...s.first,error_cent:null}}])
+  assert.doesNotMatch(intervalAction(changed,context).text,/今回より(高い|低い)音/);
+ for(const c of [{},{analysis:{...a,sensitivity:.0025}},{analysis:a,captureIssue:'録音途中終了'}])
+  assert.doesNotMatch(intervalAction(s,c).text,/今回より(高い|低い)音/);
+}
+for(const [v,dir] of [[-50,'高い'],[50,'低い']]){
+ const s={...pair.s,first:{...pair.s.first,error_cent:v}};
+ assert.ok(intervalAction(s,{analysis:normal}).text.includes('今回より'+dir+'音'));
+}
+assert.doesNotMatch(intervalAction(period.s,{analysis:normal}).text,/今回より(高い|低い)音/);
 console.log('PASS quick interval support: all time-ordered pitches, two low-level-separated groups, no target-conditioned selection, noise/quiet/third group/continuous holds, independent cautions and simple result');
 
 // The periodic simple screen uses exactly one full pre-existing candidate,

@@ -33,10 +33,10 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
      }else if(number>=6&&!window.__quickFixture){const begin=ac.currentTime,factor=number===6?1:2;
        osc.frequency.setValueAtTime(330*factor,begin+1.1);
        gain.gain.setValueAtTime(.12,begin+.8);gain.gain.linearRampToValueAtTime(0,begin+.85);gain.gain.setValueAtTime(0,begin+1.15);gain.gain.linearRampToValueAtTime(.12,begin+1.2);}
-     if(window.__quickFixture==='pair'){
-       const begin=ac.currentTime;osc.frequency.value=220;gain.gain.setValueAtTime(0,begin);
+     if(['pair','pairBothOffset','pairSecondHigh'].includes(window.__quickFixture)){
+       const begin=ac.currentTime;osc.frequency.value=220*2**(window.__quickFixture==='pairBothOffset'?-100/1200:0);gain.gain.setValueAtTime(0,begin);
        gain.gain.setValueAtTime(.12,begin+.3);gain.gain.setValueAtTime(0,begin+1.45);
-       osc.frequency.setValueAtTime(329.6275569,begin+1.65);
+       osc.frequency.setValueAtTime(329.6275569*2**(window.__quickFixture==='pair'?0:100/1200),begin+1.65);
        gain.gain.setValueAtTime(.12,begin+2.05);gain.gain.setValueAtTime(0,begin+3.25);
      }else if(window.__quickFixture==='periodicSlow'||window.__quickFixture==='periodicFast'){
        const begin=ac.currentTime,lfo=ac.createOscillator(),depth=ac.createGain();
@@ -386,6 +386,25 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
    assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));
   }
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  for(const [fixture,n,dir] of [['pairBothOffset','1音目','高い'],['pairSecondHigh','2音目','低い']]){
+   await page.evaluate(v=>window.__quickFixture=v,fixture);
+   await page.locator('#quickPairStart').click();
+   await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
+   await page.waitForTimeout(3730);
+   await page.locator('#quickPairStop').click();await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
+   await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
+   const msg=await page.locator('#quickPairNextText').innerText();
+   assert.ok(msg.includes(n+'の見本')&&msg.includes('今回より'+dir+'音'),msg);
+   assert.match(await page.locator('#quickPairOutcome').innerText(),/1回の結果だけでは上達/);
+   const count=await page.evaluate(()=>window.__syntheticCount);
+   await page.locator('#quickPairRepeat').click();
+   assert.ok((await page.locator('#quickPairStatus').innerText()).includes(n+'は無理なく前回より'+dir+'音'));
+   assert.equal(await page.locator('#quickPairNote1').inputValue(),'A3');assert.equal(await page.locator('#quickPairNote2').inputValue(),'E4');
+   assert.equal(await page.evaluate(()=>window.__syntheticCount),count);assert.equal(await page.evaluate(()=>localStorage.length),0);
+   await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
+  }
+  console.log('PASS supported pair pitch direction: one focus, first note priority, second note when first is close, no recapture/goal/storage change');
   await page.locator('#quickMode').selectOption('single');
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);
   assert.equal(await page.locator('#quickPairStart').isVisible(),false);
