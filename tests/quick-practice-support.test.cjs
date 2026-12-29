@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const between=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x+1);assert.ok(x>=0&&y>x);return html.slice(x,y)};
 const {analyzePCM}=require('./reanalyze.cjs'),{measureTargetPractice}=require('./target-practice-probe.cjs'),{measureIntervalPractice}=require('./interval-practice-probe.cjs'),{measureCycles}=require('./periodic-cycle-probe.cjs');
-const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicOptions,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,glideWindows,nextAction,intervalAction,intervalFarHold,periodicAction,glideAction,saveUnavailable:saveUnavailable}=new Function([
+const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicOptions,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,glideWindows,nextAction,intervalAction,intervalFarHold,pairRepeatRef,pairPreviousText,periodicAction,glideAction,saveUnavailable:saveUnavailable}=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),
  between('// BEGIN CLIP TARGET SNAPSHOT','// END CLIP TARGET SNAPSHOT'),
  between('// BEGIN QUICK PRACTICE SUPPORT','// END QUICK PRACTICE SUPPORT'),
@@ -20,7 +20,7 @@ const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,interval
  between('// BEGIN CLIP GLIDE SNAPSHOT','// END CLIP GLIDE SNAPSHOT'),
  between('// BEGIN QUICK GLIDE SUPPORT','// END QUICK GLIDE SUPPORT'),
  between('function quickObservedValue(','function refreshQuickPractice('),between('function quickSaveUnavailableText(','// Measurement owners notify'),
- 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicOptions:quickPeriodicOptions,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,glideWindows:quickGlideEndpointWindows,nextAction:quickNextAction,intervalAction:quickIntervalAction,intervalFarHold:quickIntervalFarHold,periodicAction:quickPeriodicAction,glideAction:quickGlideAction,saveUnavailable:quickSaveUnavailableText}'
+ 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicOptions:quickPeriodicOptions,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,glideWindows:quickGlideEndpointWindows,nextAction:quickNextAction,intervalAction:quickIntervalAction,intervalFarHold:quickIntervalFarHold,pairRepeatRef:quickPairRepeatReference,pairPreviousText:quickPairPreviousText,periodicAction:quickPeriodicAction,glideAction:quickGlideAction,saveUnavailable:quickSaveUnavailableText}'
 ].join('\n'))();
 const sr=12000,pcm=(kind)=>Float32Array.from({length:4*sr},(_,i)=>{
  const t=i/sr,amp=kind==='quiet'?.001:kind==='noise'&&(t<.9||t>3.1)?.035: t>=.9&&t<3.1?.12:0;
@@ -114,6 +114,34 @@ const normal=analyzePCM(pairPCM('normal'),sr),pair=pairMeasure(normal);
 assert.equal(pair.sel.reason,'selected');assert.ok(pair.s.prospective);assert.equal(pair.s.warning,false);
 assert.ok(normal.frames.filter(f=>f.f>0).every(f=>pair.sel.ranges.some(r=>f.t>=r.start_s&&f.t<=r.end_s)));
 assert.ok(Math.abs(pair.s.interval_error_cent)<5);
+// The previous result contains only a scalar snapshot, only after an
+// explicit supported repeat. The same values can be reviewed without
+// implying improvement; unequal conditions never enable direct comparison.
+{
+ const q={mode:'interval',session:'previous',analysis:normal,snapshot:pair.s,selection:pair.sel,plan:pairPlan,displayMode:'visible',simpleDisplayMode:'visible',captureIssue:''};
+ const ref=pairRepeatRef(q);
+ assert.ok(ref);assert.ok(Object.isFrozen(ref));assert.equal(ref.snapshot,pair.s);
+ assert.deepEqual(Object.keys(ref).sort(),['displayMode','first_note','second_note','session','simpleDisplayMode','snapshot'].sort());
+ const next={...q,session:'new'};
+ assert.match(pairPreviousText(ref,next),/前回の参考値（前の録音）.*1音目：.*2音目：.*2回の結果だけで上達は判断できません/s);
+ assert.equal(pairPreviousText(ref,q),'');assert.equal(pairPreviousText(ref,{...next,mode:'glide'}),'');
+ assert.equal(pairPreviousText(ref,{...next,plan:{...pairPlan,first_note:'G3'}}),'');
+ assert.match(pairPreviousText(ref,{...next,simpleDisplayMode:'hidden'}),/音程表示の設定が異なる.*直接比べない/);
+ assert.match(pairPreviousText(ref,{...next,displayMode:null}),/条件が分からない.*直接比べない/);
+ const alternate={...normal,algorithm:'independent-other-estimator'};
+ const changedPair=pairMeasure(alternate);
+ assert.match(pairPreviousText(ref,{...next,analysis:alternate,snapshot:changedPair.s,selection:changedPair.sel}),/測定設定が異なる.*直接比べない/);
+ const longer={...pair.s,first:{...pair.s.first,end_s:pair.s.first.end_s+.03,duration_s:pair.s.first.duration_s+.03},gap_s:pair.s.gap_s-.03};
+ assert.match(pairPreviousText(ref,{...next,snapshot:longer,selection:{reason:'selected',ranges:[{...pair.sel.ranges[0],end_s:longer.first.end_s},pair.sel.ranges[1]]}}),/音を測った時間や音の間の長さ.*直接比べない/);
+ const held={...next,snapshot:{...pair.s,warning:true}};
+ assert.match(pairPreviousText(ref,held),/前回との比較は保留/);assert.doesNotMatch(pairPreviousText(ref,held),/半音|前回の参考値/);
+ for(const bad of [{mode:'glide'},{captureIssue:'録音異常'},{heldRecord:true},{analysis:{...normal,sensitivity:.0025}},
+   {snapshot:{...pair.s,warning:true}},{snapshot:{...pair.s,prospective:false}},{snapshot:{...pair.s,phase:'middle'}},
+   {snapshot:{...pair.s,gap_s:NaN}},{snapshot:{...pair.s,estimator:'wrong'}},{snapshot:{...pair.s,interval_error_cent:NaN}},
+   {selection:{reason:'selected',ranges:[{...pair.sel.ranges[0],start_s:0},pair.sel.ranges[1]]}},
+   {plan:{...pairPlan,first_note:'A4'}}])assert.equal(pairRepeatRef({...q,...bad}),null);
+ console.log('PASS explicit previous pair scalar reference: supported-only, note/session/estimator/range guards, held and incompatible conditions');
+}
 const msg=intervalText(pair.s,pairPlan,'selected');
 assert.match(msg,/録音時の目標音：A3 → E4/);assert.match(msg,/1音目：.*2音目：/s);assert.match(intervalAction(pair.s).outcome,/1回の結果だけでは上達は判断できません/);assert.equal(intervalAction(pair.s).kind,"repeat");
 for(const kind of ['contiguous','extra','noise','quietGap','quietSecond']){

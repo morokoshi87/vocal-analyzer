@@ -649,11 +649,14 @@ const server=http.createServer((req,res)=>{
   await recordedTones('quickPair',[['A3',220],['E4',329.6275569]],{graph:true,compact:true});
   await page.locator('#quickPairNote1').fill('A3');await page.locator('#quickPairNote2').fill('E4');
   assert.equal(await page.locator('#quickPairNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickPairResult').getBoundingClientRect().top),true);
+  assert.equal(await page.locator('#quickPairPreviousResult').isVisible(),false);
+  await page.locator('#quickPairRepeat').click();
+  assert.ok(await page.evaluate(()=>quickPairRepeatPending?.session===sessionId&&quickPairRepeatPending.snapshot===quickPairState.snapshot&&!('analysis' in quickPairRepeatPending)&&!('blob' in quickPairRepeatPending)));
   const oldPair=await page.evaluate(()=>{window.__quickOldBlob=recordedBlob;return {session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)}});
   await page.locator('#advancedWorkspace > summary').click();
   if(!await page.locator('#intervalPracticePanel').evaluate(el=>el.open))await page.locator('#intervalPracticePanel > summary').click();
   await page.locator('#intervalStart1').fill('0.25');
-  assert.equal(await page.locator('#quickPairResultPanel').isVisible(),false);assert.equal(await page.locator('#quickPairReviewGraph').evaluate(el=>el.open),false);
+  assert.equal(await page.locator('#quickPairResultPanel').isVisible(),false);assert.equal(await page.locator('#quickPairReviewGraph').evaluate(el=>el.open),false);assert.equal(await page.evaluate(()=>quickPairRepeatPending),null);assert.equal(await page.locator('#quickPairPreviousResult').isVisible(),false);
   assert.equal(await page.locator('#quickPairHistorySave').isEnabled(),false);
   assert.match(await page.locator('#quickPairStatus').innerText(),/詳しい画面で測定条件を変更.*結果を見る/);
   assert.deepEqual(await page.evaluate(()=>({session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)})),oldPair);
@@ -674,6 +677,20 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#quickPairNote1').inputValue(),'A3');assert.equal(await page.locator('#quickPairNote2').inputValue(),'E4');
   assert.equal(await page.evaluate(()=>window.__syntheticCount),pairMic);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
+  assert.ok(await page.evaluate(()=>!!quickPairRepeatPending));assert.equal(await page.locator('#quickPairPreviousResult').isVisible(),false);
+  // Any next-note edit invalidates the explicit immediate repeat link.
+  await page.locator('#quickPairNote1').fill('B3');assert.equal(await page.evaluate(()=>quickPairRepeatPending),null);
+  await page.locator('#quickPairNote1').fill('A3');await page.locator('#quickPairRepeat').click();
+  // Denied microphone start does not consume an old recording as a new
+  // trial, and the repeat must be chosen again after the failure.
+  const denial=await page.evaluate(async()=>{
+   const old=navigator.mediaDevices.getUserMedia,session=sessionId,blob=recordedBlob;
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{throw Error('fixture denial')}});
+   try{await $('quickPairStart').onclick()}finally{Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:old})}
+   return {same:sessionId===session&&recordedBlob===blob,pending:quickPairRepeatPending,previous:quickPairPrevious,running};
+  });
+  assert.deepEqual(denial,{same:true,pending:null,previous:null,running:false});assert.equal(await page.locator('#quickPairPreviousResult').isVisible(),false);
+  await page.locator('#quickPairRepeat').click();assert.ok(await page.evaluate(()=>!!quickPairRepeatPending));
   await page.locator('#quickPairHistory > summary').click();
   assert.match(await page.locator('#quickPairHistoryScope').innerText(),/測れた2音の区間だけ/);
   assert.match(await page.locator('#quickPairHistoryScope').innerText(),/かんたん画面の表示：あり.*グラフを見る条件が違う場合は別の条件名/);
@@ -709,6 +726,7 @@ const server=http.createServer((req,res)=>{
   }
   await page.evaluate(()=>window.__syntheticContext?.close());
   for(const [fixture,n,dir] of [['pairBothOffset','1音目','高い'],['pairSecondHigh','2音目','低い']]){
+   if(fixture==='pairSecondHigh')await page.locator('#quickLivePitch').uncheck();
    await page.evaluate(v=>window.__quickFixture=v,fixture);
    await page.locator('#quickPairStart').click();
    await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
@@ -716,6 +734,10 @@ const server=http.createServer((req,res)=>{
    await page.locator('#quickPairStop').click();await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
    await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
    const msg=await page.locator('#quickPairNextText').innerText();
+   const prev=await page.locator('#quickPairPreviousResult').innerText();
+   assert.match(prev,/前回の参考値（前の録音）.*1音目：.*2音目：/s);assert.match(prev,/直接比べない|上達は判断できません/);
+   assert.ok(await page.evaluate(()=>quickPairPrevious?.session===sessionId&&quickPairPrevious.reference.session!==sessionId&&quickPairRepeatPending===null));
+   if(fixture==='pairSecondHigh'){assert.match(prev,/音程表示の設定が異なる.*直接比べない/);await page.locator('#quickLivePitch').check();}
    assert.ok(msg.includes(n+'の見本')&&msg.includes('今回より'+dir+'音'),msg);
    assert.match(await page.locator('#quickPairOutcome').innerText(),/1回の結果だけでは上達/);
    const count=await page.evaluate(()=>window.__syntheticCount);
@@ -725,7 +747,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>window.__syntheticCount),count);assert.equal(await page.evaluate(()=>localStorage.length),0);
    await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
   }
-  console.log('PASS supported pair pitch direction: one focus, first note priority, second note when first is close, no recapture/goal/storage change');
+  console.log('PASS supported pair pitch direction and explicit previous result: distinct trial, display mismatch, invalidated input and denied start, no prior audio or storage');
   // A single uninterrupted pitch cannot become two expected notes. After
   // a held result, the same recording remains listenable, and no simple
   // history is created. The user may try the original goal again.
@@ -737,6 +759,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quickPairCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden);
   assert.match(await page.locator('#quickPairResult').innerText(),/時間で分けて確認できません/);
+  assert.match(await page.locator('#quickPairPreviousResult').innerText(),/前回との比較は保留/);assert.doesNotMatch(await page.locator('#quickPairPreviousResult').innerText(),/半音|前回の参考値/);
   assert.equal(await page.locator('#quickPairHistory').isVisible(),false);
   assert.match(await page.locator('#quickPairNextText').innerText(),/録音を聞く/);
   await playbackToggle('quickPairReviewListen');
@@ -760,6 +783,7 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#quickPairOutcome').innerText(),/結果を記録する.*比較を保留した記録を残せます/);
   assert.match(await page.locator('#quickPairResult').innerText(),/測定の誤りかは判断できません/);
   assert.doesNotMatch(await page.locator('#quickPairResult').innerText(),/2音の関係：|半音/);
+  assert.equal(await page.locator('#quickPairPreviousResult').isVisible(),false);
   assert.match(await page.locator('#quickPairScope').innerText(),/実際に2つの音/);
   assert.match(await page.locator('#quickPairNextText').innerText(),/「両方低くする」「両方高くする」/);
   assert.doesNotMatch(await page.locator('#quickPairNextText').innerText(),/今回より(高い|低い)/);
