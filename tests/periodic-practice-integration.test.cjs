@@ -9,7 +9,7 @@ const ids=['cycleCandidate','cycleAnalyze','cycleMode','cycleSummary','cycleRows
 const e=Object.fromEntries(ids.map(id=>[id,el()]));e.cycleMode.value='crest_to_crest';
 const s=html.indexOf('// BEGIN PERIODIC PRACTICE UI'),t=html.indexOf('// END PERIODIC CYCLE UI');
 const h=new Function('$','document','measurePeriodicCycles','measurePeriodicPractice','validatePeriodicTarget','periodicTargetsEqual',html.slice(s,t)+`
-let offlineResult=null,running=false,last=null,sessionId="";
+let offlineResult=null,running=false,last=null,sessionId="",captureIssue="";
 const PERIODIC_WIDTH_MAX_RATE_EXCLUSIVE_HZ=6;function refreshPracticeGuide(){}
 function seekAnalysisEvent(c,layer){last={c,layer}}
 return {

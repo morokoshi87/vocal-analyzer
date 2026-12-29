@@ -30,7 +30,7 @@ function make(source,rate,gate){
   async close(){state.closed++}
  }
  const ui=new Function('$','AudioContext','URL','blob',algorithms+handler+`
- let running=false,recordedBlob=blob,offlineResult=null,sessionMeta={},detailUrl='';
+ let running=false,recordedBlob=blob,offlineResult=null,captureIssue="",sessionMeta={},detailUrl='';
  function name(n){return String(n)} function midi(f){return 69+12*Math.log2(f/440)}
  function resetTargetPracticeUI(){} function renderTechniques(){renderPitchSummary()}
  function drawOffline(){} function refreshPracticePlanControls(){} function setTargetPracticeControls(){} function setExport(){}

@@ -53,7 +53,7 @@ const el=Object.fromEntries(ids.map(id=>[id,element()]));el.intervalHistoryCondi
 let exported,confirmed=false;
 const uiStore={...store,map:new Map()};
 const ui=new Function('$','document','window','localStorage','confirm','download','txt','midi','name',
-  'let offlineResult=null,sessionId="",busy=false;function intervalBusy(){return busy}'+core+block('INTERVAL HISTORY UI')+`
+  'let offlineResult=null,sessionId="",busy=false,captureIssue="";function intervalBusy(){return busy}'+core+block('INTERVAL HISTORY UI')+`
 return {set(r,id){offlineResult=r;sessionId=id;refreshIntervalHistorySave()},busy(v){busy=v;refreshIntervalHistorySave()},refreshIntervalHistory}`)
 (id=>el[id],{createElement:element},{addEventListener(){}},uiStore,()=>confirmed,x=>{exported=x},s=>s,f=>69+12*Math.log2(f/440),m=>m.toFixed(0));
 (async()=>{

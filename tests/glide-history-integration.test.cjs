@@ -63,7 +63,7 @@ const ids=['glideHistoryMessage','glideHistorySaveStatus','glideHistoryGroup','g
 const el=Object.fromEntries(ids.map(id=>[id,element()]));el.glideHistoryCondition.value='same';el.glideHistorySave.disabled=true;
 let exported,confirmed=false;const uiStore={...store,map:new Map(),fail:false};
 const rig=new Function('$','document','window','localStorage','confirm','download','txt',core+
- "let offlineResult=null,sessionId='',busy=false;function glideBusy(){return busy}function formatGlideRangeTarget(t){return JSON.stringify(t)}function glideKindLabel(k){return k}"+
+ "let offlineResult=null,sessionId='',busy=false,captureIssue='';function glideBusy(){return busy}function formatGlideRangeTarget(t){return JSON.stringify(t)}function glideKindLabel(k){return k}"+
  block('GLIDE HISTORY UI')+
  "return {set(r,id){offlineResult=r;sessionId=id;$('glideHistorySave').disabled=!r?.glideObservation?.practice_range||!id||busy},busy(v){busy=v;$('glideHistorySave').disabled=v},refresh:refreshGlideHistory}"
  )(id=>el[id],{createElement:element},{addEventListener(){}},uiStore,()=>confirmed,x=>{exported=x},x=>x);
