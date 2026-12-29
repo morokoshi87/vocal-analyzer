@@ -49,7 +49,7 @@ try{
  assert.match(present('quick-a').focus_card,/1回の結果だけでは/);
  assert.equal(got['quick-a'],'single');assert.equal(got['quick-b'],'held');assert.equal(got['quick-c'],'held');
  assert.match(present('quick-b').focus_card,/十分に測れません.*録音時の目標音：A3/s);
- assert.match(present('quick-b').focus_card,/次にすること.*「録音を聞く」で声を確認.*小さい音も調べる（再録音不要）.*測った内容/s);
+ assert.match(present('quick-b').focus_card,/次にすること.*「録音を聞く」で、自分の声が聞こえ、周りの音が重なっていないか確認.*小さい音も調べる（再録音不要）.*測った内容/s);
  assert.match(present('quick-c').focus_card,/次にすること.*「録音を聞く」で1つの声.*音程を測れた区間だけ見る.*測った内容/s);
  assert.doesNotMatch(present('quick-a').focus_card,/同じ音でもう一度|小さい音も調べる|区間だけ見る/); // nonprospective study, no fake recording plan
  assert.match(present('quick-a').focus_card,/次にすること.*録音を聞く.*測った内容/s);assert.match(present('quick-a').guide_hint,/判定ではありません/);

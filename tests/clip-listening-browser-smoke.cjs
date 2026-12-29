@@ -47,7 +47,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
        const begin=ac.currentTime;osc.frequency.setValueAtTime(220,begin);osc.frequency.setValueAtTime(220,begin+1.05);
        osc.frequency.exponentialRampToValueAtTime(261.625565,begin+1.75);
        gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);if(window.__quickFixture==='glideGap'){gain.gain.setValueAtTime(0,begin+1.3);gain.gain.setValueAtTime(.12,begin+1.7)}gain.gain.setValueAtTime(0,begin+3.05);
-     }else if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
+     }else if(['singleLow','singleHigh'].includes(window.__quickFixture)){osc.frequency.value=220*2**((window.__quickFixture==='singleLow'?-100:100)/1200)}else if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
      else if(window.__quickFixture==='zero'){gain.gain.value=0}
      else if(window.__quickFixture==='noise'){
        gain.gain.value=0;let seed=12345;const buffer=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),data=buffer.getChannelData(0);
@@ -502,6 +502,28 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
   }
   console.log('PASS mic response hint for all quick modes, quiet and noise are not pitch success, zero and stop reset');
+  for(const [fixture,dir] of [['singleLow','高い'],['singleHigh','低い']]){
+   await page.evaluate(v=>window.__quickFixture=v,fixture);
+   await page.locator('#quickNote').fill('A3');
+   await page.locator('#quickFocus').selectOption('target:center');
+   await page.locator('#quickStart').click();
+   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+   await page.waitForTimeout(1800);
+   await page.locator('#quickStop').click();await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
+   await page.locator('#quickCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+   assert.match(await page.locator('#quickOutcome').innerText(),/1回の結果だけでは安定/);
+   assert.ok((await page.locator('#quickNextText').innerText()).includes('今回より'+dir+'音'));
+   await page.locator('#quickFocus').selectOption('target:width');
+   assert.doesNotMatch(await page.locator('#quickNextText').innerText(),/今回より(高い|低い)音/);
+   await page.locator('#quickFocus').selectOption('target:center');
+   const count=await page.evaluate(()=>window.__syntheticCount);
+   await page.locator('#quickRepeat').click();
+   assert.ok((await page.locator('#quickStatus').innerText()).includes('前回より'+dir+'音'));
+   assert.equal(await page.evaluate(()=>window.__syntheticCount),count);
+   assert.equal(await page.evaluate(()=>localStorage.length),0);
+   await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
+  }
+  console.log('PASS single-note direction from supported declared goal, opposite signs, width and repeat, no scoring/storage/recapture');
   // Only this isolated negative fixture rejects mic permission and returns
   // zero audio chunks. Production browser tests above still use native
   // MediaRecorder and decode. Native phone hardware is not covered.
@@ -600,9 +622,16 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.evaluate(()=>refreshQuickHistoryView());
   assert.equal(await page.locator('#quickHistoryDay').inputValue(),'2026/12/28');
   assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/6〜7件目/);
+  const group=await page.locator('#quickHistoryGroup').inputValue();
+  // Explicit result shortcut resets date/page, ordinary refresh above does not.
+  await page.evaluate(key=>openQuickHistoryView('single',key),group);
+  assert.equal(await page.locator('#quickHistoryDay').inputValue(),'');
+  assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/最近5件（全12件）/);
+  assert.equal(await page.locator('#quickHistoryPrev').isDisabled(),true);
+  await page.locator('#quickHistoryDay').selectOption('2026/12/28');
+  await page.locator('#quickHistoryNext').click();
   await page.locator('#quickHistoryPrev').click();
   assert.equal(await page.locator('#quickHistoryPrev').isDisabled(),true);
-  const group=await page.locator('#quickHistoryGroup').inputValue();
   const otherGroupKey=await page.locator('#quickHistoryGroup option').evaluateAll(opts=>opts.find(o=>!o.selected).value);
   await page.locator('#quickHistoryGroup').selectOption(otherGroupKey);
   assert.equal(await page.locator('#quickHistoryDayWrap').isVisible(),false);

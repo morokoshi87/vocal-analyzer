@@ -57,6 +57,28 @@ assert.match(nextAction({snapshot:hs,analysis:highEligible,proposal:null,note:'A
 const repeat=nextAction({snapshot:{...after,prospective:true},analysis:a,proposal:null,note:'A3'},'target:center');
 assert.equal(repeat.kind,'repeat');assert.match(repeat.outcome,/1回の結果だけでは安定/);
 assert.match(repeat.text,/同じ音をもう一度/);
+// The sign is tested with independently known basic tones, not a quality
+// threshold or a different F0 estimator. No direction from held/post-hoc,
+// high-sensitivity, width, near-center or capture-fault observations.
+for(const cents of [-100,-49,0,49,100]){
+ const q=analyzePCM(Float32Array.from({length:2*sr},(_,i)=>.12*Math.sin(2*Math.PI*220*2**(cents/1200)*i/sr)),sr,.005);
+ const snap={...measure(q,two),prospective:true},state={snapshot:snap,analysis:q,proposal:null,note:'A3'};
+ assert.equal(snap.uncertain,false);
+ assert.ok(Math.abs(snap.center_cent-cents)<.5,JSON.stringify(snap));
+ const res=nextAction(state,'target:center');
+ assert.equal(res.kind,'repeat');assert.match(res.outcome,/1回の結果だけでは安定/);
+ if(cents===-100)assert.match(res.text,/今回より高い音/);
+ else if(cents===100)assert.match(res.text,/今回より低い音/);
+ else assert.match(res.text,/同じ音をもう一度/);
+ for(const changed of [{...state,snapshot:{...snap,prospective:false}},{...state,snapshot:{...snap,warning:'別周期候補あり',uncertain:true}},{...state,captureIssue:'録音途中終了'},{...state,analysis:{...q,sensitivity:.0025}}])
+  assert.doesNotMatch(nextAction(changed,'target:center').text,/今回より(高い|低い)音/);
+ assert.doesNotMatch(nextAction(state,'target:width').text,/今回より(高い|低い)音/);
+}
+for(const [cents,dir] of [[-50,'高い'],[50,'低い']]){
+ const state={snapshot:{...after,prospective:true,center_cent:cents},analysis:{...a,sensitivity:.005},proposal:null,note:'A3'};
+ assert.ok(nextAction(state,'target:center').text.includes('今回より'+dir+'音'));
+}
+
 const hold=nextAction({snapshot:lowSnap,analysis:low,proposal:null,note:'A3'},'target:center');
 assert.equal(hold.kind,'listen');assert.match(hold.text,/何度も録り直す必要はありません/);
 console.log('PASS quick practice support: silent margins reproduce old hold, explicit all-pitch interval, low level/noise octave/ambiguous holds, no F0/quality override');
