@@ -42,11 +42,12 @@ const app=new Function([
  return {status:x.status,text:nodes.clipFocusStatus.textContent,guide_hint:nodes.guideFocusHint.textContent};
  },renderQuick(key,note,analysis,snapshot,labels,disclaimer){
  const nodes={},$=id=>nodes[id]??(nodes[id]={style:{},value:''});
- $('quickFocus').value=key;
+ $('quickFocus').value=key;$('quickMode').value='single';
  const sessionId='local-replay',recordedBlob={},offlineResult=analysis,quickOperation='',quickMessage='',quickPrevious=null,running=false,captureIssue='',recordedPitchDisplayMode=null,quickRetainedSession=null,readPracticeFeedbackMode=()=> 'visible';
  const quickResultState={session:sessionId,analysis,measurement:analysis.targetPractice,snapshot,note,scope:'',displayMode:recordedPitchDisplayMode,simpleDisplayMode:null,proposal:quickDetectedRange(analysis,snapshot)};
  const guideBusy=()=>false,quickPlan=()=>({}),quickResultValid=()=>true;
  ${block('QUICK HISTORY UI')}
+ ${between('function drawQuickReviewGraph(',"for(const prefix of ['quick','quickPair','quickPeriodic'])").trim()}
  ${between('function quickStatusText(','function quickSetNote(').trim()}
  refreshQuickPractice();
  const controls=['quickRepeat','quickReviewListen','quickUseDetected','quickRetryHigh'].filter(id=>!$(id).hidden&&!$(id).disabled).map(id=>labels[id]);

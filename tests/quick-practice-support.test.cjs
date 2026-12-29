@@ -565,3 +565,28 @@ console.log('PASS read-only quick history: exact groups, latest order, plain not
 
 }
 console.log('PASS optional quick live pitch: accepted coarse values only, current label, low support, missing pitch, stop and hidden mode');
+
+// Result graphs do not interpolate through absent or recovered frames,
+// alter measurements, or pretend that a missing observation is a bad note.
+{
+ const draw=new Function('midi','name',between('function drawQuickReviewGraph(','function renderQuickReviewGraph(')+'\nreturn drawQuickReviewGraph;')(hz=>69+12*Math.log2(hz/440),n=>String(n));
+ const calls=[],g=new Proxy({},{
+  get(o,k){return o[k]??((...args)=>calls.push([k,o.strokeStyle,o.fillStyle,...args]))},
+  set(o,k,v){o[k]=v;return true}
+ });
+ const c={clientWidth:240,getContext:()=>g};
+ const a={duration:.1,sampleRate:1000,hopSamples:10,frames:[
+  {t:0,f:220},{t:.01,f:220},{t:.02,f:0},{t:.03,f:220},{t:.04,f:220,gapRecoveryHz:220},
+  {t:.05,f:220},{t:.06,f:220},{t:.09,f:220},{t:.1,f:Infinity},{t:.11,f:220}
+ ]},before=JSON.stringify(a);
+ const r=draw(c,a);
+ assert.deepEqual(r,{count:7,recovered:1,duration:.1});assert.equal(JSON.stringify(a),before);
+ assert.equal(c.width,240);assert.equal(c.height,220);
+ const path=calls.filter(x=>x[1]==='#38bdf8'&&['moveTo','lineTo'].includes(x[0]));
+ assert.deepEqual(path.map(x=>x[0]),['moveTo','lineTo','moveTo','moveTo','lineTo','moveTo']);
+ assert.equal(calls.filter(x=>x[0]==='fillRect'&&x[2]==='#fde047').length,1);
+ assert.deepEqual(draw(c,{...a,frames:[{t:0,f:0},{t:.02,f:NaN}]}),{count:0,recovered:0,duration:.1});
+ assert.equal(draw(c,{...a,hopSamples:0}),null);
+ assert.equal(draw(c,{...a,duration:0}),null);
+ console.log('PASS read-only simple review graph: whole recording, missing estimates break paths, recovered estimates distinct, no measurement mutation');
+}
