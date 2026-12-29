@@ -1,0 +1,20 @@
+'use strict';
+const assert=require('node:assert/strict'),{analyzePCM}=require('./reanalyze.cjs');
+const {evaluateCase,fresh,referenceFrames}=require('./quick-direction-reference-probe.cjs');
+const sr=12000,f=220,pcm=Float32Array.from({length:sr*2},(_,i)=>.12*Math.sin(2*Math.PI*f*i/sr));
+const analysis=analyzePCM(pcm,sr,.005),raw=JSON.stringify(analysis);
+const ref=hz=>Array.from({length:201},(_,i)=>[i*.01,hz]);
+const compare=(goal,r1,r2=r1)=>{
+ const row=fresh();evaluateCase(analysis,referenceFrames(analysis,r1,r2),goal,row);
+ assert.equal(row.count,1);assert.equal(row.supported,1);return row;
+};
+const upper=f*2**(1/12),lower=f*2**(-1/12);
+let row=compare(upper,ref(f));assert.equal(row.up,1);assert.equal(row.agreeDirection,1);assert.equal(row.wrongSign,0);
+row=compare(lower,ref(f));assert.equal(row.down,1);assert.equal(row.agreeDirection,1);
+row=compare(f,ref(f));assert.equal(row.noDirection,1);assert.equal(row.refKnown,0);assert.equal(row.refUnknown,0);
+row=compare(upper,ref(upper*2**(1/12)));assert.equal(row.wrongSign,1);assert.equal(row.agreeDirection,0);
+row=compare(upper,ref(upper*2**(-20/1200)));assert.equal(row.refSmall,1);assert.equal(row.agreeDirection,0);
+row=compare(upper,ref(null));assert.equal(row.refUnknown,1);assert.equal(row.refKnown,0);
+row=compare(upper,ref(f),ref(f*2));assert.equal(row.refUnknown,1);
+assert.equal(JSON.stringify(analysis),raw);
+console.log('PASS quick cue reference audit: independently known sign, close reference, opposite sign, unknown/mismatched reference, no cue and no mutation');
