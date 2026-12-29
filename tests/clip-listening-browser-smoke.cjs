@@ -600,6 +600,13 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>window.__syntheticCount),beforeSaveMic);
   await page.locator('#quickHistoryKind').selectOption('single');
   assert.equal(await page.locator('#quickHistoryDetails').isVisible(),false);
+  await page.locator('#quickHistoryBackup').click();
+  assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),true);
+  assert.equal(await page.locator('#historyOverviewPanel').evaluate(el=>el.open),true);
+  assert.equal(await page.locator('#backupExportAll').isVisible(),true);
+  assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),historyBefore);
+  await page.evaluate(()=>{$('historyOverviewPanel').open=false});
+  await page.locator('#advancedWorkspace > summary').click();
   await page.locator('#quickHistoryViewClose').click();
   assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),false);
   await page.evaluate(()=>{localStorage.clear();refreshHistory()}); // isolate following privacy probes
@@ -1564,6 +1571,46 @@ const server=http.createServer((req,res)=>{
   const file=await download.path(),bytes=fs.readFileSync(file),doc=JSON.parse(bytes.toString('utf8'));
   assert.equal(doc.schema,'practice-history-backup-v1');assert.equal(doc.histories.steady.entries.length,1);
   assert.equal(doc.histories.steady.entries[0].condition_key,'synthetic smoke');assert.ok(!bytes.toString().includes('"frames"'));
+  // Actual browser export and explicit one-kind import of a v2 backup.
+  // Seed only the original isolated exercise summaries captured above.
+  const beforeSeven=await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));
+  await page.evaluate(({observationKey,glideObsKey,firstObservation,glideObs})=>{
+   localStorage.setItem(observationKey,JSON.stringify(firstObservation));localStorage.setItem(glideObsKey,JSON.stringify(glideObs));refreshHistoryOverview()
+  },{observationKey,glideObsKey,firstObservation,glideObs});
+  assert.match(await page.locator('#backupSummary-periodicObservation').innerText(),/1件/);
+  assert.match(await page.locator('#backupSummary-glideObservation').innerText(),/1件/);
+  const sevenDownload=page.waitForEvent('download');await page.locator('#backupExportAll').click();
+  const sevenFile=await (await sevenDownload).path(),sevenBytes=fs.readFileSync(sevenFile),sevenDoc=JSON.parse(sevenBytes.toString('utf8'));
+  assert.equal(sevenDoc.schema,'practice-history-backup-v2');
+  assert.deepEqual(sevenDoc.histories,{...doc.histories,periodicObservation:firstObservation,glideObservation:glideObs});
+  assert.ok(!sevenBytes.toString().includes('"frames"')&&!sevenBytes.toString().includes('"audio"'));
+  await page.evaluate(k=>localStorage.removeItem(k),observationKey);
+  const beforeSevenRestore=await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));
+  await page.locator('#backupFile').setInputFiles({name:'seven.json',mimeType:'application/json',buffer:sevenBytes});
+  await page.waitForFunction(()=>document.querySelector('#backupStatus').textContent.includes('確認完了'));
+  assert.match(await page.locator('#backupPreview').innerText(),/揺れの観察記録：1件.*移動の観察記録：1件/s);
+  assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),beforeSevenRestore);
+  await page.locator('#backupKind').selectOption('periodicObservation');await page.locator('#backupRestore').click();
+  assert.match(await page.locator('#backupStatus').innerText(),/1件追加/);
+  assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),observationKey),firstObservation);
+  assert.equal(await page.evaluate(k=>JSON.stringify(Object.entries(localStorage).filter(([x])=>x!==k).sort()),observationKey),beforeSevenRestore);
+  await page.locator('#backupRestore').click();assert.match(await page.locator('#backupStatus').innerText(),/0件追加、重複 1件/);
+  await page.locator('#backupFile').setInputFiles({name:'legacy.json',mimeType:'application/json',buffer:bytes});
+  await page.waitForFunction(()=>historyBackupDraft?.schema==='practice-history-backup-v1'&&!historyBackupLoading&&document.querySelector('#backupStatus').textContent.includes('確認完了'));
+  // Inspect the native option property directly: Playwright's general
+  // actionability check does not reliably report disabled option elements.
+  const legacyOptions=await page.evaluate(()=>({
+   periodic:$('backupOptionPeriodicObservation').disabled,glide:$('backupOptionGlideObservation').disabled,
+   selected:$('backupKind').value,preview:$('backupPreview').textContent
+  }));
+  assert.deepEqual({periodic:legacyOptions.periodic,glide:legacyOptions.glide,selected:legacyOptions.selected},{periodic:true,glide:true,selected:'steady'});
+  assert.doesNotMatch(legacyOptions.preview,/観察記録/);
+  await page.evaluate(({observationKey,glideObsKey})=>{
+   localStorage.removeItem(observationKey);localStorage.removeItem(glideObsKey);refreshHistoryOverview()
+  },{observationKey,glideObsKey});
+  assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),beforeSeven);
+  console.log('PASS real Chrome seven-kind local backup and individual restore, explicit old format compatibility');
+
   // A retains the original 220Hz test recording while a new 330Hz test
   // recording becomes B. This confirms actual selected source identity,
   // not pitch grading. Neither reference nor its audio reaches storage.
