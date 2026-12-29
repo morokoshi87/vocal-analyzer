@@ -109,13 +109,62 @@ async function longRecordingSmoke(browser,port){
    const after=await page.evaluate(()=>({same:recordedBlob===window.__durationOriginal,frames:offlineResult.frames.length,session:sessionId,storage:localStorage.length,exported:JSON.parse(jsonText()).offlineAnalysis.frames.length}));
    assert.deepEqual(after,{same:true,frames:stats.frames,session:input.session,storage:0,exported:stats.frames});
    assert.deepEqual(errors,[]);
-   // The existing page declares Google's identity bootstrap <script>.
-   // It is always aborted in this isolated test, like every external
-   // request; no capture, fetch, upload, or other external access is allowed.
-   assert.ok(blocked.every(r=>r.url==='https://accounts.google.com/gsi/client'&&r.method==='GET'&&r.type==='script'),JSON.stringify(blocked));
+   // The optional Drive panel is not opened here. Local practice and
+   // longer recording analysis must not even request the identity script.
+   assert.deepEqual(blocked,[]);
 
    console.log('PASS long recording decode/analysis/last-window playback/export',JSON.stringify({seconds,analyzeMs,...stats,playFrom:audible.start[1],playDuration:audible.start[2],fullTap,tailTap,viewport:320}));
   }
+ }finally{await context.close()}
+}
+// Real DOM script loading, click activation, cancellation and retry with
+// an isolated fake identity library. Never access an actual account/API.
+async function driveIdentitySmoke(browser,port){
+ const origin='http://127.0.0.1:'+port,context=await browser.newContext({viewport:{width:320,height:740}});
+ try{
+  const page=await context.newPage(),errors=[],unexpected=[];let libraryRequests=0;
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>{
+   const req=r.request();
+   if(req.url().startsWith(origin+'/'))return r.continue();
+   if(req.url()==='https://accounts.google.com/gsi/client'&&req.method()==='GET'&&req.resourceType()==='script'){
+    libraryRequests++;
+    if(libraryRequests===1)return r.abort();
+    return r.fulfill({status:200,contentType:'application/javascript',body:`
+      window.__driveClients=[];window.__driveRequests=[];window.__driveRevoked=[];
+      window.google={accounts:{oauth2:{
+       initTokenClient(config){window.__driveClients.push(config);return {requestAccessToken(options){window.__driveRequests.push({options,active:navigator.userActivation.isActive})}}},
+       revoke(token,callback){window.__driveRevoked.push(token);callback()}
+      }}};
+    `});
+   }
+   unexpected.push({url:req.url(),method:req.method()});return r.abort();
+  });
+  await page.goto(origin+'/');assert.equal(libraryRequests,0);
+  await page.locator('#advancedWorkspace > summary').click();assert.equal(libraryRequests,0);
+  assert.equal(await page.locator('#drivePanel').evaluate(d=>d.open),false);
+  await page.locator('#drivePanel > summary').click();
+  await page.waitForFunction(()=>$('driveStatus').textContent.includes('読み込めませんでした'));
+  assert.equal(libraryRequests,1);assert.equal(await page.locator('#driveLogin').isEnabled(),true);
+  // Loading/refreshing the library never triggers an OAuth request.
+  await page.locator('#driveLogin').click();
+  await page.waitForFunction(()=>$('driveStatus').textContent.includes('準備できました')&&!$('driveLogin').disabled);
+  assert.equal(libraryRequests,2);assert.equal(await page.evaluate(()=>window.__driveRequests.length),0);
+  await page.locator('#driveLogin').click();
+  assert.deepEqual(await page.evaluate(()=>window.__driveRequests),[{options:{prompt:'select_account'},active:true}]);
+  assert.equal(await page.locator('#driveLogin').isEnabled(),false);
+  await page.evaluate(()=>window.__driveClients[0].error_callback({type:'popup_closed'}));
+  assert.equal(await page.locator('#driveLogin').isEnabled(),true);assert.match(await page.locator('#driveStatus').innerText(),/接続画面を閉じました/);
+  await page.locator('#driveLogin').click();await page.locator('#driveLogout').click();
+  await page.evaluate(()=>window.__driveClients[1].callback({access_token:'stale-test-token',expires_in:3600}));
+  assert.equal(await page.evaluate(()=>vaToken),'');assert.match(await page.locator('#driveStatus').innerText(),/中止/);
+  assert.deepEqual(await page.evaluate(()=>window.__driveRevoked),[]);
+  assert.equal(await page.locator('#driveLogin').isEnabled(),true);
+  await page.locator('#drivePanel > summary').click();await page.locator('#drivePanel > summary').click();
+  assert.equal(libraryRequests,2);assert.equal(await page.evaluate(()=>window.__driveRequests.length),2);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+  console.log('PASS real Chrome optional Drive library load, failed load and retry, user activation, popup close, stale cancellation, no real accounts or API');
  }finally{await context.close()}
 }
 (async()=>{
@@ -2110,6 +2159,7 @@ async function longRecordingSmoke(browser,port){
    console.log('PASS local offline reviewer browser: separate stages, WAV loading, incomplete response rejection, JSON download and mobile width');
   }finally{await reviewContext.close();fs.rmSync(dir,{recursive:true,force:true})}
 
+  await driveIdentitySmoke(browser,port);
   await longRecordingSmoke(browser,port);
   console.log('PASS actual local Chromium MediaRecorder, decode, Web Audio source playback/finish, repeats, cancellation, no storage or external access');
   console.log('source starts',all.length, 'stops',await page.evaluate(()=>window.__testStops));

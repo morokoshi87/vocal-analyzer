@@ -5,6 +5,7 @@
   "tests/clip-periodic-snapshot.test.cjs",
   "tests/clip-target-invariance.test.cjs",
   "tests/clip-target-snapshot.test.cjs",
+  "tests/drive-identity.test.cjs",
   "tests/dynamic-reference.test.cjs",
   "tests/f0-dynamic-response-probe.test.cjs",
   "tests/f0-gap-probe.test.cjs",
