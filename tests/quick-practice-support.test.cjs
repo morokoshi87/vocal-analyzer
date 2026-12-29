@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const between=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x+1);assert.ok(x>=0&&y>x);return html.slice(x,y)};
 const {analyzePCM}=require('./reanalyze.cjs'),{measureTargetPractice}=require('./target-practice-probe.cjs'),{measureIntervalPractice}=require('./interval-practice-probe.cjs'),{measureCycles}=require('./periodic-cycle-probe.cjs');
-const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,nextAction,intervalAction,periodicAction,glideAction}=new Function([
+const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicOptions,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,nextAction,intervalAction,periodicAction,glideAction}=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),
  between('// BEGIN CLIP TARGET SNAPSHOT','// END CLIP TARGET SNAPSHOT'),
  between('// BEGIN QUICK PRACTICE SUPPORT','// END QUICK PRACTICE SUPPORT'),
@@ -20,7 +20,7 @@ const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,interval
  between('// BEGIN CLIP GLIDE SNAPSHOT','// END CLIP GLIDE SNAPSHOT'),
  between('// BEGIN QUICK GLIDE SUPPORT','// END QUICK GLIDE SUPPORT'),
  between('function quickObservedValue(','function refreshQuickPractice('),
- 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,nextAction:quickNextAction,intervalAction:quickIntervalAction,periodicAction:quickPeriodicAction,glideAction:quickGlideAction}'
+ 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicOptions:quickPeriodicOptions,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,nextAction:quickNextAction,intervalAction:quickIntervalAction,periodicAction:quickPeriodicAction,glideAction:quickGlideAction}'
 ].join('\n'))();
 const sr=12000,pcm=(kind)=>Float32Array.from({length:4*sr},(_,i)=>{
  const t=i/sr,amp=kind==='quiet'?.001:kind==='noise'&&(t<.9||t>3.1)?.035: t>=.9&&t<3.1?.12:0;
@@ -152,9 +152,9 @@ for(const [v,dir] of [[-50,'高い'],[50,'低い']]){
 assert.doesNotMatch(intervalAction(period.s,{analysis:normal}).text,/今回より(高い|低い)音/);
 console.log('PASS quick interval support: all time-ordered pitches, two low-level-separated groups, no target-conditioned selection, noise/quiet/third group/continuous holds, independent cautions and simple result');
 
-// The periodic simple screen uses exactly one full pre-existing candidate,
+// The periodic simple screen uses exactly one full pre-existing candidate at a time,
 // both cycle bases, and the same width-support limit; never labels a
-// vibrato or chooses the best-fitting speed or depth.
+// vibrato or automatically chooses the best-fitting speed or depth.
 function fm(rate,extent=45,mode='normal'){
  let phase=0;
  return Float32Array.from({length:3.8*sr},(_,i)=>{
@@ -163,8 +163,8 @@ function fm(rate,extent=45,mode='normal'){
   return amp*Math.sin(phase);
  });
 }
-function getPeriodic(a){
- const p=periodicSelect(a);
+function getPeriodic(a,index=null){
+ const p=periodicSelect(a,index);
  if(!p.range)return {p,s:null};
  a.periodicCycleDetail={event_index:p.index,...measureCycles(a.frames,a.periodicMotion[p.index])};
  return {p,s:periodicSnap(a,p.range)};
@@ -186,6 +186,34 @@ for(const a of [analyzePCM(fm(0),sr),analyzePCM(fm(4.5,45,'quiet'),sr)]){
 }
 const multi=periodicSelect(analyzePCM(fm(4.5,45,'split'),sr));assert.equal(multi.reason,'multiple');assert.equal(multi.range,null);
  assert.match(periodicText(null,'rate','A3',multi.reason),/複数.*保留/s);assert.equal(periodicScope(multi),'');
+// Explicit multiple-candidate selection is an opt-in, not an aggregate.
+for(const rate of [12000,44100,48000]){
+ let phase=0;
+ const x=Float32Array.from({length:Math.round(4.2*rate)},(_,i)=>{
+  const t=i/rate,r=t<2?4.5:7.5;
+  const f=220*2**(60*Math.sin(2*Math.PI*r*t)/1200);phase+=2*Math.PI*f/rate;
+  return (t<.2||t>=1.9&&t<2.35||t>=4?.0:.12)*Math.sin(phase);
+ });
+ const a=analyzePCM(x,rate),before=JSON.stringify(a.periodicMotion),frames=a.frames;
+ assert.equal(periodicSelect(a).reason,'multiple');
+ const options=periodicOptions(a);assert.equal(options.length,2);
+ assert.ok(options[0].range.end_s<options[1].range.start_s);
+ assert.equal(periodicAction(null,'rate','A3','multiple').kind,'choose');
+ assert.match(periodicAction(null,'rate','A3','multiple').text,/再録音は不要/);
+ for(const [i,expected] of [4.5,7.5].entries()){
+  const {p,s}=getPeriodic(a,options[i].index);
+  assert.deepEqual(p,options[i]);assert.ok(s&&!s.warning);
+  assert.ok(Math.abs(s.crest.rate_hz-expected)<.35&&Math.abs(s.trough.rate_hz-expected)<.35);
+  assert.match(periodicText(s,'rate','A3',p.reason),/1秒あたり約/);
+  assert.equal(periodicAction(s,'width','A3').kind,i===0?'repeat':'rate');
+ }
+ assert.equal(JSON.stringify(a.periodicMotion),before);assert.equal(a.frames,frames);
+ assert.equal(periodicSelect(a).reason,'multiple');
+ for(const ix of [-1,2,0.5,'0',NaN,Infinity])assert.equal(periodicSelect(a,ix).range,null);
+ const malformed={...a,periodicMotion:[{...a.periodicMotion[0],start_s:-1},a.periodicMotion[1]]};
+ assert.equal(periodicSelect(malformed).reason,'multiple');assert.deepEqual(periodicOptions(malformed),[options[1]]);
+ assert.deepEqual(periodicOptions({...a,periodicMotion:[a.periodicMotion[1],a.periodicMotion[0]]}).map(o=>o.index),[1,0]);
+}
 const disagreement={...slow.s,crest:{...slow.s.crest,rate_hz:4.4},trough:{...slow.s.trough,rate_hz:4.9}};
  assert.match(periodicText(disagreement,'rate','A3','selected'),/4.4 回.*4.9 回.*測り方2通り/);
  assert.doesNotMatch(periodicText({...slow.s,warning:'別周期候補あり'},'rate','A3','selected'),/1秒あたり約/);

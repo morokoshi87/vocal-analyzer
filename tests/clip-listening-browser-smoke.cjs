@@ -38,11 +38,17 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
        gain.gain.setValueAtTime(.12,begin+.3);gain.gain.setValueAtTime(0,begin+1.45);
        osc.frequency.setValueAtTime(329.6275569*2**(window.__quickFixture==='pair'?0:100/1200),begin+1.65);
        gain.gain.setValueAtTime(.12,begin+2.05);gain.gain.setValueAtTime(0,begin+3.25);
-     }else if(window.__quickFixture==='periodicSlow'||window.__quickFixture==='periodicFast'){
+     }else if(['periodicSlow','periodicFast','periodicMultiple'].includes(window.__quickFixture)){
        const begin=ac.currentTime,lfo=ac.createOscillator(),depth=ac.createGain();
        osc.frequency.value=220;lfo.frequency.value=window.__quickFixture==='periodicFast'?7.5:4.5;depth.gain.value=60;
        lfo.connect(depth);depth.connect(osc.detune);lfo.start();
        gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);gain.gain.setValueAtTime(0,begin+3.25);
+       if(window.__quickFixture==='periodicMultiple'){
+        gain.gain.cancelScheduledValues(begin);gain.gain.setValueAtTime(0,begin);
+        gain.gain.setValueAtTime(.12,begin+.2);gain.gain.setValueAtTime(0,begin+1.95);
+        lfo.frequency.setValueAtTime(7.5,begin+2.1);
+        gain.gain.setValueAtTime(.12,begin+2.40);gain.gain.setValueAtTime(0,begin+4.2);
+       }
      }else if(['glide','glideGap','glideBothOffset','glideSecondHigh','glideHeldPeriodic'].includes(window.__quickFixture)){
        const begin=ac.currentTime,first=220*2**((window.__quickFixture==='glideBothOffset'?-100:window.__quickFixture==='glideHeldPeriodic'?-150:0)/1200),
         second=261.625565*2**(['glideBothOffset','glideSecondHigh','glideHeldPeriodic'].includes(window.__quickFixture)?100/1200:0);
@@ -439,7 +445,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   // Each new pair fixture already closed its synthetic context above.
   console.log('PASS simplified two-note recording, all two ranges, recorded goal, repeat without mic, clear own goal, mobile width and privacy');
   // Third optional quick practice; rate and width are measured separately
-  // and only a unique candidate may be used. No universal ideal.
+  // and only one candidate at a time may be used. No universal ideal.
   await page.locator('#quickMode').selectOption('periodic');
   assert.equal(await page.locator('#quickStart').isVisible(),false);assert.equal(await page.locator('#quickPairStart').isVisible(),false);
   assert.equal(await page.locator('#quickPeriodicStart').isVisible(),true);
@@ -451,7 +457,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    await page.waitForFunction(()=>document.querySelector('#quickPeriodicStatus').textContent.includes('録音中'));
    assert.equal(await page.locator('#quickMode').isEnabled(),false);
    assert.equal(await page.locator('#quickPeriodicMic').isVisible(),true);
-   await Promise.all([page.waitForTimeout(3700),page.waitForFunction(()=>document.querySelector('#quickPeriodicMicText').textContent.includes('音に反応しています'))]);
+   await Promise.all([page.waitForTimeout(fixture==='periodicMultiple'?4550:3700),page.waitForFunction(()=>document.querySelector('#quickPeriodicMicText').textContent.includes('音に反応しています'))]);
    await page.locator('#quickPeriodicStop').click();assert.equal(await page.locator('#quickPeriodicMic').isVisible(),false);
    await page.waitForFunction(()=>!document.querySelector('#quickPeriodicCheck').disabled);await page.locator('#quickPeriodicCheck').click();
    await page.waitForFunction(()=>!document.querySelector('#quickPeriodicResultPanel').hidden,{},{timeout:20000});
@@ -478,6 +484,48 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#quickPeriodicShowRate').isVisible(),true);assert.match(await page.locator('#quickPeriodicNextText').innerText(),/再録音は不要/);
   const fastCount=await page.evaluate(()=>window.__syntheticCount);await page.locator('#quickPeriodicShowRate').click();
   assert.equal(await page.locator('#quickPeriodicFocus').inputValue(),'rate');assert.match(await page.locator('#quickPeriodicResult').innerText(),/1秒あたり約/);assert.equal(await page.evaluate(()=>window.__syntheticCount),fastCount);
+  assert.equal(await page.locator('#quickPeriodicRangeWrap').isVisible(),false);
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  await quickPeriodicRecord('periodicMultiple');
+  assert.equal(await page.locator('#quickPeriodicRangeWrap').isVisible(),true);
+  assert.equal(await page.locator('#quickPeriodicRange').inputValue(),'');
+  assert.equal(await page.locator('#quickPeriodicRange option').count(),3);
+  assert.equal(await page.locator('#quickPeriodicFocus').isVisible(),false);
+  assert.equal(await page.locator('#quickPeriodicRepeat').isVisible(),false);
+  assert.match(await page.locator('#quickPeriodicNextText').innerText(),/1区間ずつ.*再録音は不要/);
+  assert.doesNotMatch(await page.locator('#quickPeriodicResult').innerText(),/1秒あたり約/);
+  const multiBefore=await page.evaluate(()=>{
+   window.__multiBlob=recordedBlob;window.__multiFrames=offlineResult.frames;
+   return {count:window.__syntheticCount,session:sessionId,frames:JSON.stringify(offlineResult.frames),meta:JSON.stringify(sessionMeta),history:JSON.stringify(localStorage)};
+  });
+  await page.locator('#quickPeriodicRange').selectOption('0');
+  const firstScope=await page.locator('#quickPeriodicScope').innerText();
+  assert.match(await page.locator('#quickPeriodicResult').innerText(),/1秒あたり約 4\.[3-7] 回/);
+  assert.equal(await page.locator('#quickPeriodicFocus').isVisible(),true);
+  await page.locator('#quickPeriodicFocus').selectOption('width');
+  assert.match(await page.locator('#quickPeriodicResult').innerText(),/半音分/);
+  await page.locator('#quickPeriodicRange').selectOption('1');
+  assert.notEqual(await page.locator('#quickPeriodicScope').innerText(),firstScope);
+  assert.match(await page.locator('#quickPeriodicResult').innerText(),/幅の表示を保留/);
+  await page.locator('#quickPeriodicShowRate').click();
+  assert.match(await page.locator('#quickPeriodicResult').innerText(),/1秒あたり約 7\.[3-7] 回/);
+  assert.equal(await page.locator('#cycleCandidate').inputValue(),'1');
+  await page.locator('#quickPeriodicRange').selectOption('');
+  assert.equal(await page.locator('#quickPeriodicScope').isVisible(),false);
+  assert.equal(await page.locator('#quickPeriodicFocus').isVisible(),false);
+  assert.equal(await page.locator('#cycleCandidate').inputValue(),'');
+  assert.equal(await page.evaluate(()=>!!offlineResult.periodicCycleDetail),false);
+  await page.locator('#quickPeriodicRange').selectOption('0');
+  assert.equal(await page.locator('#quickPeriodicScope').innerText(),firstScope);
+  const multiAfter=await page.evaluate(()=>({count:window.__syntheticCount,session:sessionId,frames:JSON.stringify(offlineResult.frames),meta:JSON.stringify(sessionMeta),history:JSON.stringify(localStorage)}));
+  assert.deepEqual(multiAfter,multiBefore);
+  assert.equal(await page.evaluate(()=>recordedBlob===window.__multiBlob&&offlineResult.frames===window.__multiFrames),true);
+  const rangeBox=await page.locator('#quickPeriodicRange').boundingBox();assert.ok(rangeBox.x>=-1&&rangeBox.x+rangeBox.width<=361);
+  await page.locator('#quickPeriodicDetails').click();
+  await page.locator('#cycleCandidate').selectOption('1');
+  assert.equal(await page.locator('#quickPeriodicResultPanel').isVisible(),false);
+  await page.locator('#advancedWorkspace > summary').click();
+  console.log('PASS explicit periodic candidate choice: both rates, fast width held, clear choice, no automatic selection or recording/history/goal mutation, external change invalidation');
   for(const id of ['quickPeriodicPane','quickPeriodicNote','quickPeriodicTone','quickPeriodicStart','quickPeriodicStop','quickPeriodicCheck','quickPeriodicResultPanel','quickPeriodicDetails']){
    const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
    assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));

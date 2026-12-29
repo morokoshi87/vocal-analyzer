@@ -20,11 +20,11 @@ const block=k=>between('// BEGIN '+k,'// END '+k);
 const app=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),block('PERIODIC PRACTICE'),block('GLIDE OBSERVATION'),block('TARGET PRACTICE'),
  ...['CLIP TARGET SNAPSHOT','CLIP PERIODIC SNAPSHOT','CLIP GLIDE SNAPSHOT','CLIP INTERVAL SNAPSHOT','PRACTICE NEXT FOCUS','QUICK PRACTICE SUPPORT','QUICK INTERVAL SUPPORT','QUICK PERIODIC SUPPORT','QUICK GLIDE SUPPORT'].map(block),
- `return {target:clipTargetSnapshot,periodic:clipPeriodicSnapshot,glide:clipGlideSnapshot,interval:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,renderQuickPeriodic(note,selection,snapshot,key,labels,disclaimer){
+ `return {target:clipTargetSnapshot,periodic:clipPeriodicSnapshot,glide:clipGlideSnapshot,interval:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicOptions:quickPeriodicOptions,periodicSupported:quickPeriodicSupported,renderQuickPeriodic(note,selection,snapshot,key,labels,disclaimer,analysis){
  const focus=key.endsWith('_width')?'width':'rate';
- const action=quickPeriodicAction(snapshot,focus,note),state=quickPeriodicSupported(snapshot,focus)?'single':'held';
- const controls=[action.kind==='rate'?labels.rate:'',labels.listen,action.kind!=='rate'&&note?labels.repeat:''];
- return {status:state,text:[action.outcome,'次にすること',action.text,...controls,'測った内容',quickPeriodicResultText(snapshot,focus,note,selection.reason)].filter(Boolean).join('\\n'),guide_hint:[quickPeriodicScope(selection),labels.details,disclaimer].filter(Boolean).join('\\n')};
+ const choosing=selection.reason==='multiple'&&quickPeriodicOptions(analysis).length>0,action=quickPeriodicAction(snapshot,focus,note,choosing?'multiple':null),state=quickPeriodicSupported(snapshot,focus)?'single':'held';
+ const controls=[action.kind==='rate'?labels.rate:'',labels.listen,!['rate','choose'].includes(action.kind)&&note?labels.repeat:''];
+ return {status:state,text:[action.outcome,'次にすること',action.text,...controls,choosing?'調べる区間を選ぶ':'測った内容',quickPeriodicResultText(snapshot,focus,note,selection.reason)].filter(Boolean).join('\\n'),guide_hint:[quickPeriodicScope(selection),labels.details,disclaimer].filter(Boolean).join('\\n')};
  },intervalRanges:quickIntervalRanges,renderQuickInterval(plan,selection,snapshot,labels,disclaimer){
  const action=quickIntervalAction(snapshot),state=practiceNextFocus('interval:spacing',null,snapshot).status;
  return {status:state,text:[action.outcome,'次にすること',action.text,...labels,'測った内容',quickIntervalResultText(snapshot,plan,selection.reason)].filter(Boolean).join('\\n'),guide_hint:[quickIntervalScope(selection),disclaimer].filter(Boolean).join('\\n')};
@@ -245,7 +245,7 @@ function prepare(spec,sourceRoot,outRoot){
    const bfile=path.join(bd,'B.wav'),b=second?intervalStimulus(p,second.path,bfile,r):makeSnapshot(crop(p,bfile,r.start_s,r.end_s,r.gain),r);
    let a=null;const afile=path.join(bd,'A.wav');
    if(r.compare_original)a=makeSnapshot(crop(p,afile,r.start_s,r.end_s,1),r);
-   const rendered=r.surface==='quickGlide'?app.renderQuickGlide(b.plan,b.selection,b.snapshot,b.endpoints,pairLabels,pairDisclaimer):r.surface==='quickPeriodic'?app.renderQuickPeriodic(r.reference_note,b.selection,b.snapshot,r.focus_key,periodicLabels,periodicDisclaimer):r.surface==='quickInterval'?app.renderQuickInterval({first_note:r.target_note,second_note:r.second_target_note},b.selection,b.snapshot,pairLabels,pairDisclaimer):r.surface==='quick'?app.renderQuick(r.focus_key,r.target_note,b.analysis,b.snapshot,quickLabels,quickDisclaimer):app.render(r.focus_key,a?.snapshot,b.snapshot,false);
+   const rendered=r.surface==='quickGlide'?app.renderQuickGlide(b.plan,b.selection,b.snapshot,b.endpoints,pairLabels,pairDisclaimer):r.surface==='quickPeriodic'?app.renderQuickPeriodic(r.reference_note,b.selection,b.snapshot,r.focus_key,periodicLabels,periodicDisclaimer,b.analysis):r.surface==='quickInterval'?app.renderQuickInterval({first_note:r.target_note,second_note:r.second_target_note},b.selection,b.snapshot,pairLabels,pairDisclaimer):r.surface==='quick'?app.renderQuick(r.focus_key,r.target_note,b.analysis,b.snapshot,quickLabels,quickDisclaimer):app.render(r.focus_key,a?.snapshot,b.snapshot,false);
    // The first-stage description excludes all app metrics, chosen focus,
    // strata, source identifiers, review groups and the actual cue.
    const task={task:r.task,context:r.context,target_note:r.target_note,intent:r.intent,
