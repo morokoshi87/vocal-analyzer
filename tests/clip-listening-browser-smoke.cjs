@@ -204,6 +204,20 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector('#audio').ended,{},{timeout:10000});
   assert.equal(await page.locator('#quickListen').innerText(),'録音を聞く');
   assert.match(await page.locator('#quickStatus').innerText(),/再生が終わりました/);
+  async function reviewGraph(prefix,keepOpen=false){
+   const snap=()=>page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),meta:JSON.stringify(sessionMeta),count:window.__syntheticCount,display:$('quickLivePitch').checked,storage:JSON.stringify(Object.entries(localStorage)),zoom:detailSpan,start:detailStart,audio:$('audio').src}));
+   const before=await snap(),panel=page.locator('#'+prefix+'ReviewGraph'),canvas=page.locator('#'+prefix+'ReviewCanvas');
+   assert.equal(await panel.isVisible(),true);assert.equal(await panel.evaluate(el=>el.open),false);
+   await panel.locator('summary').click();
+   await page.waitForFunction(p=>document.querySelector('#'+p+'ReviewGraphStatus').textContent.includes('録音全体'),prefix);
+   assert.equal(await canvas.isVisible(),true);
+   const pixel=await canvas.evaluate(c=>{const r=c.getBoundingClientRect(),a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    let blue=0;for(let i=0;i<a.length;i+=4)if(a[i]===56&&a[i+1]===189&&a[i+2]===248&&a[i+3]>0)blue++;
+    return {blue,left:r.left,right:r.right}});
+   assert.ok(pixel.blue>0&&pixel.left>=-1&&pixel.right<=361,JSON.stringify(pixel));
+   assert.deepEqual(await snap(),before);
+   if(!keepOpen)await panel.locator('summary').click();
+  }
   // Checking a result during review stops playback, with no extra capture.
   await page.locator('#quickListen').click();
   await page.waitForFunction(()=>!document.querySelector('#audio').paused);
@@ -215,7 +229,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#targetStart').inputValue(),'0');
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3/);
-  assert.match(await page.locator('#quickResult').innerText(),/測れたのは約.*音が小さい、または無音/s);
+  assert.match(await page.locator('#quickResult').innerText(),/測れたのは約.*音が小さい、または無音/s);await reviewGraph('quick',true);
   assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
   assert.equal(await page.locator('#quickListen').isVisible(),false);assert.equal(await page.locator('#quickReviewListen').isVisible(),true);
   await playbackToggle('quickReviewListen');
@@ -246,7 +260,7 @@ const server=http.createServer((req,res)=>{
   const oldSingle=await page.evaluate(()=>{window.__quickOldBlob=recordedBlob;return {session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)}});
   await page.locator('#advancedWorkspace > summary').click();
   await page.locator('#targetStart').fill('0.25');
-  assert.equal(await page.locator('#quickResultPanel').isVisible(),false);
+  assert.equal(await page.locator('#quickResultPanel').isVisible(),false);assert.equal(await page.locator('#quickReviewGraph').evaluate(el=>el.open),false);
   assert.equal(await page.locator('#quickHistorySave').isEnabled(),false);
   assert.match(await page.locator('#quickStatus').innerText(),/詳しい画面で測定条件を変更.*結果を見る/);
   assert.deepEqual(await page.evaluate(()=>({session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)})),oldSingle);
@@ -485,13 +499,13 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#quickPairResult').innerText(),/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
   assert.match(await page.locator('#quickPairScope').innerText(),/実際に2つの音/);
   assert.match(await page.locator('#quickPairNextText').innerText(),/同じ2音/);assert.equal(await page.locator('#quickPairListen').isVisible(),false);assert.equal(await page.locator('#quickPairReviewListen').isVisible(),true);
-  await playbackToggle('quickPairReviewListen');
+  await playbackToggle('quickPairReviewListen');await reviewGraph('quickPair',true);
   assert.equal(await page.locator('#quickPairNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickPairResult').getBoundingClientRect().top),true);
   const oldPair=await page.evaluate(()=>{window.__quickOldBlob=recordedBlob;return {session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)}});
   await page.locator('#advancedWorkspace > summary').click();
   if(!await page.locator('#intervalPracticePanel').evaluate(el=>el.open))await page.locator('#intervalPracticePanel > summary').click();
   await page.locator('#intervalStart1').fill('0.25');
-  assert.equal(await page.locator('#quickPairResultPanel').isVisible(),false);
+  assert.equal(await page.locator('#quickPairResultPanel').isVisible(),false);assert.equal(await page.locator('#quickPairReviewGraph').evaluate(el=>el.open),false);
   assert.equal(await page.locator('#quickPairHistorySave').isEnabled(),false);
   assert.match(await page.locator('#quickPairStatus').innerText(),/詳しい画面で測定条件を変更.*結果を見る/);
   assert.deepEqual(await page.evaluate(()=>({session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)})),oldPair);
@@ -673,7 +687,7 @@ const server=http.createServer((req,res)=>{
    await page.waitForFunction(()=>!document.querySelector('#quickPeriodicResultPanel').hidden,{},{timeout:20000});
    assert.equal(await page.locator('#quickMode').isEnabled(),true);
   }
-  await quickPeriodicRecord('periodicSlow');
+  await quickPeriodicRecord('periodicSlow');await reviewGraph('quickPeriodic');
   assert.match(await page.locator('#quickPeriodicResult').innerText(),/録音時の見本音：A3.*1秒あたり約/s);
   assert.match(await page.locator('#quickPeriodicScope').innerText(),/録音全体の判定ではありません/);
   assert.match(await page.locator('#quickPeriodicNextText').innerText(),/揺れの速さ/);assert.equal(await page.locator('#quickPeriodicListen').isVisible(),false);
@@ -797,7 +811,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quickPairStop').click();assert.equal(await page.locator('#quickPairMic').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
   await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
-  assert.match(await page.locator('#quickPairResult').innerText(),/録音時の見本音：A3 → C4.*半音上がりました.*中央80%/s);
+  assert.match(await page.locator('#quickPairResult').innerText(),/録音時の見本音：A3 → C4.*半音上がりました.*中央80%/s);await reviewGraph('quickPair');
   assert.match(await page.locator('#quickPairScope').innerText(),/前後の測れなかった部分/);assert.match(await page.locator('#quickPairNextText').innerText(),/録音を聞く.*意図して高さ/s);
   await playbackToggle('quickPairReviewListen');
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#glideRangePlanEnabled').isChecked(),false);

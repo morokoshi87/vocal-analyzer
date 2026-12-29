@@ -10,7 +10,7 @@ const el=id=>({id,value:'',disabled:false,checked:false,textContent:'',innerHTML
  getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:300,left:0,top:0}),replaceChildren(){this.children=[];this.value=''},append(...items){this.children.push(...items);if(this.children.length===1&&items[0].value)this.value=items[0].value},appendChild(e){this.append(e)},
  setAttribute(){},removeAttribute(){},click(){if(this.download)downloadName=this.download},remove(){},pause(){},load(){},scrollIntoView(){this.scrolled=true},classList:{values:new Set(),toggle(k,v){if(v)this.values.add(k);else this.values.delete(k)},add(){},remove(){}}});
 const ids=[...html.matchAll(/id="([^"]+)"/g)].map(m=>m[1]),els=new Map(ids.map(id=>[id,el(id)])),e=id=>{assert.ok(els.has(id),'unknown ID '+id);return els.get(id)};
-for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',rangeTolerance:'50',rangeMinimum:'1',rangePracticeTolerance:'50',rangePracticeMinimum:'1',planNote:'A3',planIntent:'direct',guideFeedback:'visible',guideTask:'steady',backupKind:'steady',clipRepeat:'1',cycleMode:'crest_to_crest',markerType:'フォール',motionLayer:'periodic'}))e(id).value=val;
+for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',rangeTolerance:'50',rangeMinimum:'1',rangePracticeTolerance:'50',rangePracticeMinimum:'1',planNote:'A3',planIntent:'direct',guideFeedback:'visible',guideTask:'steady',backupKind:'steady',clipRepeat:'1',cycleMode:'crest_to_crest',markerType:'フォール',motionLayer:'periodic',quickMode:'single'}))e(id).value=val;
 const winListeners={};
 const doc={getElementById:e,createElement:el,addEventListener(){},querySelectorAll(){return []},body:el('body'),documentElement:el('html')};
 const storage=new Map(),localStorage={getItem:k=>{if(readFailure)throw Error('storage unavailable');return storage.get(k)??null},setItem:(k,v)=>{if(writeFailure)throw Error('quota');storage.set(k,v)}};
@@ -48,6 +48,13 @@ async function end(){
  for(let i=1;i<=16;i++){now+=25;rig.tick(now)}
  e('stop').onclick();assert.equal(hidden(),false);await Promise.resolve();
  assert.equal(rig.state().running,false);assert.equal(e('guideFeedback').disabled,false);assert.equal(e('guideTask').disabled,false);assert.equal(e('guideReview').disabled,e('guideTask').value!=='steady');assert.equal(e('guideListen').disabled,false);assert.equal(e('guideAnalyze').disabled,false);
+}
+function checkReviewGraph(prefix,keepOpen=false){
+ const panel=e(prefix+'ReviewGraph'),status=e(prefix+'ReviewGraphStatus'),before=JSON.stringify(rig.state().analysis),meta=JSON.stringify(rig.state().sessionMeta),blob=rig.currentBlob(),m=mic,h=JSON.stringify([...storage]);
+ assert.equal(panel.hidden,false);assert.equal(panel.open,false);panel.open=true;panel.ontoggle();
+ assert.match(status.textContent,/録音全体/);
+ assert.equal(JSON.stringify(rig.state().analysis),before);assert.equal(JSON.stringify(rig.state().sessionMeta),meta);assert.equal(rig.currentBlob(),blob);assert.equal(mic,m);assert.equal(JSON.stringify([...storage]),h);
+ if(!keepOpen){panel.open=false;panel.ontoggle()}
 }
 (async()=>{
  assert.equal(e('guideReview').disabled,true);assert.equal(e('guideAnalyze').disabled,true);assert.equal(mic,0);
@@ -442,10 +449,10 @@ async function end(){
  e('quickFocus').value='target:center';e('guideFeedback').value='visible';now=0;
  const qStart=e('quickStart').onclick();releaseMic();await qStart;assert.ok(rig.state().running);assert.equal(e('quickCheck').disabled,true);
  await end();assert.equal(e('quickCheck').disabled,false);await e('quickCheck').onclick();assert.equal(e('quickMode').disabled,false);
- assert.equal(e('quickResultPanel').hidden,false);assert.match(e('quickResult').textContent,/同じ高さ|半音|十分に測れません/);
+ assert.equal(e('quickResultPanel').hidden,false);assert.match(e('quickResult').textContent,/同じ高さ|半音|十分に測れません/);checkReviewGraph('quick',true);
  const oldSingle=rig.currentBlob(),oldSingleSession=rig.state().sessionId,oldSingleMic=mic,oldSingleHistory=JSON.stringify([...storage]);
  e('targetStart').value='0.25';e('targetStart').oninput();
- assert.ok(!rig.state().analysis.targetPractice);assert.equal(e('quickResultPanel').hidden,true);
+ assert.ok(!rig.state().analysis.targetPractice);assert.equal(e('quickResultPanel').hidden,true);assert.equal(e('quickReviewGraph').hidden,true);assert.equal(e('quickReviewGraph').open,false);
  assert.equal(e('quickHistorySave').disabled,true);assert.equal(e('quickListen').hidden,false);assert.match(e('quickStatus').textContent,/詳しい画面で測定条件を変更.*結果を見る/);
  e('targetAnalyze').onclick();assert.equal(e('quickResultPanel').hidden,true);
  await e('quickCheck').onclick();assert.equal(e('quickResultPanel').hidden,false);
@@ -533,11 +540,11 @@ async function end(){
  assert.equal(rig.state().sessionMeta.intervalPracticePlan.second_note,'E4');
  assert.ok(!rig.state().sessionMeta.practicePlan);
  await end();await e('quickPairCheck').onclick();
- assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
+ assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);checkReviewGraph('quickPair',true);
  assert.match(e('quickPairScope').textContent,/実際に2つの音/);assert.match(e('quickPairNextText').textContent,/同じ2音/);assert.equal(e('quickPairListen').hidden,true);assert.equal(e('quickPairReviewListen').hidden,false);
  const oldPair=rig.currentBlob(),oldPairSession=rig.state().sessionId,oldPairMic=mic;
  e('intervalStart1').value='0.25';e('intervalStart1').oninput();
- assert.ok(!rig.state().analysis.targetIntervalPractice);assert.equal(e('quickPairResultPanel').hidden,true);
+ assert.ok(!rig.state().analysis.targetIntervalPractice);assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairReviewGraph').hidden,true);assert.equal(e('quickPairReviewGraph').open,false);
  assert.equal(e('quickPairHistorySave').disabled,true);assert.equal(e('quickPairListen').hidden,false);assert.match(e('quickPairStatus').textContent,/詳しい画面で測定条件を変更.*結果を見る/);
  e('intervalAnalyze').onclick();assert.equal(e('quickPairResultPanel').hidden,true);
  await e('quickPairCheck').onclick();assert.equal(e('quickPairResultPanel').hidden,false);
@@ -568,7 +575,7 @@ async function end(){
  const periodStart=e('quickPeriodicStart').onclick();releaseMic();await periodStart;
  assert.equal(e('quickMode').disabled,true);assert.equal(rig.state().sessionMeta.practicePlan.intent,'vibrato');assert.ok(!rig.state().sessionMeta.periodicPracticePlan);
  await end();await e('quickPeriodicCheck').onclick();
- assert.equal(e('quickMode').disabled,false);assert.equal(e('quickPeriodicResultPanel').hidden,false);assert.match(e('quickPeriodicResult').textContent,/録音時の見本音：A3.*1秒あたり約/s);
+ assert.equal(e('quickMode').disabled,false);assert.equal(e('quickPeriodicResultPanel').hidden,false);assert.match(e('quickPeriodicResult').textContent,/録音時の見本音：A3.*1秒あたり約/s);checkReviewGraph('quickPeriodic');
  assert.match(e('quickPeriodicScope').textContent,/録音全体の判定ではありません/);assert.match(e('quickPeriodicNextText').textContent,/揺れの速さ/);assert.equal(e('quickPeriodicListen').hidden,true);assert.equal(e('quickPeriodicReviewListen').hidden,false);
  e('quickPeriodicFocus').value='width';e('quickPeriodicFocus').onchange();assert.match(e('quickPeriodicResult').textContent,/半音分/);
  e('quickPeriodicHigher').onclick();assert.notEqual(e('quickPeriodicNote').value,'A3');assert.match(e('quickPeriodicResult').textContent,/録音時の見本音：A3/);
@@ -658,13 +665,13 @@ async function end(){
  const gStart=e('quickPairStart').onclick();releaseMic();await gStart;assert.equal(e('quickMode').disabled,true);
  assert.ok(!rig.state().sessionMeta.practicePlan&&!rig.state().sessionMeta.intervalPracticePlan&&!rig.state().sessionMeta.glidePracticePlan);
  await end();await e('quickPairCheck').onclick();
- assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/録音時の見本音：A3 → C4.*半音上がりました/s);
+ assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/録音時の見本音：A3 → C4.*半音上がりました/s);checkReviewGraph('quickPair');
  assert.match(e('quickPairScope').textContent,/前後の測れなかった部分/);assert.match(e('quickPairNextText').textContent,/録音を聞く.*意図して高さ/s);assert.match(e('quickPairResult').textContent,/端の高さ（参考）/);assert.ok(!rig.state().analysis.glideObservation);
  const beforeGlideRepeat=mic,glideBlob=rig.currentBlob();
  e('quickPairHigher').onclick();assert.match(e('quickPairResult').textContent,/A3 → C4/);
  e('quickPairRepeat').onclick();assert.equal(e('quickPairNote1').value,'A3');assert.equal(e('quickPairNote2').value,'C4');
  assert.equal(mic,beforeGlideRepeat);assert.equal(rig.currentBlob(),glideBlob);
- e('quickMode').value='interval';e('quickMode').change();assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairCheck').disabled,true);
+ checkReviewGraph('quickPair',true);e('quickMode').value='interval';e('quickMode').change();assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairReviewGraph').hidden,true);assert.equal(e('quickPairReviewGraph').open,false);assert.equal(e('quickPairCheck').disabled,true);
  e('quickMode').value='glide';e('quickMode').change();assert.equal(e('quickPairResultPanel').hidden,false);
  assert.equal(e('quickGlideHistory').hidden,false);assert.equal(e('quickPairHistory').hidden,true);
  const glideObsKey='vocal-analyzer-quick-glide-observation-v1',beforeGlideObs=JSON.stringify([...storage]);
