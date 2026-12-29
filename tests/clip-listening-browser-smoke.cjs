@@ -299,6 +299,18 @@ const server=http.createServer((req,res)=>{
    assert.deepEqual(await snap(),before);
    if(open)await panel.locator('summary').click();
   }
+  async function previousResultFits(prefix){
+   const prior=page.viewportSize();
+   try{
+    for(const size of [{width:320,height:760},{width:640,height:360}]){
+     await page.setViewportSize(size);
+     const r=await page.locator('#'+prefix+'PreviousResult').evaluate(el=>{
+      const box=el.getBoundingClientRect();return {left:box.left,right:box.right,client:el.clientWidth,scroll:el.scrollWidth,height:box.height};
+     });
+     assert.ok(r.height>0&&r.left>=-1&&r.right<=size.width+1&&r.scroll<=r.client+1,prefix+' previous results clipped: '+JSON.stringify(r));
+    }
+   }finally{await page.setViewportSize(prior)}
+  }
   async function recordedTones(prefix,notes,{graph=false,fromPlaying=false,compact=false}={}){
    const box=page.locator('#'+prefix+'RecordedTones'),status=page.locator('#'+prefix+'RecordedToneStatus');
    assert.equal(await box.isVisible(),true);
@@ -523,9 +535,20 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),false);
   await page.evaluate(()=>{localStorage.clear();refreshHistory()}); // isolate following privacy probes
   await page.evaluate(()=>window.__syntheticContext?.close());
+  // A denied single-note start consumes its pending explicit repeat, too.
+  // The old recording and analysis remain available, with no new storage.
+  await page.locator('#quickRepeat').click();
+  const deniedSingle=await page.evaluate(async()=>{
+   const old=navigator.mediaDevices.getUserMedia,session=sessionId,blob=recordedBlob,analysis=offlineResult,storage=JSON.stringify(Object.entries(localStorage));
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{throw Error('fixture denial')}});
+   try{await $('quickStart').onclick()}finally{Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:old})}
+   return {same:sessionId===session&&recordedBlob===blob&&offlineResult===analysis,pending:quickRepeatPending,running,storage:storage===JSON.stringify(Object.entries(localStorage))};
+  });
+  assert.deepEqual(deniedSingle,{same:true,pending:null,running:false,storage:true});
   // The saved name remains an explicit convenience only for a new result
   // with the same measured scope, goal, estimator and feedback display.
   await page.locator('#quickRepeat').click();
+  assert.ok(await page.evaluate(()=>!!quickRepeatPending));
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
   await page.waitForTimeout(2850);
@@ -569,6 +592,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quickUseDetected').click();
   await page.locator('#quickFocus').selectOption('target:center');
   assert.match(await page.locator('#quickPreviousResult').innerText(),/音程表示の設定が異なる.*直接比べない/);
+  await previousResultFits('quick');
   await page.locator('#quickHistory > summary').click();
   assert.match(await page.locator('#quickHistoryScope').innerText(),/音程表示：なし/);
   assert.match(await page.locator('#quickHistoryScope').innerText(),/かんたん画面の表示：なし/);
@@ -738,6 +762,7 @@ const server=http.createServer((req,res)=>{
    assert.match(prev,/前回の参考値（前の録音）.*1音目：.*2音目：/s);assert.match(prev,/直接比べない|上達は判断できません/);
    assert.ok(await page.evaluate(()=>quickPairPrevious?.session===sessionId&&quickPairPrevious.reference.session!==sessionId&&quickPairRepeatPending===null));
    if(fixture==='pairSecondHigh'){assert.match(prev,/音程表示の設定が異なる.*直接比べない/);await page.locator('#quickLivePitch').check();}
+   if(fixture==='pairSecondHigh')await previousResultFits('quickPair');
    assert.ok(msg.includes(n+'の見本')&&msg.includes('今回より'+dir+'音'),msg);
    assert.match(await page.locator('#quickPairOutcome').innerText(),/1回の結果だけでは上達/);
    const count=await page.evaluate(()=>window.__syntheticCount);
@@ -914,6 +939,7 @@ const server=http.createServer((req,res)=>{
   const fastCount=await page.evaluate(()=>window.__syntheticCount);await page.locator('#quickPeriodicShowRate').click();
   assert.equal(await page.locator('#quickPeriodicFocus').inputValue(),'rate');assert.match(await page.locator('#quickPeriodicResult').innerText(),/1秒あたり約/);assert.equal(await page.evaluate(()=>window.__syntheticCount),fastCount);
   assert.match(await page.locator('#quickPeriodicPreviousResult').innerText(),/前回の参考値.*1秒あたり約/s);
+  await previousResultFits('quickPeriodic');
   assert.match(await page.locator('#quickPeriodicPreviousResult').innerText(),/直接比べない|良否や上達は判断しません/);
   assert.ok(await page.evaluate(()=>quickObservationPrevious?.session===sessionId&&quickObservationPrevious.reference.session!==sessionId&&quickObservationRepeatPending===null));
   assert.equal(await page.locator('#quickPeriodicRangeWrap').isVisible(),false);
@@ -1099,6 +1125,7 @@ const server=http.createServer((req,res)=>{
    else if(fixture==='glideSecondHigh'){
     const prior=await page.locator('#quickPairPreviousResult').innerText();
     assert.match(prior,/前回の参考値.*高さの変化.*中央80%/s);
+    await previousResultFits('quickPair');
     assert.match(prior,/直接比べない|良否や上達は判断しません/);
     assert.ok(await page.evaluate(()=>quickObservationPrevious?.session===sessionId&&quickObservationPrevious.reference.session!==sessionId));
    }else{assert.match(await page.locator('#quickPairPreviousResult').innerText(),/前回との比較は保留/);assert.doesNotMatch(await page.locator('#quickPairPreviousResult').innerText(),/半音|中央80%/);}

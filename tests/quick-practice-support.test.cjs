@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const between=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x+1);assert.ok(x>=0&&y>x);return html.slice(x,y)};
 const {analyzePCM}=require('./reanalyze.cjs'),{measureTargetPractice}=require('./target-practice-probe.cjs'),{measureIntervalPractice}=require('./interval-practice-probe.cjs'),{measureCycles}=require('./periodic-cycle-probe.cjs');
-const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicOptions,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,glideWindows,nextAction,intervalAction,intervalFarHold,pairRepeatRef,pairPreviousText,observationRepeatRef,observationPreviousText,periodicAction,glideAction,saveUnavailable:saveUnavailable}=new Function([
+const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicOptions,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,glideWindows,nextAction,intervalAction,intervalFarHold,pairRepeatRef,pairPreviousText,observationRepeatRef,observationPreviousText,periodicAction,glideAction,saveUnavailable:saveUnavailable,displayWarning}=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),
  between('// BEGIN CLIP TARGET SNAPSHOT','// END CLIP TARGET SNAPSHOT'),
  between('// BEGIN QUICK PRACTICE SUPPORT','// END QUICK PRACTICE SUPPORT'),
@@ -21,8 +21,20 @@ const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,interval
  between('// BEGIN QUICK GLIDE SUPPORT','// END QUICK GLIDE SUPPORT'),
  between('// BEGIN QUICK OBSERVATION HISTORY','// END QUICK OBSERVATION HISTORY'),between('// BEGIN QUICK OBSERVATION REPEAT','// END QUICK OBSERVATION REPEAT'),
  between('function quickObservedValue(','function refreshQuickPractice('),between('function quickSaveUnavailableText(','// Measurement owners notify'),
- 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicOptions:quickPeriodicOptions,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,glideWindows:quickGlideEndpointWindows,nextAction:quickNextAction,intervalAction:quickIntervalAction,intervalFarHold:quickIntervalFarHold,pairRepeatRef:quickPairRepeatReference,pairPreviousText:quickPairPreviousText,observationRepeatRef:quickObservationRepeatReference,observationPreviousText:quickObservationPreviousText,periodicAction:quickPeriodicAction,glideAction:quickGlideAction,saveUnavailable:quickSaveUnavailableText}'
+ 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicOptions:quickPeriodicOptions,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,glideWindows:quickGlideEndpointWindows,nextAction:quickNextAction,intervalAction:quickIntervalAction,intervalFarHold:quickIntervalFarHold,pairRepeatRef:quickPairRepeatReference,pairPreviousText:quickPairPreviousText,observationRepeatRef:quickObservationRepeatReference,observationPreviousText:quickObservationPreviousText,periodicAction:quickPeriodicAction,glideAction:quickGlideAction,saveUnavailable:quickSaveUnavailableText,displayWarning:quickRepeatDisplayWarning}'
 ].join('\n'))();
+// Exact equivalence to both existing policies, including competing
+// unknown and different conditions; no change to wording or precedence.
+const displayModes=['visible','hidden',null,undefined,'invalid'];
+const validMode=x=>x==='visible'||x==='hidden';
+for(const a of displayModes)for(const b of displayModes)for(const c of displayModes)for(const d of displayModes){
+ const before={displayMode:a,simpleDisplayMode:c},after={displayMode:b,simpleDisplayMode:d};
+ const unknown1=!validMode(a)||!validMode(b),unknown2=!validMode(c)||!validMode(d);
+ const unknown='録音中の音程表示の条件が分からないため、直接比べないでください。';
+ const different='録音中の音程表示の設定が異なるため、直接比べないでください。';
+ assert.equal(displayWarning(before,after,true),unknown1?unknown:a!==b?different:unknown2?'かんたん画面の音程表示の条件が分からないため、直接比べないでください。':c!==d?'かんたん画面の音程表示の設定が異なるため、直接比べないでください。':'');
+ assert.equal(displayWarning(before,after),unknown1||unknown2?unknown:a!==b||c!==d?different:'');
+}
 const sr=12000,pcm=(kind)=>Float32Array.from({length:4*sr},(_,i)=>{
  const t=i/sr,amp=kind==='quiet'?.001:kind==='noise'&&(t<.9||t>3.1)?.035: t>=.9&&t<3.1?.12:0;
  return kind==='noise'&&(t<.9||t>3.1)?amp*Math.sin(i*i*12.3921):amp*Math.sin(2*Math.PI*(kind==='octave'?440:220)*t);

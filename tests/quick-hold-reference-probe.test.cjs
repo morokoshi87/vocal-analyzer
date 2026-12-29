@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),{html}=require('./quick-live-probe-in
 const {evaluate,fresh}=require('./quick-hold-reference-probe.cjs');
 const between=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i+1);assert.ok(i>=0&&j>i);return html.slice(i,j)};
 const block=k=>between('// BEGIN '+k,'// END '+k);
-const app=new Function([block('PRACTICE NEXT FOCUS'),block('SUSTAINED RANGE CORE'),
+const app=new Function([block('PRACTICE NEXT FOCUS'),block('SUSTAINED RANGE CORE'),block('QUICK PRACTICE SUPPORT'),
  between('function quickObservedValue(','// A half semitone is a conservative presentation guard'),
  'return {quickNearTime,quickNearTimeText,quickPreviousText}'].join('\n'))();
 const target=220,midi=57,hz=c=>target*2**(c/1200);
