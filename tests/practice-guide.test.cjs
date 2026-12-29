@@ -594,7 +594,19 @@ async function end(){
  e('quickPeriodicHistoryOpen').onclick();assert.equal(e('quickHistoryKind').value,'periodic');
  assert.match(e('quickHistoryGroup').children.find(c=>c.value===e('quickHistoryGroup').value).textContent,/観察記録（目標との比較なし）/);
  assert.match(e('quickHistoryViewEntries').children[0].textContent,/揺れの速さ.*揺れの幅.*選んだ揺れのみ/s);
- assert.equal(e('quickHistoryDetails').hidden,true);assert.equal(e('quickHistoryRepeatWrap').hidden,true);
+ assert.equal(e('quickHistoryDetails').hidden,true);assert.equal(e('quickHistoryRepeatWrap').hidden,false);
+ assert.match(e('quickHistoryRepeat').textContent,/見本音/);
+ // A deleted/corrupt observed group cannot silently apply another note.
+ const repeatStorage=JSON.stringify([...storage]),repeatDisplay=e('quickLivePitch').checked;
+ const oldAdvancedPlan=e('planEnabled').checked,oldAdvancedNote=e('planNote').value;
+ e('quickPeriodicNote').value='C4';storage.set(obsKey,'broken');e('quickHistoryRepeat').onclick();
+ assert.equal(e('quickPeriodicNote').value,'C4');assert.equal(e('quickHistoryRepeatWrap').hidden,true);
+ storage.set(obsKey,JSON.stringify(obs));e('quickPeriodicHistoryOpen').onclick();e('quickHistoryRepeat').onclick();
+ assert.equal(e('quickPeriodicNote').value,'A3');assert.equal(e('quickHistoryView').open,false);
+ assert.equal(e('quickLivePitch').checked,repeatDisplay);assert.equal(e('planEnabled').checked,oldAdvancedPlan);assert.equal(e('planNote').value,oldAdvancedNote);
+ assert.equal(JSON.stringify([...storage]),repeatStorage);assert.equal(rig.currentBlob(),periodicBlob);assert.equal(mic,periodicMic);
+ assert.equal(JSON.stringify(rig.state().analysis),beforeObservationAnalysis);
+ e('quickPeriodicHistoryOpen').onclick();
  // Export/restore conflict, malformed data, duplicate and deletion are explicit and confined.
  e('quickObservationExport').onclick();assert.deepEqual(JSON.parse(await downloaded.text()),obs);
  const obsFile=d=>({size:100,text:async()=>JSON.stringify(d)});
@@ -670,7 +682,16 @@ async function end(){
  e('quickGlideHistoryOpen').onclick();assert.equal(e('quickHistoryKind').value,'glide');
  assert.match(e('quickHistoryGroup').children.find(c=>c.value===e('quickHistoryGroup').value).textContent,/観察記録.*A3 → C4/);
  assert.match(e('quickHistoryViewEntries').children[0].textContent,/高さの変化.*中央80%.*目標に合ったかは判定しません/s);
- assert.equal(e('quickHistoryDetails').hidden,true);assert.equal(e('quickHistoryRepeatWrap').hidden,true);
+ assert.equal(e('quickHistoryDetails').hidden,true);assert.equal(e('quickHistoryRepeatWrap').hidden,false);
+ const beforeGlideRepeatStorage=JSON.stringify([...storage]),glideDisplay=e('quickLivePitch').checked;
+ e('quickPairNote1').value='G3';e('quickPairNote2').value='B3';
+ storage.delete(glideObsKey);e('quickHistoryRepeat').onclick();
+ assert.equal(e('quickPairNote1').value,'G3');assert.equal(e('quickPairNote2').value,'B3');assert.equal(e('quickHistoryRepeatWrap').hidden,true);
+ storage.set(glideObsKey,JSON.stringify(glideDoc));e('quickGlideHistoryOpen').onclick();e('quickHistoryRepeat').onclick();
+ assert.equal(e('quickPairNote1').value,'A3');assert.equal(e('quickPairNote2').value,'C4');assert.equal(e('quickHistoryView').open,false);
+ assert.equal(e('quickLivePitch').checked,glideDisplay);assert.equal(JSON.stringify([...storage]),beforeGlideRepeatStorage);
+ assert.equal(rig.currentBlob(),glideBlob);assert.equal(mic,beforeGlideRepeat);assert.equal(JSON.stringify(rig.state().analysis),glideAnalysis);
+ assert.equal(JSON.stringify(rig.state().sessionMeta),glideMeta);e('quickGlideHistoryOpen').onclick();
  e('quickObservationExport').onclick();assert.deepEqual(JSON.parse(await downloaded.text()),glideDoc);
  // Cross-kind import never writes to either store, and a late async file
  // cannot be restored after changing the selected kind and coming back.

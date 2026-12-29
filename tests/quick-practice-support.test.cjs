@@ -472,7 +472,7 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
  const o={kind:'quick-periodic-observation-v1',id:h.id('session',w),session_id:'session',saved_at:'2026-12-29T00:00:00.000Z',
   condition_key:'あ・2秒',estimator:JSON.stringify(['test',48000,480,.005]),note:'A3',display:'visible',simple_display:'visible',
   window:w,crest:{count:8,support_pct:80,rate_hz:5,width_cent:100,fast_width:0},trough:{count:8,support_pct:80,rate_hz:5.1,width_cent:104,fast_width:0}};
- assert.deepEqual(h.canonical(o),o);assert.match(h.row('periodic',o),/揺れの速さ.*揺れの幅.*選んだ揺れのみ/s);
+ assert.deepEqual(h.canonical(o),o);assert.deepEqual(h.goal('periodic',o),{kind:'periodic',notes:['A3'],observation:true});assert.equal(h.goal('glide',o),null);assert.equal(h.goal('periodic',{...o,note:'wrong'}),null);assert.match(h.row('periodic',o),/揺れの速さ.*揺れの幅.*選んだ揺れのみ/s);
  const fast={...o,window:{...w,guide_rate_hz:7},crest:{...o.crest,count:12,support_pct:80,rate_hz:7.1,width_cent:null,fast_width:12},trough:{...o.trough,count:12,support_pct:80,rate_hz:7.2,width_cent:null,fast_width:12}};
  assert.deepEqual(h.canonical(fast),fast);assert.match(h.row('periodic',fast),/幅は表示を保留/);
  for(const bad of [{...o,audio:'data:private'}, {...o,display:'hidden'}, {...o,note:'invalid'}, {...o,id:'wrong'},
@@ -490,7 +490,7 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
  const gw={start_s:.2,end_s:2.3};
  const gObs={kind:'quick-glide-observation-v1',id:h.id('glide',gw),session_id:'glide',saved_at:o.saved_at,
   condition_key:o.condition_key,estimator:o.estimator,notes:{first:'C4',second:'A3'},display:'visible',simple_display:'hidden',window:gw,change_cent:-299,duration_ms:521};
- assert.deepEqual(h.canonicalGlide(gObs),gObs);assert.match(h.row('glide',gObs),/2.99 半音下がった.*中央80%.*C4 → A3/s);
+ assert.deepEqual(h.canonicalGlide(gObs),gObs);assert.deepEqual(h.goal('glide',gObs),{kind:'glide',notes:['C4','A3'],observation:true});assert.equal(h.goal('periodic',gObs),null);assert.equal(h.goal('glide',{...gObs,notes:{first:'A3',second:'A3'}}),null);assert.match(h.row('glide',gObs),/2.99 半音下がった.*中央80%.*C4 → A3/s);
  const gl=entries=>({schema:'quick-glide-observation-v1',entries});
  assert.deepEqual(h.merge([],gl([gObs]),'glide'),{entries:[gObs],added:1,skipped:0});
  assert.throws(()=>h.merge([gObs],pack([o]),'glide'));assert.throws(()=>h.merge([o],gl([gObs])));
