@@ -409,7 +409,7 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
  ].join('\n');
  const {parseNote}=require('./target-practice-probe.cjs');
  const midi=f=>69+12*Math.log2(f/440),name=m=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
- const h=new Function('name','midi','parseNote','PLAN_INTENTS','const HISTORY_LIMIT=1000;\n'+between('function exactHistoryKeys(','function canonicalHistoryEntry(')+helpers+'\nreturn {groups:quickHistoryGroups,row:quickHistoryRow,goal:quickHistoryRepeatGoal,page:quickHistoryPage,day:quickHistorySavedDay,canonical:canonicalObservation,obsGroups:observationHistoryGroups,merge:mergeObservation,id:observationHistoryId}')(name,midi,parseNote,{direct:'音を合わせる'});
+ const h=new Function('name','midi','parseNote','PLAN_INTENTS','const HISTORY_LIMIT=1000;\n'+between('function exactHistoryKeys(','function canonicalHistoryEntry(')+helpers+'\nreturn {groups:quickHistoryGroups,row:quickHistoryRow,goal:quickHistoryRepeatGoal,page:quickHistoryPage,day:quickHistorySavedDay,canonical:canonicalObservation,canonicalGlide:canonicalGlideObservation,obsGroups:observationHistoryGroups,merge:mergeObservation,id:observationHistoryId}')(name,midi,parseNote,{direct:'音を合わせる'});
  const single=(id,date,estimator='config1')=>({id,saved_at:date,estimator,condition_key:'あ・3秒',plan_matched:true,measurement:{
   task:{target_hz:220,intent:'direct'},whole:{start_s:.2,end_s:2.8,status:'measured',signed_median_cent:-18,coverage_pct:100,recovered_s:0,wide_or_discontinuous:false,large_jump_count:0}}});
  const a=single('a','2026-12-27T00:00:00Z'),b=single('b','2026-12-28T00:00:00Z'),c=single('c','2026-12-29T00:00:00Z','config2');
@@ -487,6 +487,17 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
  const overlap={start_s:1,end_s:3,guide_rate_hz:5};
  assert.throws(()=>h.merge([o],pack([{...o,window:overlap,id:h.id('session',overlap)}])));
  console.log('PASS observation schema: strict fields, both widths or neither, supported rate, exact range, distinct settings, merge conflicts');
+ const gw={start_s:.2,end_s:2.3};
+ const gObs={kind:'quick-glide-observation-v1',id:h.id('glide',gw),session_id:'glide',saved_at:o.saved_at,
+  condition_key:o.condition_key,estimator:o.estimator,notes:{first:'C4',second:'A3'},display:'visible',simple_display:'hidden',window:gw,change_cent:-299,duration_ms:521};
+ assert.deepEqual(h.canonicalGlide(gObs),gObs);assert.match(h.row('glide',gObs),/2.99 半音下がった.*中央80%.*C4 → A3/s);
+ const gl=entries=>({schema:'quick-glide-observation-v1',entries});
+ assert.deepEqual(h.merge([],gl([gObs]),'glide'),{entries:[gObs],added:1,skipped:0});
+ assert.throws(()=>h.merge([gObs],pack([o]),'glide'));assert.throws(()=>h.merge([o],gl([gObs])));
+ for(const bad of [{...gObs,frames:[]},{...gObs,notes:{first:'A3',second:'A3'}},{...gObs,change_cent:0},{...gObs,change_cent:Infinity},
+  {...gObs,duration_ms:10},{...gObs,duration_ms:2500},{...gObs,window:{...gw,end_s:.3},id:h.id('glide',{...gw,end_s:.3})},
+  {...gObs,display:'hidden',simple_display:'visible'}])assert.throws(()=>h.canonicalGlide(bad));
+ console.log('PASS glide observation schema: signed movement, central time within exact span, distinct notes and display, wrong kind and malformed records rejected');
  const p1={observed_complete_cycles:8,support_fraction:.8,rate_median_hz:5,extent_median_cent:112,recovered_cycle_count:0,lower_period_overlap_count:0,width_comparison_cycles:8};
  const per={id:'p1',saved_at:a.saved_at,condition_key:'揺れ',estimator:'config1',cycle_measurement:'cycle',range_measurement:'range',width_policy:{test:true},target:{rate_hz:{min:4,max:6},extent_cent:{min:100,max:150}},target_origin:'prospective_matched',window:{start_s:0,end_s:2,guide_rate_hz:5},crest_to_crest:p1,trough_to_trough:{...p1,rate_median_hz:5.1,extent_median_cent:114}};
  assert.match(h.groups('periodic',[per])[0].label,/4〜6回\/秒.*1〜1.5半音幅/);

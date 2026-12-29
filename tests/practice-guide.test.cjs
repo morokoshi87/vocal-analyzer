@@ -654,7 +654,45 @@ async function end(){
  assert.equal(mic,beforeGlideRepeat);assert.equal(rig.currentBlob(),glideBlob);
  e('quickMode').value='interval';e('quickMode').change();assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairCheck').disabled,true);
  e('quickMode').value='glide';e('quickMode').change();assert.equal(e('quickPairResultPanel').hidden,false);
+ assert.equal(e('quickGlideHistory').hidden,false);assert.equal(e('quickPairHistory').hidden,true);
+ const glideObsKey='vocal-analyzer-quick-glide-observation-v1',beforeGlideObs=JSON.stringify([...storage]);
+ storage.set(obsKey,JSON.stringify(obs));
+ e('quickGlideHistory').open=true;e('quickGlideHistoryCondition').value='あ・2秒';e('quickGlideHistoryCondition').oninput();
+ const glideAnalysis=JSON.stringify(rig.state().analysis),glideMeta=JSON.stringify(rig.state().sessionMeta);
+ assert.equal(e('quickGlideHistorySave').disabled,false);e('quickGlideHistorySave').onclick();
+ assert.equal(e('quickGlideHistorySave').disabled,true);assert.equal(e('quickGlideHistoryOpen').hidden,false);assert.equal(e('quickGlideHistoryOpen').scrolled,true);
+ const glideDoc=JSON.parse(storage.get(glideObsKey)),gEntry=glideDoc.entries[0];
+ assert.equal(glideDoc.schema,'quick-glide-observation-v1');assert.deepEqual(gEntry.notes,{first:'A3',second:'C4'});
+ assert.ok(gEntry.change_cent>290&&gEntry.change_cent<310);assert.ok(gEntry.duration_ms>400&&gEntry.duration_ms<700);
+ assert.equal(JSON.stringify(rig.state().analysis),glideAnalysis);assert.equal(JSON.stringify(rig.state().sessionMeta),glideMeta);
+ assert.equal(rig.currentBlob(),glideBlob);assert.equal(mic,beforeGlideRepeat);assert.deepEqual(JSON.parse(storage.get(obsKey)),obs);
+ assert.equal(JSON.stringify([...storage].filter(([k])=>k!==obsKey&&k!==glideObsKey)),beforeGlideObs);
+ e('quickGlideHistoryOpen').onclick();assert.equal(e('quickHistoryKind').value,'glide');
+ assert.match(e('quickHistoryGroup').children.find(c=>c.value===e('quickHistoryGroup').value).textContent,/観察記録.*A3 → C4/);
+ assert.match(e('quickHistoryViewEntries').children[0].textContent,/高さの変化.*中央80%.*目標に合ったかは判定しません/s);
+ assert.equal(e('quickHistoryDetails').hidden,true);assert.equal(e('quickHistoryRepeatWrap').hidden,true);
+ e('quickObservationExport').onclick();assert.deepEqual(JSON.parse(await downloaded.text()),glideDoc);
+ // Cross-kind import never writes to either store, and a late async file
+ // cannot be restored after changing the selected kind and coming back.
+ e('quickObservationFile').files=[obsFile(obs)];e('quickObservationFile').onchange();await e('quickObservationImport').onclick();
+ assert.match(e('quickObservationStatus').textContent,/復元できません/);assert.deepEqual(JSON.parse(storage.get(glideObsKey)),glideDoc);
+ let resolveGlideFile;
+ e('quickObservationFile').files=[{size:100,text:()=>new Promise(r=>{resolveGlideFile=r})}];e('quickObservationFile').onchange();
+ const pendingGlideImport=e('quickObservationImport').onclick();
+ e('quickHistoryKind').value='periodic';e('quickHistoryKind').onchange();
+ assert.match(e('quickObservationTitle').textContent,/揺れ/);
+ e('quickHistoryKind').value='glide';e('quickHistoryKind').onchange();
+ const modifiedGlide=JSON.parse(JSON.stringify(glideDoc));modifiedGlide.entries[0].session_id='late';modifiedGlide.entries[0].id=JSON.stringify(['late',gEntry.window.start_s,gEntry.window.end_s]);
+ resolveGlideFile(JSON.stringify(modifiedGlide));await pendingGlideImport;
+ assert.match(e('quickObservationStatus').textContent,/種類・ファイルが変わりました/);assert.deepEqual(JSON.parse(storage.get(glideObsKey)),glideDoc);
+ e('quickObservationDeleteEntry').value=gEntry.id;e('quickObservationDeleteEntry').onchange();e('quickObservationDelete').onclick();
+ assert.equal(JSON.parse(storage.get(glideObsKey)).entries.length,0);assert.deepEqual(JSON.parse(storage.get(obsKey)),obs);
+ e('quickObservationFile').files=[obsFile(glideDoc)];e('quickObservationFile').onchange();await e('quickObservationImport').onclick();
+ assert.match(e('quickObservationStatus').textContent,/1件追加、重複 0件/);assert.deepEqual(JSON.parse(storage.get(glideObsKey)),glideDoc);
+ e('quickHistoryView').open=false;
  await e('guideAnalyze').onclick();assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairCheck').disabled,false);
+ assert.equal(e('quickGlideHistory').hidden,true);assert.deepEqual(JSON.parse(storage.get(glideObsKey)),glideDoc);
+ storage.delete(obsKey);storage.delete(glideObsKey);console.log('PASS glide observations: scoped path, prospective notes, explicit save, separate store, wrong-kind and stale import rejection, restore/delete and old result invalidation');
  assert.equal(JSON.stringify(rig.json()).includes('quickGlideTrial'),false);
  assert.equal(JSON.stringify([...storage]),iStorage);
  // A denied microphone does not destroy an existing recording. Empty
