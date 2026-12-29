@@ -410,7 +410,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#quickPairStart').isVisible(),false);
   assert.equal(await page.locator('#quickResultPanel').isVisible(),false);
   assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
-  await page.evaluate(()=>window.__syntheticContext?.close());
+  // Each new pair fixture already closed its synthetic context above.
   console.log('PASS simplified two-note recording, all two ranges, recorded goal, repeat without mic, clear own goal, mobile width and privacy');
   // Third optional quick practice; rate and width are measured separately
   // and only a unique candidate may be used. No universal ideal.
