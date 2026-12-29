@@ -1,6 +1,6 @@
 # Vocal Analyzer の使い方
 
-[アプリを開く](https://morokoshi87.github.io/vocal-analyzer/)　（Ver.0.3.102時点）
+[アプリを開く](https://morokoshi87.github.io/vocal-analyzer/)　（Ver.0.3.103時点）
 
 歌の上手さを採点するものではなく、**自分が出した音を確認して、次の練習につなげる**アプリです。
 
