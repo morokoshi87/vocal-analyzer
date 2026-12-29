@@ -1,6 +1,8 @@
 # vocal-analyzer
 Personal real-time vocal pitch analyzer
 
+[アプリを開く](https://morokoshi87.github.io/vocal-analyzer/) | [はじめての方・日常練習の使い方](docs/USER_GUIDE_JA.md)
+
 ## 開発者向け検証
 リポジトリで以下を実行する。
 
