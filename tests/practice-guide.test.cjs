@@ -674,6 +674,7 @@ function checkReviewGraph(prefix,keepOpen=false){
  checkReviewGraph('quickPair',true);e('quickMode').value='interval';e('quickMode').change();assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairReviewGraph').hidden,true);assert.equal(e('quickPairReviewGraph').open,false);assert.equal(e('quickPairCheck').disabled,true);
  e('quickMode').value='glide';e('quickMode').change();assert.equal(e('quickPairResultPanel').hidden,false);
  assert.equal(e('quickGlideHistory').hidden,false);assert.equal(e('quickGlideSaveUnavailable').hidden,true);assert.equal(e('quickPairSaveUnavailable').hidden,true);assert.equal(e('quickPairHistory').hidden,true);
+ assert.equal(e('quickGlideManualHelp').hidden,true);assert.equal(e('glideQuickReviewGuide').hidden,true);
  const glideObsKey='vocal-analyzer-quick-glide-observation-v1',beforeGlideObs=JSON.stringify([...storage]);
  storage.set(obsKey,JSON.stringify(obs));
  e('quickGlideHistory').open=true;e('quickGlideHistoryCondition').value='あ・2秒';e('quickGlideHistoryCondition').oninput();
@@ -847,6 +848,23 @@ function checkReviewGraph(prefix,keepOpen=false){
   const msg=e((mode==='glide'?'quickGlide':prefix)+'SaveUnavailable');assert.equal(msg.hidden,false);assert.match(msg.textContent,/録音に問題があった/);
  }
 
+ // A new valid but interrupted-by-silence glide is held. Manual review
+ // is navigation, not automatic scope selection, reanalysis or persistence.
+ e('quickMode').value='glide';e('quickMode').change();
+ e('planEnabled').checked=false;e('intervalPlanEnabled').checked=false;e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;
+ e('quickPairNote1').value='A3';e('quickPairNote2').value='C4';
+ for(let i=0;i<pcm.length;i++){const t=i/sr;pcm[i]=t>.12&&t<.76?.16*Math.sin(2*Math.PI*220*t):t>1.15&&t<1.9?.16*Math.sin(2*Math.PI*261.6255653*t):0;}
+ const heldStart=e('quickPairStart').onclick();releaseMic();await heldStart;await end();await e('quickPairCheck').onclick();
+ assert.equal(e('quickGlideManualHelp').hidden,false);assert.equal(e('quickGlideHistory').hidden,true);
+ const heldState=JSON.stringify(rig.state().analysis),heldBlob=rig.currentBlob(),holdMic=mic,heldHistory=JSON.stringify([...storage]);
+ const heldInputs=['glideCandidate','glideStart','glideEnd','glideFromNote','glideToNote','glideRangeWidthMin'].map(id=>e(id).value);
+ e('advancedWorkspace').open=false;e('glidePanel').open=false;e('quickGlideManualOpen').onclick();
+ assert.equal(e('advancedWorkspace').open,true);assert.equal(e('glidePanel').open,true);assert.equal(e('glidePanel').scrolled,true);
+ e('glideQuickReviewReturn').onclick();assert.equal(e('quickPairResultPanel').scrolled,true);
+ assert.equal(JSON.stringify(rig.state().analysis),heldState);assert.equal(rig.currentBlob(),heldBlob);assert.equal(mic,holdMic);assert.equal(JSON.stringify([...storage]),heldHistory);
+ assert.deepEqual(['glideCandidate','glideStart','glideEnd','glideFromNote','glideToNote','glideRangeWidthMin'].map(id=>e(id).value),heldInputs);
+ e('quickMode').value='interval';e('quickMode').change();assert.equal(e('quickGlideManualHelp').hidden,true);assert.equal(e('glideQuickReviewGuide').hidden,true);
+ e('advancedWorkspace').open=false;e('quickGlideManualOpen').onclick();assert.equal(e('advancedWorkspace').open,false);
  console.log('PASS capture guard: denied preserves prior audio, empty file blocked, unexpected stop safely releases recording');
  console.log('PASS quick glide UI: shared controls, incompatible goal refused, no fake plan, exact recorded seen notes, same recording reference, no save/analysis mutation, modes isolated');
 

@@ -1148,6 +1148,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quickMode').selectOption('glide');assert.equal(await page.locator('#quickPairResultPanel').isVisible(),true);
   const glideObsKey='vocal-analyzer-quick-glide-observation-v1';
   assert.equal(await page.locator('#quickGlideHistory').isVisible(),true);assert.equal(await page.locator('#quickGlideSaveUnavailable').isVisible(),false);assert.equal(await page.locator('#quickPairHistory').isVisible(),false);
+  assert.equal(await page.locator('#quickGlideManualHelp').isVisible(),false);assert.equal(await page.locator('#glideQuickReviewGuide').isVisible(),false);
   await page.locator('#quickGlideHistory > summary').click();await page.locator('#quickGlideHistoryCondition').fill('あ・3秒');
   const beforeGlideObs=await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),meta:JSON.stringify(sessionMeta)}));
   await page.locator('#quickGlideHistorySave').click();
@@ -1207,6 +1208,36 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#quickPairNextText').innerText(),/録音を聞く.*何度も録り直す必要はありません/s);
   assert.doesNotMatch(await page.locator('#quickPairNextText').innerText(),/今回より[高低]い音/);
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#glideRangePlanEnabled').isChecked(),false);
+  // A held glide may lead into the existing manual details, without
+  // a new recording, auto-selected interval or change to the held result.
+  const manualState=()=>({session:sessionId,analysis:JSON.stringify(offlineResult),meta:JSON.stringify(sessionMeta),storage:JSON.stringify(Object.entries(localStorage)),mic:window.__syntheticCount,fields:['glideCandidate','glideStart','glideEnd','glideFromNote','glideToNote','glideRangeWidthMin','glideRangeTimeMax'].map(id=>$(id).value)});
+  const manualBefore=await page.evaluate(manualState);await page.setViewportSize({width:320,height:760});
+  await page.locator('#quickGlideManualOpen').click();
+  assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),true);
+  assert.equal(await page.locator('#glidePanel').evaluate(el=>el.open),true);
+  assert.equal(await page.locator('#glideQuickReviewGuide').isVisible(),true);
+  assert.match(await page.locator('#glideQuickReviewGuide').innerText(),/かんたん練習の結果や記録には反映しません/);
+  assert.deepEqual(await page.evaluate(manualState),manualBefore);
+  for(const id of ['glideQuickReviewGuide','glideQuickReviewReturn','quickGlideManualOpen']){
+   const b=await page.locator('#'+id).boundingBox();assert.ok(b.x>=-1&&b.x+b.width<=321,id);
+  }
+  await page.locator('#glideQuickReviewReturn').click();
+  assert.equal(await page.locator('#quickGlideManualOpen').evaluate(el=>el===document.activeElement),true);
+  assert.deepEqual(await page.evaluate(manualState),manualBefore);
+  assert.equal(await page.locator('#quickPairResult').innerText(),heldGlide);
+  // An explicit detailed measurement is separate; the original held quick
+  // result and save restriction do not change even if a subset measures.
+  await page.locator('#quickGlideManualOpen').click();
+  await page.locator('#glideCandidate').selectOption('manual');await page.locator('#glideStart').fill('0.3');await page.locator('#glideEnd').fill('2.8');
+  await page.locator('#glideAnalyze').click();assert.ok(await page.evaluate(()=>offlineResult.glideObservation));
+  await page.locator('#glideQuickReviewReturn').click();
+  assert.equal(await page.locator('#quickPairResult').innerText(),heldGlide);assert.equal(await page.locator('#quickGlideHistory').isVisible(),false);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);assert.equal(await page.evaluate(()=>window.__syntheticCount),manualBefore.mic);
+  await page.locator('#quickMode').selectOption('interval');
+  assert.equal(await page.locator('#quickGlideManualHelp').isVisible(),false);assert.equal(await page.locator('#glideQuickReviewGuide').isVisible(),false);
+  await page.locator('#quickMode').selectOption('glide');
+  await page.setViewportSize({width:360,height:760});
+  await page.evaluate(()=>{$('advancedWorkspace').open=false});
   await playbackToggle('quickPairReviewListen');assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
   await page.evaluate(()=>window.__syntheticContext?.close());
   console.log('PASS quick gap: separated endpoint references without path measurement, explicit scope, original playback, privacy');
