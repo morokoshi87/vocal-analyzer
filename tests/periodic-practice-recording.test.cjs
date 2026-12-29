@@ -8,7 +8,7 @@ const ui=html.slice(html.indexOf('// BEGIN PERIODIC PRACTICE UI'),html.indexOf('
 const glideCore=html.slice(html.indexOf('// BEGIN GLIDE OBSERVATION\n'),html.indexOf('// END GLIDE OBSERVATION\n'));
 const glideUI=html.slice(html.indexOf('// BEGIN GLIDE OBSERVATION UI'),html.indexOf('// END GLIDE OBSERVATION UI'));
 const micUI=html.slice(html.indexOf('// BEGIN QUICK MIC RESPONSE'),html.indexOf('// END QUICK LIVE PITCH'));
-const handler=html.slice(html.indexOf("$('start').onclick=async"),html.indexOf("$('stop').onclick="));
+const handler=html.slice(html.indexOf('// BEGIN RECORDING START'),html.indexOf('// END RECORDING START'));
 const els=new Map();
 function $(id){if(!els.has(id))els.set(id,{value:'',checked:false,disabled:false,style:{},textContent:'',children:[],pause(){},load(){},removeAttribute(){},getContext(){return {clearRect(){}}},scrollIntoView(){this.scrolled=true},replaceChildren(){this.children=[]}});return els.get(id)}
 let micCalls=0,started=0;

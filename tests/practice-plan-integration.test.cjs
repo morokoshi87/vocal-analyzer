@@ -49,11 +49,11 @@ return {readPracticePlan,applyRecordedPracticePlan,playPracticeReference,renderR
   AudioMock.fail=true;await h.playPracticeReference();assert.equal(el.start.disabled,false);assert.equal(h.busy(),false);
   assert.match(el.planStatus.textContent,/再生できません/);assert.equal(instances.at(-1).state,'closed');
   await assert.rejects(()=>h.renderReferenceTone(0,AudioMock));
-  const record=html.slice(html.indexOf("$('start').onclick"),html.indexOf("$('stop').onclick"));
+  const record=html.slice(html.indexOf('// BEGIN RECORDING START'),html.indexOf('// END RECORDING START'));
   assert.ok(record.indexOf('readPracticePlan()')<record.indexOf('getUserMedia'));
   assert.ok(record.indexOf("referenceToneBusy")<record.indexOf('getUserMedia'));
-  assert.match(record,/sessionMeta=\{.*practicePlan/);
-  assert.match(record,/applyRecordedPracticePlan\(practicePlan\)/);
+  assert.match(record,/nextMeta=\{.*practicePlan/);
+  assert.match(record,/sessionMeta=nextMeta/);assert.ok(record.indexOf('nextCapture.start()')<record.indexOf('offlineResult=null'));assert.match(record,/applyRecordedPracticePlan\(practicePlan\)/);
   assert.match(html,/sessionMeta\.practicePlan\?\{practicePlan:\{\.\.\.sessionMeta\.practicePlan\}\}:\{\}/);
   for(const key of ['planEnabled','planNote','planIntent','planPlay','recordedPlanStatus'])assert.match(html,new RegExp('id="'+key+'"'));
   console.log('PASS practice plan snapshot, audio envelope, playback and microphone interlock, failure cleanup and export hooks');
