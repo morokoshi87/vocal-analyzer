@@ -133,12 +133,23 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#quickHistory').isVisible(),false);
   // Explicit first action precedes measurement details on a narrow screen.
   assert.equal(await page.locator('#quickNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickFocus').getBoundingClientRect().top),true);
+  await page.locator('#quickFocus').selectOption('target:near_time');
+  assert.match(await page.locator('#quickResult').innerText(),/測れたのは約.*音が小さい、または無音/s);
+  assert.equal(await page.locator('#quickRepeat').isVisible(),false);
+  await page.locator('#quickFocus').selectOption('target:center');
   await page.locator('#quickUseDetected').click();
   assert.match(await page.locator('#quickScope').innerText(),/録音全体ではなく/);
   assert.match(await page.locator('#quickResult').innerText(),/見本の音/);
   assert.equal(await page.locator('#quickUseDetected').isVisible(),false);
   assert.equal(await page.locator('#quickRepeat').isVisible(),true);assert.match(await page.locator('#quickOutcome').innerText(),/1回の結果だけでは安定/);
   assert.match(await page.locator('#quickNextText').innerText(),/同じ音をもう一度/);
+  await page.locator('#quickFocus').selectOption('target:near_time');
+  assert.match(await page.locator('#quickResult').innerText(),/合計約 [0-9.]+ 秒.*連続して伸ばした時間ではありません.*履歴には保存されません/s);
+  assert.match(await page.locator('#quickNextText').innerText(),/同じくらいの長さ.*長く伸ばす必要はありません/);
+  assert.equal(await page.locator('#quickPreviousResult').isVisible(),false);
+  assert.match(await page.locator('#quickScope').innerText(),/録音全体ではなく/);
+  assert.equal(await page.locator('#quickRepeat').isVisible(),true);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
   await page.locator('#quickFocus').selectOption('target:width');
   assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3.*(揺れ|十分に測れません)/s);
   assert.match(await page.locator('#quickResult').innerText(),/測れた音の大部分|十分に測れません/);
