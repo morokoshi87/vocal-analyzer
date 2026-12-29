@@ -33,7 +33,7 @@ class Recorder{
  stop(){this.state='inactive';this.ondataavailable({data:new Blob(emptyCapture?[]:['mock'])});queueMicrotask(()=>this.onstop())}
 }
 const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm','setTimeout',script+`
-return {blocking:quickBlockingPlans,state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipTargetSnapshot,clipTargetPairStatus,quickPreviousText,quickRepeatReference,quickPrevious:()=>quickPrevious,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
+return {captureTestIssue(v){captureIssue=v;refreshPracticePlanControls();if(typeof refreshCaptureWarnings==='function')refreshCaptureWarnings()},blocking:quickBlockingPlans,state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipTargetSnapshot,clipTargetPairStatus,quickPreviousText,quickRepeatReference,quickPrevious:()=>quickPrevious,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
 (doc,{addEventListener(k,f){(winListeners[k]??=[]).push(f)},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(blob){if(blob?.type==='application/json')downloaded=blob;return 'blob:mock'},revokeObjectURL(){}},()=>true,(f,ms)=>setTimeout(f,ms===30000||ms===3000?0:ms));
 const hidden=()=>doc.body.classList.values.has('pitch-feedback-hidden');
 async function begin(mode){
@@ -89,6 +89,15 @@ function checkReviewGraph(prefix,keepOpen=false){
  assert.equal(storage.size,0);assert.equal(JSON.stringify(rig.state().analysis),a);
  e('rangePracticeTolerance').value='25';e('rangePracticeTolerance').change();assert.match(e('rangePracticePreviewResult').textContent,/条件を選んで/);
  e('rangePracticePreview').onclick();assert.match(e('rangePracticePreviewResult').textContent,/±25cent/);
+ rig.captureTestIssue('録音中に問題が発生しました。');
+ assert.equal(e('rangePracticeSave').disabled,true);assert.equal(e('rangePracticeSelfSave').disabled,false);
+ assert.equal(e('rangePracticePreview').disabled,false);assert.equal(e('rangePracticeCaptureWarning').hidden,false);
+ e('rangePracticeCondition').value='fault-fixture';e('rangePracticeSave').disabled=false;e('rangePracticeSave').onclick();assert.equal(storage.size,0);
+ e('rangePracticeSelfSave').onclick();assert.equal(storage.size,1);
+ const selfOnly=JSON.parse([...storage.values()][0]).entries[0];assert.equal(selfOnly.observation,null);assert.equal(selfOnly.effort,'easy');
+ storage.clear(); // isolated fault fixture, never touches actual user history
+
+ rig.captureTestIssue('');assert.equal(e('rangePracticeSave').disabled,false);assert.equal(e('rangePracticeCaptureWarning').hidden,true);
  e('rangePracticeCondition').value='あ・2秒・表示を隠す';e('rangePracticeSave').onclick();assert.equal(storage.size,1);
  const saved=[...storage.values()].map(JSON.parse)[0].entries[0];assert.equal(saved.observation.status,'supported');assert.equal(saved.effort_timing,'before_analysis');assert.equal(saved.condition_key,'あ・2秒・表示を隠す');
  assert.ok(e('rangePracticePreviewResult').textContent.includes(saved.observation.longest_s.toFixed(2)+'秒'));
@@ -276,6 +285,29 @@ function checkReviewGraph(prefix,keepOpen=false){
  await e('guideAnalyze').onclick();
  e('targetNote').value='A3';e('targetIntent').value='steady';e('targetStart').value='.2';e('targetEnd').value='1.2';e('targetAnalyze').onclick();
  assert.equal(e('clipPinMeasured').disabled,true);selectTask('target');assert.equal(e('guideCompare').disabled,false);e('guideCompare').onclick();selectTask('steady');assert.equal(e('guideCompare').hidden,true);assert.equal(e('clipListeningPanel').scrolled,true);assert.equal(e('clipPinMeasured').disabled,false);
+ // A confirmed capture fault cannot be saved or used as a measured A/B
+ // reference, even if a manual exercise has enough usable audio.
+ function checkFaultHistory(save,warning,condition,clipPin=null){
+  const state=JSON.stringify([...storage]),blob=rig.currentBlob();
+  assert.equal(e(save).disabled,false);
+  rig.captureTestIssue('録音中に問題が発生しました。');
+  assert.equal(e(save).disabled,true);
+  assert.equal(e(warning).hidden,false);
+  assert.match(e(warning).textContent,/録音に問題/);
+  e(condition).value='fault-fixture';
+  e(save).disabled=false;e(save).onclick(); // verify handler guard as well
+  assert.equal(JSON.stringify([...storage]),state);
+  assert.equal(rig.currentBlob(),blob);
+  if(clipPin){
+   assert.equal(e(clipPin).disabled,true);const ref=rig.clipReference();e(clipPin).onclick();assert.equal(rig.clipReference(),ref);
+   assert.match(e('clipMeasurementStatus').textContent,/録音に問題/);
+   assert.equal(e('clipPlay').disabled,false);assert.equal(e('clipPin').disabled,false);
+   if(save==='historySave'){e('clipPin').onclick();assert.equal(rig.clipReference().measurement,null);assert.match(e('clipRefStatus').textContent,/録音に問題/);e('clipRefClear').onclick()}
+
+  }
+  rig.captureTestIssue('');assert.equal(e(save).disabled,false);assert.equal(e(warning).hidden,true);
+ }
+ checkFaultHistory('historySave','historyCaptureWarning','historyCondition','clipPinMeasured');
  const originalAnalysis=JSON.stringify(rig.json()),originalStorage=JSON.stringify([...storage]);
  e('clipFocusSelect').value='target:center';e('clipFocusSelect').onchange();
  assert.match(e('clipFocusStatus').textContent,/現在B：.*cent/);assert.match(e('clipFocusStatus').textContent,/次の試行/);
@@ -356,6 +388,7 @@ function checkReviewGraph(prefix,keepOpen=false){
  e('clipUsePeriodic').onclick();assert.equal(e('clipPinPeriodic').disabled,false);
  e('periodicRateMin').value='4';e('periodicRateMax').value='6';e('periodicWidthMin').value='';e('periodicWidthMax').value='';
  e('periodicTargetAnalyze').onclick();assert.match(e('clipMeasurementStatus').textContent,/異なります/);
+ checkFaultHistory('periodicHistorySave','periodicHistoryCaptureWarning','periodicHistoryCondition','clipPinPeriodic');
  e('periodicRateMin').value='4.1';e('periodicRateMin').oninput();assert.equal(pSnap.origin,'none');assert.equal(rig.clipReference(),pRef);
  e('cycleCandidate').value='';e('cycleCandidate').onchange();assert.equal(e('clipPinPeriodic').disabled,true);assert.match(e('clipMeasurementStatus').textContent,/Bにも/);
  fillFM(8,160);now=0;await begin('visible');assert.equal(e('clipPinPeriodic').disabled,true);assert.equal(rig.clipReference(),pRef);
@@ -391,6 +424,7 @@ function checkReviewGraph(prefix,keepOpen=false){
  e('glideRangeWidthMin').value='250';e('glideRangeWidthMax').value='350';e('glideRangeWidthMin').oninput();
  assert.equal(e('clipPinGlide').disabled,true);assert.equal(e('guideCompare').disabled,true);e('glideAnalyze').onclick();
  assert.match(e('clipMeasurementStatus').textContent,/異なります/);assert.match(e('clipMeasurementStatus').textContent,/両端の持続観測中央値/);
+ checkFaultHistory('glideHistorySave','glideHistoryCaptureWarning','glideHistoryCondition','clipPinGlide');
  assert.equal(gSnap.basis,'observed_endpoints');e('glideRangeWidthMin').value='';e('glideRangeWidthMax').value='';e('glideRangeWidthMin').oninput();
  fillGlide(-300);now=0;await begin('visible');assert.equal(e('clipPinGlide').disabled,true);assert.equal(rig.clipReference(),gRef);
  await end();await e('guideAnalyze').onclick();e('glideStart').value='.2';e('glideEnd').value='1.8';e('glideAnalyze').onclick();e('glideClipCompare').onclick();
@@ -418,6 +452,7 @@ function checkReviewGraph(prefix,keepOpen=false){
  const iMeasure=rig.state().analysis.targetIntervalPractice;
  assert.equal(+e('clipStart').value,iMeasure.first.start_s);assert.equal(+e('clipEnd').value,iMeasure.second.end_s);
  assert.equal(e('clipPinInterval').disabled,false);
+ checkFaultHistory('intervalHistorySave','intervalHistoryCaptureWarning','intervalHistoryCondition','clipPinInterval');
  const iJSON=JSON.stringify(rig.json()),iStorage=JSON.stringify([...storage]),iNodes=clipNodes.length;
  e('clipPinInterval').onclick();const iRef=rig.clipReference(),iSnap=iRef.measurement;
  assert.equal(iSnap.kind,'interval');assert.equal(iSnap.phase,'middle');assert.ok(Math.abs(iSnap.interval_error_cent)<10);
@@ -822,6 +857,12 @@ function checkReviewGraph(prefix,keepOpen=false){
  assert.equal(e('quickResultPanel').hidden,false);
  assert.match(e('quickOutcome').textContent,/残った音声だけを調べました/);
  assert.match(e('quickStatus').textContent,/途中で終了/);
+ assert.equal(e('captureWarning').hidden,false);assert.match(e('captureWarning').textContent,/途中で終了/);
+ assert.match(rig.json().captureIssue,/途中で終了/);assert.match(rig.state().analysis.captureIssue,/途中で終了/);
+ assert.match(e('offlineStatus').textContent,/完了/);
+ e('offlineSave').onclick();assert.match(JSON.parse(await downloaded.text()).captureIssue,/途中で終了/);
+ assert.equal(e('historySave').disabled,true);
+
  assert.equal(e('quickHistory').hidden,true);
  assert.equal(e('quickRepeat').hidden,true);
  e('quickNote').oninput();assert.match(e('quickStatus').textContent,/途中で終了/);
@@ -844,6 +885,7 @@ function checkReviewGraph(prefix,keepOpen=false){
  e('quickMode').value='single';e('quickMode').change();
  e('planEnabled').checked=false;e('intervalPlanEnabled').checked=false;e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;
  const recoveredStart=e('quickStart').onclick();releaseMic();await recoveredStart;await end();
+ assert.equal(e('captureWarning').hidden,true);assert.match(e('offlineStatus').textContent,/録音できました/);assert.equal(Object.hasOwn(rig.json(),'captureIssue'),false);
  assert.doesNotMatch(e('quickStatus').textContent,/途中で終了|残っているのは前の録音/);
  assert.equal(e('quickCheck').disabled,false);
  await e('quickCheck').onclick();

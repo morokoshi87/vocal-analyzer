@@ -59,7 +59,7 @@ const e=Object.fromEntries(ids.map(k=>[k,el()]));e.glideGoalTolerance.value='25'
 const u=html.slice(html.indexOf('// BEGIN GLIDE OBSERVATION UI'),html.indexOf('// END GLIDE OBSERVATION UI'));
 const parse=html.slice(html.indexOf('function parseNote('),html.indexOf('// END TARGET PRACTICE'));
 const h=new Function('$','document','formatPitchCenter',core+parse+u+`
-let offlineResult=null,sessionId="test-session",running=false,referenceToneBusy=false,detailSpan=0,detailStart=0;function seekAnalysisEvent(){}
+let offlineResult=null,sessionId="test-session",captureIssue="",running=false,referenceToneBusy=false,detailSpan=0,detailStart=0;function seekAnalysisEvent(){}
 return {set(r){offlineResult=r;resetGlideUI()},get(){return offlineResult?.glideObservation},busy(v){running=v;refreshGlideControls()}}
 `)(id=>e[id],{createElement:el},c=>c.toFixed(1)+'c');
 h.set(null);assert.equal(e.glideHistorySave.disabled,true);assert.equal(e.glideFromNote.disabled,true);assert.equal(e.glideIntervalPlan.disabled,true);assert.equal(e.glideRangeWidthMin.disabled,false);assert.equal(e.glideRangeUsePlan.disabled,true);

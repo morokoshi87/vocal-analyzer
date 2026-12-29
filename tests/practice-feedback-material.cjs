@@ -35,7 +35,7 @@ const app=new Function([
  return {status:state,text:[action.outcome,'次にすること',action.text,...(plan?labels:labels.slice(0,1)),'測った内容',quickGlideResultText(snapshot,plan,selection.reason,endpoints)].filter(Boolean).join('\\n'),guide_hint:[quickGlideScope(selection),disclaimer].filter(Boolean).join('\\n')};
  },render(key,a,b,sameRecording){
  const nodes={clipFocusSelect:{value:key},clipFocusStatus:{},guideFocusHint:{}},$=id=>nodes[id];
- const recordedBlob={},clipReference=a?{measurement:a,blob:sameRecording?recordedBlob:{}}:null,clipState=null,guideBusy=()=>false;
+ const recordedBlob={},clipReference=a?{measurement:a,blob:sameRecording?recordedBlob:{}}:null,clipState=null,captureIssue='',guideBusy=()=>false;
  ${between('function refreshClipFocus(','function refreshClipControls(').trim()}
  refreshClipFocus(b?.kind?null:b,b?.kind==='periodic'?b:null,b?.kind==='glide'?b:null,b?.kind==='interval'?b:null);
  const x=practiceNextFocus(key,a,b,sameRecording);

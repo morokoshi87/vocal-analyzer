@@ -54,7 +54,7 @@ function elem(){return {value:'',disabled:false,checked:false,textContent:'',sty
 const ids=[...html.matchAll(/id="(range(?:Practice|History)[^"]+)"/g)].map(m=>m[1]),el=Object.fromEntries(ids.map(id=>[id,elem()]));el.start=elem();el.offlineRun=elem();el.rangePracticeTolerance.value='50';el.rangePracticeMinimum.value='1';el.rangePracticeCondition.value='weekday';
 saved=new Map([['other-history','original']]);let downloaded=null;
 const rig=new Function('$','document','name','window','localStorage','download','txt','confirm',`
-let offlineResult=null,recordedBlob=null,sessionId='',sessionMeta={},running=false,referenceToneBusy=false;
+let offlineResult=null,recordedBlob=null,sessionId='',sessionMeta={},running=false,referenceToneBusy=false,captureIssue="";
 `+rangeCore+historyCore+historyUI+`
 return {set(id,meta,a,blob=true){sessionId=id;sessionMeta=meta;offlineResult=a;recordedBlob=blob?{}:null;refreshRangePracticeControls()},result(a){offlineResult=a;refreshRangePracticeControls()},busy(b){running=b;refreshRangePracticeControls()},report(){return {...rangePracticeReport}}}`)
 (id=>el[id],{createElement:elem},n=>'note'+n,{addEventListener(){}},storage,(blob,name)=>{downloaded={blob,name}},x=>x,()=>true);

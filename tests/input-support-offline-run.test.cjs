@@ -20,7 +20,7 @@ const rangeUI=html.slice(html.indexOf('// BEGIN SUSTAINED RANGE UI'),html.indexO
 const handler=html.slice(html.indexOf("$('offlineRun').onclick=async"),html.indexOf("$('offlineSave').onclick"));
 let seek=null;
 const test=new Function('$','document','AudioContext','URL','confirm','blob','seek',alg+ui+rangeUI+handler+`
-let running=false,referenceToneBusy=false,recordedBlob=blob,offlineResult=null,sessionMeta={glidePracticePlan:{measurement:'declared-glide-practice-plan-v1',target:{change_cent:{min:100,max:300},duration_ms:null,edge_hold_s:.1,edge_tolerance_cent:25},declared_before_recording:true},periodicPracticePlan:{measurement:'declared-periodic-plan-v1',target:{rate_hz:{min:4,max:6},extent_cent:null},declared_before_recording:true}},detailUrl='',detailStart=0,detailSpan=0;
+let running=false,referenceToneBusy=false,recordedBlob=blob,offlineResult=null,captureIssue="",sessionMeta={glidePracticePlan:{measurement:'declared-glide-practice-plan-v1',target:{change_cent:{min:100,max:300},duration_ms:null,edge_hold_s:.1,edge_tolerance_cent:25},declared_before_recording:true},periodicPracticePlan:{measurement:'declared-periodic-plan-v1',target:{rate_hz:{min:4,max:6},extent_cent:null},declared_before_recording:true}},detailUrl='',detailStart=0,detailSpan=0;
 function name(n){return 'note'+n}
 function resetTargetPracticeUI(){} function renderTechniques(){renderInputSupport();resetSustainedRangeUI()}
 function drawOffline(){} function setExport(){} function setTargetPracticeControls(){}

@@ -87,7 +87,7 @@ const ids=['periodicHistoryGroup','periodicHistoryConditions','periodicHistoryAt
 const el=Object.fromEntries(ids.map(k=>[k,element()]));el.periodicHistoryCondition.value='same';el.periodicHistoryBasis.value='crest_to_crest';el.periodicHistorySave.disabled=true;
 let exported,confirm=false;const uiStore={...store,map:new Map()};
 const ui=new Function('$','document','window','localStorage','confirm','download','txt',
- 'let offlineResult=null,sessionId="",busy=false;function periodicCycleBusy(){return busy}function formatPeriodicTarget(t){return JSON.stringify(t)}'+core+block('PERIODIC HISTORY UI')+`
+ 'let offlineResult=null,sessionId="",busy=false,captureIssue="";function periodicCycleBusy(){return busy}function formatPeriodicTarget(t){return JSON.stringify(t)}'+core+block('PERIODIC HISTORY UI')+`
  return {set(r,id){offlineResult=r;sessionId=id;$('periodicHistorySave').disabled=busy||!r?.periodicCycleDetail?.practiceTarget||!id},busy(v){busy=v;$('periodicHistorySave').disabled=v},refresh:refreshPeriodicHistory}
  `)(id=>el[id],{createElement:element},{addEventListener(){}},uiStore,()=>confirm,x=>{exported=x},x=>x);
 (async()=>{
