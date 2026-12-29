@@ -60,20 +60,24 @@ const quickLabels=Object.fromEntries(['quickReviewListen','quickUseDetected','qu
  const label=html.match(new RegExp('<button id="'+id+'"[^>]*>([^<]+)</button>'))?.[1];
  if(!label)throw Error('Quick button unavailable');return [id,label];
 }));
-const quickDisclaimer=between('<div id="quickResultPanel"','</section>').match(/<small>(1半音[^<]*)<\/small>/)?.[1];
-if(!quickDisclaimer)throw Error('Quick disclosure unavailable');
+// The always-visible disclaimer is distinct from the optional unit guide.
+function quickDisclaimerFor(prefix){
+ const notice=html.match(new RegExp('<p id="'+prefix+'ResultNotice"[^>]*>(.*?)</p>'))?.[1]?.replace(/<br>/g,'\n');
+ const help=html.match(new RegExp('<details id="'+prefix+'UnitHelp"[^>]*><summary[^>]*>([^<]+)</summary>'))?.[1];
+ if(!notice||!help)throw Error('Quick disclosure unavailable: '+prefix);
+ return help+'（必要に応じて開く）\n'+notice;
+}
+const quickDisclaimer=quickDisclaimerFor('quick');
 const pairLabels=['quickPairReviewListen','quickPairRepeat'].map(id=>{
  const label=html.match(new RegExp('<button id="'+id+'"[^>]*>([^<]+)</button>'))?.[1];
  if(!label)throw Error('Quick pair button unavailable');return label;
 });
-const pairDisclaimer=between('<div id="quickPairResultPanel"','</section>').match(/<small>(1半音[^<]*)<\/small>/)?.[1];
-if(!pairDisclaimer)throw Error('Quick pair disclosure unavailable');
+const pairDisclaimer=quickDisclaimerFor('quickPair');
 const periodicLabels=Object.fromEntries([['rate','quickPeriodicShowRate'],['listen','quickPeriodicReviewListen'],['repeat','quickPeriodicRepeat'],['details','quickPeriodicDetails']].map(([k,id])=>{
  const label=html.match(new RegExp('<button id="'+id+'"[^>]*>([^<]+)</button>'))?.[1];
  if(!label)throw Error('Quick periodic button unavailable');return [k,label];
 }));
-const periodicDisclaimer=between('<div id="quickPeriodicResultPanel"','</section>').match(/<small>(1半音[^<]*)<\/small>/)?.[1];
-if(!periodicDisclaimer)throw Error('Quick periodic disclosure unavailable');
+const periodicDisclaimer=quickDisclaimerFor('quickPeriodic');
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(v)&&!/[\s]/.test(v);
 const inside=(base,p)=>p===base||p.startsWith(base+path.sep);

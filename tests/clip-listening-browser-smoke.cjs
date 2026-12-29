@@ -208,6 +208,25 @@ const server=http.createServer((req,res)=>{
    const snap=()=>page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),meta:JSON.stringify(sessionMeta),count:window.__syntheticCount,display:$('quickLivePitch').checked,storage:JSON.stringify(Object.entries(localStorage)),zoom:detailSpan,start:detailStart,audio:$('audio').src}));
    const before=await snap(),panel=page.locator('#'+prefix+'ReviewGraph'),canvas=page.locator('#'+prefix+'ReviewCanvas');
    assert.equal(await panel.isVisible(),true);assert.equal(await panel.evaluate(el=>el.open),false);
+   // The scientific and privacy limitations remain visible; the unit
+   // explanation is optional. The record control or held reason is
+   // reachable before the optional graph, even on narrow screens.
+   const notice=page.locator('#'+prefix+'ResultNotice'),help=page.locator('#'+prefix+'UnitHelp');
+   assert.equal(await notice.isVisible(),true);
+   assert.match(await notice.innerText(),/判定しません|判定ではありません/);
+   assert.match(await notice.innerText(),/自動保存・外部送信は行いません/);
+   assert.equal(await help.evaluate(el=>el.open),false);
+   await help.locator('summary').click();assert.match(await help.innerText(),/0.5半音はその半分/);
+   assert.equal(await notice.isVisible(),true);await help.locator('summary').click();
+   const order=await page.evaluate(p=>{
+    const graph=$(p+'ReviewGraph'),glide=p==='quickPair'&&$('quickMode').value==='glide',
+     rec=$(glide?'quickGlideHistory':p+'History'),why=$(glide?'quickGlideSaveUnavailable':p+'SaveUnavailable');
+    return {order:!!(rec.compareDocumentPosition(graph)&Node.DOCUMENT_POSITION_FOLLOWING)&&!!(why.compareDocumentPosition(graph)&Node.DOCUMENT_POSITION_FOLLOWING),
+      available:!rec.hidden,held:!why.hidden,visible:$(p+'ResultNotice').getBoundingClientRect().width>0,helpBefore:!!($(p+'UnitHelp').compareDocumentPosition(rec)&Node.DOCUMENT_POSITION_FOLLOWING)};
+   },prefix);
+   assert.equal(order.order,true);assert.equal(order.helpBefore,true);assert.equal(order.visible,true);
+   assert.notEqual(order.available,order.held);
+   const noticeBounds=await notice.boundingBox();assert.ok(noticeBounds.x>=-1&&noticeBounds.x+noticeBounds.width<=361);
    await panel.locator('summary').click();
    await page.waitForFunction(({p,scope,edge})=>{const t=document.querySelector('#'+p+'ReviewGraphStatus').textContent;return t.includes('録音全体')&&t.includes(scope?'紫の帯':'帯はありません')&&t.includes('緑の枠')===edge},{p:prefix,scope:scopeCount>0,edge:edgeCount>0});
    assert.equal(await canvas.isVisible(),true);
@@ -298,7 +317,10 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#quickResult').innerText(),/測れたのは約.*音が小さい、または無音/s);
   assert.equal(await page.locator('#quickRepeat').isVisible(),false);
   await page.locator('#quickFocus').selectOption('target:center');
+  await page.locator('#quickUnitHelp > summary').click();
+  assert.equal(await page.locator('#quickUnitHelp').evaluate(el=>el.open),true);
   await page.locator('#quickUseDetected').click();
+  assert.equal(await page.locator('#quickUnitHelp').evaluate(el=>el.open),false);
   assert.equal(await page.locator('#quickReviewGraph').evaluate(el=>el.open),false);assert.equal(await page.locator('#quickReviewGraphStatus').textContent(),'');assert.equal(await page.locator('#quickReviewSeekListen').isEnabled(),false);assert.equal(await page.locator('#quickReviewSeekStatus').textContent(),'');
   assert.match(await page.locator('#quickScope').innerText(),/録音全体ではなく/);
   assert.match(await page.locator('#quickResult').innerText(),/見本の音/);
