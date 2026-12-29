@@ -427,6 +427,13 @@ async function end(){
  const qStart=e('quickStart').onclick();releaseMic();await qStart;assert.ok(rig.state().running);assert.equal(e('quickCheck').disabled,true);
  await end();assert.equal(e('quickCheck').disabled,false);await e('quickCheck').onclick();assert.equal(e('quickMode').disabled,false);
  assert.equal(e('quickResultPanel').hidden,false);assert.match(e('quickResult').textContent,/同じ高さ|半音|十分に測れません/);
+ const oldSingle=rig.currentBlob(),oldSingleSession=rig.state().sessionId,oldSingleMic=mic,oldSingleHistory=JSON.stringify([...storage]);
+ e('targetStart').value='0.25';e('targetStart').oninput();
+ assert.ok(!rig.state().analysis.targetPractice);assert.equal(e('quickResultPanel').hidden,true);
+ assert.equal(e('quickHistorySave').disabled,true);assert.equal(e('quickListen').hidden,false);assert.match(e('quickStatus').textContent,/詳しい画面で測定条件を変更.*結果を見る/);
+ e('targetAnalyze').onclick();assert.equal(e('quickResultPanel').hidden,true);
+ await e('quickCheck').onclick();assert.equal(e('quickResultPanel').hidden,false);
+ assert.equal(rig.currentBlob(),oldSingle);assert.equal(rig.state().sessionId,oldSingleSession);assert.equal(mic,oldSingleMic);assert.equal(JSON.stringify([...storage]),oldSingleHistory);
  e('quickFocus').value='target:width';e('quickFocus').onchange();assert.match(e('quickResult').textContent,/録音時の目標音：A3.*(揺れ|十分に測れません)/s);
  e('quickHigher').onclick();assert.notEqual(e('quickNote').value,'A3');assert.match(e('quickResult').textContent,/録音時の目標音：A3/);
  // Repeat only after explicitly selecting a supported reference. No recording,
@@ -512,6 +519,13 @@ async function end(){
  await end();await e('quickPairCheck').onclick();
  assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
  assert.match(e('quickPairScope').textContent,/実際に2つの音/);assert.match(e('quickPairNextText').textContent,/同じ2音/);assert.equal(e('quickPairListen').hidden,true);assert.equal(e('quickPairReviewListen').hidden,false);
+ const oldPair=rig.currentBlob(),oldPairSession=rig.state().sessionId,oldPairMic=mic;
+ e('intervalStart1').value='0.25';e('intervalStart1').oninput();
+ assert.ok(!rig.state().analysis.targetIntervalPractice);assert.equal(e('quickPairResultPanel').hidden,true);
+ assert.equal(e('quickPairHistorySave').disabled,true);assert.equal(e('quickPairListen').hidden,false);assert.match(e('quickPairStatus').textContent,/詳しい画面で測定条件を変更.*結果を見る/);
+ e('intervalAnalyze').onclick();assert.equal(e('quickPairResultPanel').hidden,true);
+ await e('quickPairCheck').onclick();assert.equal(e('quickPairResultPanel').hidden,false);
+ assert.equal(rig.currentBlob(),oldPair);assert.equal(rig.state().sessionId,oldPairSession);assert.equal(mic,oldPairMic);assert.equal(JSON.stringify([...storage]),iStorage);
  const pairMic=mic,pairBlob=rig.currentBlob();
  e('quickPairHigher').onclick();assert.notEqual(e('quickPairNote1').value,'A3');assert.match(e('quickPairResult').textContent,/A3 → E4/);
  e('quickPairRepeat').onclick();assert.equal(e('quickPairNote1').value,'A3');assert.equal(e('quickPairNote2').value,'E4');

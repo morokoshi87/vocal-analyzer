@@ -171,6 +171,27 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.match(await page.locator('#quickScope').innerText(),/録音全体ではなく/);
   assert.equal(await page.locator('#quickRepeat').isVisible(),true);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
+  // Editing advanced measurement inputs invalidates the simple result
+  // immediately, without changing the captured audio or recorded goal.
+  const oldSingle=await page.evaluate(()=>{window.__quickOldBlob=recordedBlob;return {session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)}});
+  await page.locator('#advancedWorkspace > summary').click();
+  await page.locator('#targetStart').fill('0.25');
+  assert.equal(await page.locator('#quickResultPanel').isVisible(),false);
+  assert.equal(await page.locator('#quickHistorySave').isEnabled(),false);
+  assert.match(await page.locator('#quickStatus').innerText(),/詳しい画面で測定条件を変更.*結果を見る/);
+  assert.deepEqual(await page.evaluate(()=>({session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)})),oldSingle);
+  assert.equal(await page.evaluate(()=>recordedBlob===window.__quickOldBlob),true);
+  await page.locator('#targetAnalyze').click();assert.equal(await page.locator('#quickResultPanel').isVisible(),false);
+  await page.locator('#advancedWorkspace > summary').click();
+  await page.locator('#quickCheck').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden);
+  assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
+  await page.locator('#quickUseDetected').click();
+  assert.match(await page.locator('#quickScope').innerText(),/録音全体ではなく/);
+  assert.doesNotMatch(await page.locator('#quickStatus').innerText(),/詳しい画面で測定条件を変更/);
+  assert.equal(await page.evaluate(()=>recordedBlob===window.__quickOldBlob&&sessionId),oldSingle.session);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),oldSingle.count);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
   await page.locator('#quickFocus').selectOption('target:width');
   assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3.*(揺れ|十分に測れません)/s);
   assert.match(await page.locator('#quickResult').innerText(),/測れた音の大部分|十分に測れません/);
@@ -383,6 +404,23 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.match(await page.locator('#quickPairNextText').innerText(),/同じ2音/);assert.equal(await page.locator('#quickPairListen').isVisible(),false);assert.equal(await page.locator('#quickPairReviewListen').isVisible(),true);
   await playbackToggle('quickPairReviewListen');
   assert.equal(await page.locator('#quickPairNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickPairResult').getBoundingClientRect().top),true);
+  const oldPair=await page.evaluate(()=>{window.__quickOldBlob=recordedBlob;return {session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)}});
+  await page.locator('#advancedWorkspace > summary').click();
+  if(!await page.locator('#intervalPracticePanel').evaluate(el=>el.open))await page.locator('#intervalPracticePanel > summary').click();
+  await page.locator('#intervalStart1').fill('0.25');
+  assert.equal(await page.locator('#quickPairResultPanel').isVisible(),false);
+  assert.equal(await page.locator('#quickPairHistorySave').isEnabled(),false);
+  assert.match(await page.locator('#quickPairStatus').innerText(),/詳しい画面で測定条件を変更.*結果を見る/);
+  assert.deepEqual(await page.evaluate(()=>({session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)})),oldPair);
+  assert.equal(await page.evaluate(()=>recordedBlob===window.__quickOldBlob),true);
+  await page.locator('#intervalAnalyze').click();assert.equal(await page.locator('#quickPairResultPanel').isVisible(),false);
+  await page.locator('#advancedWorkspace > summary').click();
+  await page.locator('#quickPairCheck').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden);
+  assert.match(await page.locator('#quickPairResult').innerText(),/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
+  assert.equal(await page.evaluate(()=>recordedBlob===window.__quickOldBlob&&sessionId),oldPair.session);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),oldPair.count);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
   await page.locator('#quickPairHigher').click();
   assert.notEqual(await page.locator('#quickPairNote1').inputValue(),'A3');
   assert.match(await page.locator('#quickPairResult').innerText(),/A3 → E4/);
@@ -437,6 +475,27 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
   }
   console.log('PASS supported pair pitch direction: one focus, first note priority, second note when first is close, no recapture/goal/storage change');
+  // A single uninterrupted pitch cannot become two expected notes. After
+  // a held result, the same recording remains listenable, and no simple
+  // history is created. The user may try the original goal again.
+  await page.evaluate(()=>window.__quickFixture='single');
+  await page.locator('#quickPairStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
+  await page.waitForTimeout(2850);await page.locator('#quickPairStop').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
+  await page.locator('#quickPairCheck').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden);
+  assert.match(await page.locator('#quickPairResult').innerText(),/時間で分けて確認できません/);
+  assert.equal(await page.locator('#quickPairHistory').isVisible(),false);
+  assert.match(await page.locator('#quickPairNextText').innerText(),/録音を聞く/);
+  await playbackToggle('quickPairReviewListen');
+  const heldCount=await page.evaluate(()=>window.__syntheticCount);
+  await page.locator('#quickPairRepeat').click();
+  assert.equal(await page.locator('#quickPairNote1').inputValue(),'A3');assert.equal(await page.locator('#quickPairNote2').inputValue(),'E4');
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),heldCount);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  console.log('PASS advanced edits invalidate simple single/pair results, explicit same-recording recovery, and held pair cannot be saved as supported');
   await page.locator('#quickMode').selectOption('single');
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);
   assert.equal(await page.locator('#quickPairStart').isVisible(),false);
