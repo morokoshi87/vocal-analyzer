@@ -47,7 +47,7 @@ const app=new Function([
  const quickResultState={session:sessionId,analysis,measurement:analysis.targetPractice,snapshot,note,scope:'',displayMode:recordedPitchDisplayMode,simpleDisplayMode:null,proposal:quickDetectedRange(analysis,snapshot)};
  const guideBusy=()=>false,quickPlan=()=>({}),quickResultValid=()=>true;
  ${block('QUICK HISTORY UI')}
- ${between('function drawQuickReviewGraph(',"for(const prefix of ['quick','quickPair','quickPeriodic'])").trim()}
+ ${between('function quickReviewBand(',"for(const prefix of ['quick','quickPair','quickPeriodic'])").trim()}
  ${between('function quickStatusText(','function quickSetNote(').trim()}
  refreshQuickPractice();
  const controls=['quickRepeat','quickReviewListen','quickUseDetected','quickRetryHigh'].filter(id=>!$(id).hidden&&!$(id).disabled).map(id=>labels[id]);
