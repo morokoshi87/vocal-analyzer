@@ -1430,6 +1430,58 @@ const server=http.createServer((req,res)=>{
   await playbackToggle('quickReviewListen');
   assert.match(await page.locator('#quickStatus').innerText(),/途中で終了/);
   await page.evaluate(()=>window.__syntheticContext?.close());
+  // Native capture with a paused recorder, then a native stop that
+  // throws after scheduling its final events. Resources must release
+  // immediately, with residual audio only and no normal practice save.
+  for(const failure of ['paused','throws-after-native-stop']){
+   await page.locator('#quickStart').click();
+   await page.waitForFunction(()=>running&&rec?.state==='recording');
+   await page.waitForTimeout(1200);
+   if(failure==='paused'){
+    await page.evaluate(()=>rec.pause());await page.waitForFunction(()=>rec.state==='paused');
+   }else await page.evaluate(()=>{const original=rec.stop.bind(rec);rec.stop=()=>{original();throw Error('fixture stop error')}});
+   await page.locator('#quickStop').click();
+   await page.waitForFunction(()=>!running&&stream.getTracks().every(t=>t.readyState==='ended')&&ctx.state==='closed');
+   await page.waitForFunction(()=>$('quickStart').disabled===false);
+   assert.ok(await page.evaluate(()=>recordedBlob?.size>0));
+   assert.match(await page.locator('#quickStatus').innerText(),/録音の終了処理に失敗|録音が一時停止/);
+   await page.locator('#quickCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+   assert.match(await page.locator('#quickOutcome').innerText(),/残った音声だけを調べました/);
+   assert.equal(await page.locator('#quickHistory').isVisible(),false);
+   assert.equal(await page.locator('#quickRepeat').isVisible(),false);
+   assert.equal(await page.evaluate(()=>localStorage.length),0);
+   await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
+  }
+  // No final events at all: a bounded fallback releases a real stream,
+  // rejects phantom audio, and ignores late callbacks even during next
+  // recording. This fixture does not simulate successful audio encoding.
+  await page.evaluate(()=>{
+   window.__nativeRecorder=window.MediaRecorder;
+   window.MediaRecorder=class {
+    constructor(){this.mimeType='audio/webm';this.state='inactive'}
+    start(){this.state='recording'}
+    stop(){throw Error('fixture stop without final events')}
+   };
+  });
+  await page.locator('#quickStart').click();await page.waitForFunction(()=>running);
+  await page.evaluate(()=>{window.__lateCapture=[rec.ondataavailable,rec.onerror,rec.onstop]});
+  await page.locator('#quickStop').click();
+  await page.waitForFunction(()=>!running&&stream.getTracks().every(t=>t.readyState==='ended')&&ctx.state==='closed');
+  await page.waitForFunction(()=>!$('quickStart').disabled,{},{timeout:8000});
+  assert.equal(await page.evaluate(()=>recordedBlob),null);
+  assert.match(await page.locator('#quickStatus').innerText(),/録音の終了処理に失敗/);
+  assert.equal(await page.locator('#quickCheck').isEnabled(),false);
+  assert.equal(await page.locator('#shareAudio').isEnabled(),false);
+  await page.evaluate(()=>{window.MediaRecorder=window.__nativeRecorder;});
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  await page.locator('#quickStart').click();await page.waitForFunction(()=>running);
+  const stale=await page.evaluate(()=>{const c=rec,id=sessionId;const [data,error,stop]=window.__lateCapture;data({data:new Blob(['stale'])});error();stop();return rec===c&&sessionId===id&&running&&!captureIssue});
+  assert.equal(stale,true);
+  await page.waitForTimeout(1400);await page.locator('#quickStop').click();
+  await page.waitForFunction(()=>!$('quickStart').disabled&&recordedBlob?.size>0);
+  assert.equal(await page.evaluate(()=>captureIssue),'');
+  await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
+  console.log('PASS native pause/stop fault, bounded no-event recovery, real input release, stale callbacks and subsequent valid capture');
   await page.evaluate(()=>{
    window.MediaRecorder=class {
     constructor(){this.mimeType='audio/webm';this.state='inactive'}

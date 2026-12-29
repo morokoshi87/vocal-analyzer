@@ -34,7 +34,7 @@ class Recorder{
 }
 const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm','setTimeout',script+`
 return {blocking:quickBlockingPlans,state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipTargetSnapshot,clipTargetPairStatus,quickPreviousText,quickRepeatReference,quickPrevious:()=>quickPrevious,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
-(doc,{addEventListener(k,f){(winListeners[k]??=[]).push(f)},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(blob){if(blob?.type==='application/json')downloaded=blob;return 'blob:mock'},revokeObjectURL(){}},()=>true,(f,ms)=>setTimeout(f,ms===30000?0:ms));
+(doc,{addEventListener(k,f){(winListeners[k]??=[]).push(f)},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(blob){if(blob?.type==='application/json')downloaded=blob;return 'blob:mock'},revokeObjectURL(){}},()=>true,(f,ms)=>setTimeout(f,ms===30000||ms===3000?0:ms));
 const hidden=()=>doc.body.classList.values.has('pitch-feedback-hidden');
 async function begin(mode){
  e('guideFeedback').value=mode;e('guideFeedback').change();
@@ -866,6 +866,46 @@ function checkReviewGraph(prefix,keepOpen=false){
   if(prefix==='quickPair')assert.equal(e('quickPairHistory').hidden,true);
   const msg=e((mode==='glide'?'quickGlide':prefix)+'SaveUnavailable');assert.equal(msg.hidden,false);assert.match(msg.textContent,/録音に問題があった/);
  }
+
+ // Recorder stop exceptions must not prevent release or keep the next
+ // attempt disabled. Received bytes remain only a residual recording;
+ // a late callback must not add audio to another session.
+ for(const [mode,prefix] of [['single','quick'],['interval','quickPair'],['glide','quickPair'],['periodic','quickPeriodic']]){
+  e('quickMode').value=mode;e('quickMode').change();
+  for(const id of ['planEnabled','intervalPlanEnabled','periodicPlanEnabled','glideRangePlanEnabled'])e(id).checked=false;
+  if(prefix==='quickPair'){e('quickPairNote1').value='A3';e('quickPairNote2').value='C4'}else if(prefix==='quickPeriodic')e('quickPeriodicNote').value='A3';else e('quickNote').value='A3';
+  for(const failure of ['throws-empty','throws-partial','throws-then-stop','paused','inactive','error','error-after-stop']){
+   const stored=JSON.stringify([...storage]),started=e(prefix+'Start').onclick();releaseMic();await started;
+   const cap=recorder,stopped=trackStops,context=clipContexts.at(-1);
+   const lateData=cap.ondataavailable,lateStop=cap.onstop,lateError=cap.onerror;
+   if(failure==='throws-partial')lateData({data:new Blob(['partial'])});
+   if(failure.startsWith('throws'))cap.stop=()=>{
+    if(failure==='throws-then-stop'){cap.state='inactive';queueMicrotask(()=>{lateData({data:new Blob(['final'])});lateStop()})}
+    throw Error('fixture stop failure');
+   };
+   if(failure==='error-after-stop')cap.stop=()=>{cap.state='inactive';queueMicrotask(()=>lateError())};
+   if(failure==='paused')cap.state='paused';
+   if(failure==='inactive'){cap.state='inactive';queueMicrotask(()=>{lateData({data:new Blob(['final'])});lateStop()})}
+   if(failure==='error'){cap.state='inactive';lateError();queueMicrotask(()=>{lateData({data:new Blob(['final'])});lateStop()})}
+   else e(prefix+'Stop').onclick();
+   assert.equal(trackStops,stopped+1);assert.equal(context.state,'closed');
+   await new Promise(resolve=>setTimeout(resolve,12));
+   assert.equal(rig.state().running,false);assert.equal(e(prefix+'Start').disabled,false);
+   assert.match(e(prefix+'Status').textContent,/録音/);assert.equal(JSON.stringify([...storage]),stored);
+   if(failure==='throws-empty'||failure==='error-after-stop'){
+    assert.equal(rig.currentBlob(),null);assert.equal(e(prefix+'Check').disabled,true);assert.equal(e('shareAudio').disabled,true);
+   }else{
+    assert.ok(rig.currentBlob());assert.equal(e(prefix+'Check').disabled,false);
+    await e(prefix+'Check').onclick();assert.match(e(prefix+'Outcome').textContent,/残った音声だけを調べました/);
+    assert.match(e((mode==='glide'?'quickGlide':prefix)+'SaveUnavailable').textContent,/録音に問題があった/);
+   }
+   const blob=rig.currentBlob(),session=rig.state().sessionId;
+   lateData({data:new Blob(['unrelated'])});lateError();lateStop();
+   assert.equal(rig.currentBlob(),blob);assert.equal(rig.state().sessionId,session);
+   assert.equal(JSON.stringify([...storage]),stored);
+  }
+ }
+ console.log('PASS stop failures, paused/inactive/error, residual/empty audio, late events and mic release in all four modes');
 
  // A new valid but interrupted-by-silence glide is held. Manual review
  // is navigation, not automatic scope selection, reanalysis or persistence.
