@@ -241,6 +241,14 @@ const server=http.createServer((req,res)=>{
    const status=await page.locator('#'+prefix+'ReviewGraphStatus').innerText();
    if(scopeCount)assert.match(status,/紫の帯.*測定成功とは限りません/);else assert.match(status,/帯はありません/);
    if(edgeCount)assert.match(status,/緑の枠.*端の高さ/);else assert.doesNotMatch(status,/緑の枠/);
+   const starts=page.locator('#'+prefix+'ReviewStarts'),optionCount=scopeCount||edgeCount||(prefix==='quickPeriodic'&&await page.locator('#quickPeriodicRangeWrap').isVisible()?await page.locator('#quickPeriodicRange option').count()-1:0);
+   assert.equal(await starts.isVisible(),optionCount>0);
+   if(optionCount){
+    assert.equal(await starts.locator('option').count(),optionCount+1);
+    assert.equal(await starts.isEnabled(),true);
+    const bounds=await starts.boundingBox();assert.ok(bounds.x>=-1&&bounds.x+bounds.width<=361);
+   }
+
    const pixel=await canvas.evaluate(c=>{const r=c.getBoundingClientRect(),a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
     let blue=0,purple=0,green=0;for(let i=0;i<a.length;i+=4){
      if(!a[i+3])continue;
@@ -276,6 +284,19 @@ const server=http.createServer((req,res)=>{
    const selected=+(duration*.35).toFixed(2);
    await slider.fill(String(selected));assert.equal(Number(await slider.inputValue()),selected);
    assert.equal(await page.locator('#audio').evaluate(a=>a.currentTime),ct);
+   // Choose the actual observed scope start using the shortcut. This
+   // must not seek the media or change the assessment.
+   const starts=page.locator('#'+prefix+'ReviewStarts');
+   if(await starts.isVisible()){
+    const values=await panel.evaluate(el=>quickReviewStartChoices(el.id.replace('ReviewGraph',''),el.quickGraph.result));
+    for(let i=0;i<values.length;i++){
+     await starts.selectOption(String(i));assert.equal(Number(await slider.inputValue()),values[i].position);
+     assert.match(await status.innerText(),new RegExp(values[i].position.toFixed(2).replace('.','\\.')+'秒'));
+     assert.equal(await page.locator('#audio').evaluate(a=>a.currentTime),ct);
+     assert.equal(await page.locator('#audio').evaluate(a=>a.paused),true);
+    }
+    await slider.fill(String(selected));assert.equal(Number(await slider.inputValue()),selected);
+   }
    if(play){
     await page.waitForFunction(()=>{const a=$('audio');return a.readyState>=1&&a.seekable.length>0});
     const supported=await page.evaluate(({p,t})=>quickAudioCanSeek($('audio'),t,url),{p:prefix,t:selected});
@@ -973,7 +994,17 @@ const server=http.createServer((req,res)=>{
    window.__multiBlob=recordedBlob;window.__multiFrames=offlineResult.frames;
    return {count:window.__syntheticCount,session:sessionId,frames:JSON.stringify(offlineResult.frames),meta:JSON.stringify(sessionMeta),history:JSON.stringify(localStorage)};
   });
+  const candidateStarts=page.locator('#quickPeriodicReviewStarts'),candidatePosition=await page.evaluate(()=>quickReviewStartChoices('quickPeriodic',quickPeriodicState)[1].position);
+  const currentAudioTime=await page.locator('#audio').evaluate(a=>a.currentTime);
+  await candidateStarts.selectOption('1');
+  assert.equal(Number(await page.locator('#quickPeriodicReviewSeek').inputValue()),candidatePosition);
+  assert.equal(await page.locator('#quickPeriodicRange').inputValue(),'');
+  assert.equal(await page.evaluate(()=>!!offlineResult.periodicCycleDetail),false);
+  assert.equal(await page.locator('#audio').evaluate(a=>a.currentTime),currentAudioTime);
+  assert.equal(await page.locator('#audio').evaluate(a=>a.paused),true);
+  assert.equal(await page.locator('#quickPeriodicHistory').isVisible(),false);
   await page.locator('#quickPeriodicRange').selectOption('0');
+  assert.equal(await page.locator('#quickPeriodicReviewStarts').isEnabled(),false);
   assert.equal(await page.locator('#quickPeriodicPreviousResult').isVisible(),false);
   assert.equal(await page.evaluate(()=>quickObservationPrevious),null);
   assert.equal(await page.locator('#quickPeriodicReviewGraph').evaluate(el=>el.open),false);assert.equal(await page.locator('#quickPeriodicReviewGraphStatus').textContent(),'');
@@ -1093,6 +1124,13 @@ const server=http.createServer((req,res)=>{
   assert.doesNotMatch(await page.locator('#quickPairPreviousResult').innerText(),/半音|中央80%/);
   const heldGlide=await page.locator('#quickPairResult').innerText();
   assert.match(heldGlide,/途中で音の高さを追えない.*はじめの0.3秒.*おわりの0.3秒.*前後の測れなかった部分.*途中の移動/s);await reviewGraph('quickPair',false,0,2);
+  await page.locator('#quickPairReviewGraph > summary').click();
+  const edgeStarts=page.locator('#quickPairReviewStarts'),edgeChoice=await page.evaluate(()=>quickReviewStartChoices('quickPair',quickPairState)[1]);
+  assert.match(await edgeStarts.locator('option').nth(2).innerText(),/端の参考範囲/);
+  await edgeStarts.selectOption('1');assert.equal(+await page.locator('#quickPairReviewSeek').inputValue(),edgeChoice.position);
+  assert.equal(await page.locator('#audio').evaluate(a=>a.paused),true);assert.equal(await page.locator('#quickGlideHistory').isVisible(),false);
+  await page.locator('#quickPairReviewGraph > summary').click();
+
   assert.doesNotMatch(heldGlide,/高さの変化：約|移動の時間：約|測定保留/);
   assert.equal(await page.locator('#quickPairScope').isVisible(),false);
   assert.equal(await page.locator('#quickPairHistory').isVisible(),false);

@@ -656,7 +656,7 @@ console.log('PASS optional quick live pitch: accepted coarse values only, curren
 // Result graphs do not interpolate through absent or recovered frames,
 // alter measurements, or pretend that a missing observation is a bad note.
 {
- const {draw,bands,seek,pointer}=new Function('midi','name','quickGlideEndpointWindows',between('function quickReviewBand(','function renderQuickReviewGraph(')+'\nreturn {draw:drawQuickReviewGraph,bands:quickReviewGraphBands,seek:quickReviewSeekPosition,pointer:quickReviewPointerTime};')(hz=>69+12*Math.log2(hz/440),n=>String(n),glideWindows);
+ const {draw,bands,seek,pointer,starts}=new Function('midi','name','quickGlideEndpointWindows','quickPeriodicOptions',between('function quickReviewBand(','function renderQuickReviewGraph(')+'\nreturn {draw:drawQuickReviewGraph,bands:quickReviewGraphBands,seek:quickReviewSeekPosition,pointer:quickReviewPointerTime,starts:quickReviewStartChoices};')(hz=>69+12*Math.log2(hz/440),n=>String(n),glideWindows,periodicOptions);
  const calls=[],graphContext=new Proxy({},{
   get(o,k){return o[k]??((...args)=>calls.push([k,o.strokeStyle,o.fillStyle,...args]))},
   set(o,k,v){o[k]=v;return true}
@@ -709,6 +709,27 @@ console.log('PASS optional quick live pitch: accepted coarse values only, curren
  assert.deepEqual(bands('quickPeriodic',pq),[pr]);
  assert.deepEqual(bands('quickPeriodic',{...pq,selection:{reason:'multiple'}}),[]);
  assert.deepEqual(bands('quickPeriodic',{...pq,snapshot:range(.02,.08)}),[]);
+ assert.deepEqual(starts('quick',{analysis:b,measurement:m}),[{position:.02,label:'調べた範囲の先頭（約 0.02秒）'}]);
+ assert.deepEqual(starts('quick',{analysis:b,measurement:{...m}}),[]);
+ assert.deepEqual(starts('quickPair',pair).map(v=>v.position),[.01,.05]);
+ assert.match(starts('quickPair',pair)[1].label,/2音目の範囲/);
+ assert.deepEqual(starts('quickPair',q).map(v=>v.position),[seek(gSel.range.start_s,g.duration)]);
+ const edgeQ={mode:'glide',analysis:ga,selection:gs,snapshot:null,endpoints:ge};
+ assert.deepEqual(starts('quickPair',edgeQ).map(v=>v.position),gapOnly.map(v=>seek(v.start_s,ga.duration)));
+ assert.ok(starts('quickPair',edgeQ).every(v=>/端の参考範囲/.test(v.label)));
+ assert.deepEqual(starts('quickPeriodic',pq).map(v=>v.position),[.01]);
+ const candidateQ={selection:{reason:'multiple'},analysis:{duration:5,periodicMotion:[
+  {start_s:2.7,end_s:4.1,rate_hz:7.5,depth_cent:45},{start_s:.2,end_s:1.8,rate_hz:4.5,depth_cent:60},
+  {start_s:4.5,end_s:6,rate_hz:4,depth_cent:60}
+ ]}};
+ const cBefore=JSON.stringify(candidateQ),choices=starts('quickPeriodic',candidateQ);
+ assert.deepEqual(choices.map(v=>v.position),[.2,2.7]);
+ assert.match(choices[0].label,/揺れ候補1/);assert.match(choices[1].label,/揺れ候補2/);
+ assert.equal(JSON.stringify(candidateQ),cBefore);
+ assert.deepEqual(starts('quickPeriodic',{...candidateQ,selection:{reason:'none'}}),[]);
+ assert.deepEqual(starts('quick',{analysis:{...a,targetPractice:{task:range(.09,.10)}},measurement:null}),[]);
+ console.log('PASS current review starts: exact scope and independent edge references, explicitly unselected original periodic candidates, no analysis mutation');
+
  console.log('PASS read-only simple review graph: whole recording, missing estimates break paths, recovered estimates distinct, no measurement mutation');
 }
 
