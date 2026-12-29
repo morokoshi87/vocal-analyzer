@@ -312,7 +312,7 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
  ].join('\n');
  const {parseNote}=require('./target-practice-probe.cjs');
  const midi=f=>69+12*Math.log2(f/440),name=m=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
- const h=new Function('name','midi','parseNote','PLAN_INTENTS',helpers+'\nreturn {groups:quickHistoryGroups,row:quickHistoryRow,goal:quickHistoryRepeatGoal}')(name,midi,parseNote,{direct:'音を合わせる'});
+ const h=new Function('name','midi','parseNote','PLAN_INTENTS',helpers+'\nreturn {groups:quickHistoryGroups,row:quickHistoryRow,goal:quickHistoryRepeatGoal,page:quickHistoryPage,day:quickHistorySavedDay}')(name,midi,parseNote,{direct:'音を合わせる'});
  const single=(id,date,estimator='config1')=>({id,saved_at:date,estimator,condition_key:'あ・3秒',plan_matched:true,measurement:{
   task:{target_hz:220,intent:'direct'},whole:{start_s:.2,end_s:2.8,status:'measured',signed_median_cent:-18,coverage_pct:100,recovered_s:0,wide_or_discontinuous:false,large_jump_count:0}}});
  const a=single('a','2026-12-27T00:00:00Z'),b=single('b','2026-12-28T00:00:00Z'),c=single('c','2026-12-29T00:00:00Z','config2');
@@ -326,6 +326,27 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
  assert.deepEqual(rows.map(r=>r.entries.map(e=>e.id)),[['c'],['b','a']]);
  assert.match(rows[0].label,/あ・3秒.*A3.*別の測定設定 1/);
  assert.match(rows[1].label,/別の測定設定 2/);
+ // Local saved dates, not the UTC substring or a claim about recording date.
+ const more=Array.from({length:12},(_,j)=>Object.freeze(single('d'+j,new Date(2026,11,j<5?29:28,12,59-j).toISOString())));
+ Object.freeze(more);
+ const original=JSON.stringify(more);
+ const all=h.page(more);assert.deepEqual(all.days,[{key:'2026/12/29',count:5},{key:'2026/12/28',count:7}]);
+ assert.deepEqual([all.page,all.pages,all.total,all.start,all.end],[0,3,12,0,5]);
+ assert.deepEqual(h.page(more,'',1).entries.map(e=>e.id),['d5','d6','d7','d8','d9']);
+ assert.deepEqual(h.page(more,'',2).entries.map(e=>e.id),['d10','d11']);
+ const oldDay=h.page(more,'2026/12/28',1);assert.deepEqual([oldDay.page,oldDay.total,oldDay.start,oldDay.end],[1,7,5,7]);
+ assert.deepEqual(oldDay.entries.map(e=>e.id),['d10','d11']);
+ assert.equal(h.page(more,'2026/12/28',99).page,1);
+ assert.equal(h.page(more,'2026/12/28',-2).page,0);
+ assert.equal(h.page(more,'2026/12/28',NaN).page,0);
+ const deleted=h.page(more.slice(0,5),'2026/12/28',1);
+ assert.equal(deleted.reset,true);assert.equal(deleted.day,'');assert.equal(deleted.page,0);
+ assert.equal(h.page([],'2026/12/28',1).total,0);
+ const midnight=new Date(2026,11,29,0,1);assert.equal(h.day(midnight.toISOString()),'2026/12/29');
+ assert.equal(h.day(new Date(midnight.getTime()-120000).toISOString()),'2026/12/28');
+ assert.throws(()=>h.day('bad'));
+ assert.equal(JSON.stringify(more),original);
+
  assert.match(h.row('single',a),/目標音より約 0.18 半音低い.*2.6秒/s);
  for(const change of [{coverage_pct:79},{recovered_s:.01},{wide_or_discontinuous:true},{large_jump_count:1},{signed_median_cent:600}]){
   const q={...a,measurement:{...a.measurement,whole:{...a.measurement.whole,...change}}};assert.match(h.row('single',q),/保留/);assert.doesNotMatch(h.row('single',q),/半音/);

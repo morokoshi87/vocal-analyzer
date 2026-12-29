@@ -138,6 +138,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.match(await page.locator('#quickNextText').innerText(),/同じ音をもう一度/);
   await page.locator('#quickFocus').selectOption('target:width');
   assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3.*(揺れ|十分に測れません)/s);
+  assert.match(await page.locator('#quickResult').innerText(),/測れた音の大部分|十分に測れません/);
   await page.locator('#quickHigher').click();
   assert.notEqual(await page.locator('#quickNote').inputValue(),'A3');
   assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3/);
@@ -559,6 +560,62 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#quickPreviousResult').isVisible(),false);
   await page.locator('#quickHistoryView > summary').click();
   assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/A3/);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-practice-history-v1')),savedSingleRaw);
+  // The user can browse a previous saved day and every page of the same
+  // exact group. Populate from an actual synthetic-recording save, never
+  // simulate measured values by editing them. Isolate a different estimator.
+  assert.equal(await page.locator('#quickHistoryDayWrap').isVisible(),false);
+  assert.equal(await page.locator('#quickHistoryPages').isVisible(),false);
+  const manyRaw=await page.evaluate(raw=>{
+   const doc=JSON.parse(raw),source=doc.entries[0],key='vocal-analyzer-practice-history-v1';
+   const make=(n,day,other=false)=>{
+    const e=structuredClone(source),t=e.measurement.task;
+    e.session_id='day-fixture-'+n;e.id=JSON.stringify([e.session_id,t.start_s,t.end_s]);
+    e.saved_at=new Date(2026,11,day,12,n).toISOString();
+    if(other){const estimator=JSON.parse(e.estimator);estimator[0]='other-test-estimator';e.estimator=JSON.stringify(estimator)}
+    return e;
+   };
+   doc.entries=[...Array.from({length:7},(_,i)=>make(i,28)),...Array.from({length:5},(_,i)=>make(i+7,29)),make(12,27,true)];
+   const next=JSON.stringify(doc);localStorage.setItem(key,next);refreshQuickHistoryView();return next;
+  },savedSingleRaw);
+  const savedMic=await page.evaluate(()=>window.__syntheticCount);
+  assert.equal(await page.locator('#quickHistoryDayWrap').isVisible(),true);
+  assert.equal(await page.locator('#quickHistoryDay option').count(),3);
+  assert.equal(await page.locator('#quickHistoryGroup option').count(),2);
+  assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/最近5件（全12件）/);
+  assert.equal(await page.locator('#quickHistoryViewEntries > p').count(),5);
+  for(const id of ['quickHistoryDay','quickHistoryPrev','quickHistoryNext']){
+   const bounds=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,width:window.innerWidth}));
+   assert.ok(bounds.left>=-1&&bounds.right<=bounds.width+1,id+' clipped: '+JSON.stringify(bounds));
+  }
+  await page.locator('#quickHistoryNext').click();
+  assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/6〜10件目（全12件）/);
+  await page.locator('#quickHistoryNext').click();
+  assert.equal(await page.locator('#quickHistoryNext').isDisabled(),true);
+  assert.equal(await page.locator('#quickHistoryViewEntries > p').count(),2);
+  await page.locator('#quickHistoryDay').selectOption('2026/12/28');
+  assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/2026\/12\/28 に保存した記録：1〜5件目（全7件）/);
+  await page.locator('#quickHistoryNext').click();
+  assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/6〜7件目（全7件）/);
+  await page.evaluate(()=>refreshQuickHistoryView());
+  assert.equal(await page.locator('#quickHistoryDay').inputValue(),'2026/12/28');
+  assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/6〜7件目/);
+  await page.locator('#quickHistoryPrev').click();
+  assert.equal(await page.locator('#quickHistoryPrev').isDisabled(),true);
+  const group=await page.locator('#quickHistoryGroup').inputValue();
+  const otherGroupKey=await page.locator('#quickHistoryGroup option').evaluateAll(opts=>opts.find(o=>!o.selected).value);
+  await page.locator('#quickHistoryGroup').selectOption(otherGroupKey);
+  assert.equal(await page.locator('#quickHistoryDayWrap').isVisible(),false);
+  assert.equal(await page.locator('#quickHistoryPages').isVisible(),false);
+  await page.locator('#quickHistoryGroup').selectOption(group);
+  assert.equal(await page.locator('#quickHistoryDay').inputValue(),'');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-practice-history-v1')),manyRaw);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),savedMic);
+  await page.locator('#quickHistoryDay').selectOption('2026/12/28');
+  await page.evaluate(raw=>{const doc=JSON.parse(raw);doc.entries=doc.entries.filter(e=>quickHistorySavedDay(e.saved_at)!=='2026/12/28');localStorage.setItem('vocal-analyzer-practice-history-v1',JSON.stringify(doc));refreshQuickHistoryView()},manyRaw);
+  assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/選んだ保存日の記録がなくなった/);
+  assert.equal(await page.locator('#quickHistoryDay').inputValue(),'');
+  await page.evaluate(raw=>{localStorage.setItem('vocal-analyzer-practice-history-v1',raw);refreshQuickHistoryView()},savedSingleRaw);
   assert.equal(await page.evaluate(()=>localStorage.getItem('vocal-analyzer-practice-history-v1')),savedSingleRaw);
   await page.locator('#quickHistoryKind').selectOption('interval');
   assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/A3 → E4/);
