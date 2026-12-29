@@ -404,11 +404,12 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
  between('function periodicHistoryGroups(','function periodicRepeatSummary('),
  between('function glideHistoryGroupKey(','function newGlideHistoryEntry('),
  between('function glideHistoryGroups(','function glideRepeatSummary('),
+ between('// BEGIN QUICK OBSERVATION HISTORY','// END QUICK OBSERVATION HISTORY'),
  between('// BEGIN QUICK HISTORY VIEW','// END QUICK HISTORY VIEW')
  ].join('\n');
  const {parseNote}=require('./target-practice-probe.cjs');
  const midi=f=>69+12*Math.log2(f/440),name=m=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
- const h=new Function('name','midi','parseNote','PLAN_INTENTS',helpers+'\nreturn {groups:quickHistoryGroups,row:quickHistoryRow,goal:quickHistoryRepeatGoal,page:quickHistoryPage,day:quickHistorySavedDay}')(name,midi,parseNote,{direct:'音を合わせる'});
+ const h=new Function('name','midi','parseNote','PLAN_INTENTS','const HISTORY_LIMIT=1000;\n'+between('function exactHistoryKeys(','function canonicalHistoryEntry(')+helpers+'\nreturn {groups:quickHistoryGroups,row:quickHistoryRow,goal:quickHistoryRepeatGoal,page:quickHistoryPage,day:quickHistorySavedDay,canonical:canonicalObservation,obsGroups:observationHistoryGroups,merge:mergeObservation,id:observationHistoryId}')(name,midi,parseNote,{direct:'音を合わせる'});
  const single=(id,date,estimator='config1')=>({id,saved_at:date,estimator,condition_key:'あ・3秒',plan_matched:true,measurement:{
   task:{target_hz:220,intent:'direct'},whole:{start_s:.2,end_s:2.8,status:'measured',signed_median_cent:-18,coverage_pct:100,recovered_s:0,wide_or_discontinuous:false,large_jump_count:0}}});
  const a=single('a','2026-12-27T00:00:00Z'),b=single('b','2026-12-28T00:00:00Z'),c=single('c','2026-12-29T00:00:00Z','config2');
@@ -464,6 +465,28 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
   assert.match(h.row('interval',e),/大きく違う.*比較・数値表示は保留/);assert.doesNotMatch(h.row('interval',e),/半音/);
  }
 
+ // The observation schema must not accept raw data, unsupported widths, malformed
+ // display conditions, or overlapping ranges. Identical names are distinct when
+ // estimator, reference note, or recorded display changes.
+ const w={start_s:0,end_s:2,guide_rate_hz:5};
+ const o={kind:'quick-periodic-observation-v1',id:h.id('session',w),session_id:'session',saved_at:'2026-12-29T00:00:00.000Z',
+  condition_key:'あ・2秒',estimator:JSON.stringify(['test',48000,480,.005]),note:'A3',display:'visible',simple_display:'visible',
+  window:w,crest:{count:8,support_pct:80,rate_hz:5,width_cent:100,fast_width:0},trough:{count:8,support_pct:80,rate_hz:5.1,width_cent:104,fast_width:0}};
+ assert.deepEqual(h.canonical(o),o);assert.match(h.row('periodic',o),/揺れの速さ.*揺れの幅.*選んだ揺れのみ/s);
+ const fast={...o,window:{...w,guide_rate_hz:7},crest:{...o.crest,count:12,support_pct:80,rate_hz:7.1,width_cent:null,fast_width:12},trough:{...o.trough,count:12,support_pct:80,rate_hz:7.2,width_cent:null,fast_width:12}};
+ assert.deepEqual(h.canonical(fast),fast);assert.match(h.row('periodic',fast),/幅は表示を保留/);
+ for(const bad of [{...o,audio:'data:private'}, {...o,display:'hidden'}, {...o,note:'invalid'}, {...o,id:'wrong'},
+  {...o,estimator:JSON.stringify(['test',48000,480,.0025])},{...o,crest:{...o.crest,count:2}},
+  {...o,crest:{...o.crest,support_pct:49}},{...o,crest:{...o.crest,width_cent:null}},
+  {...fast,crest:{...fast.crest,width_cent:123}},{...fast,crest:{...fast.crest,fast_width:0}}])assert.throws(()=>h.canonical(bad));
+ const other={...o,session_id:'second',id:h.id('second',w),estimator:JSON.stringify(['different',44100,441,.005])};
+ const groupRows=h.obsGroups([o,other]);assert.equal(groupRows.length,2);assert.notEqual(groupRows[0].label,groupRows[1].label);
+ const pack=entries=>({schema:'quick-periodic-observation-v1',entries});
+ assert.deepEqual(h.merge([o],pack([o,other])),{entries:[o,other],added:1,skipped:1});
+ assert.throws(()=>h.merge([o],pack([{...o,condition_key:'different'}])));
+ const overlap={start_s:1,end_s:3,guide_rate_hz:5};
+ assert.throws(()=>h.merge([o],pack([{...o,window:overlap,id:h.id('session',overlap)}])));
+ console.log('PASS observation schema: strict fields, both widths or neither, supported rate, exact range, distinct settings, merge conflicts');
  const p1={observed_complete_cycles:8,support_fraction:.8,rate_median_hz:5,extent_median_cent:112,recovered_cycle_count:0,lower_period_overlap_count:0,width_comparison_cycles:8};
  const per={id:'p1',saved_at:a.saved_at,condition_key:'揺れ',estimator:'config1',cycle_measurement:'cycle',range_measurement:'range',width_policy:{test:true},target:{rate_hz:{min:4,max:6},extent_cent:{min:100,max:150}},target_origin:'prospective_matched',window:{start_s:0,end_s:2,guide_rate_hz:5},crest_to_crest:p1,trough_to_trough:{...p1,rate_median_hz:5.1,extent_median_cent:114}};
  assert.match(h.groups('periodic',[per])[0].label,/4〜6回\/秒.*1〜1.5半音幅/);

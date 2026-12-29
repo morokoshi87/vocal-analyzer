@@ -577,10 +577,50 @@ async function end(){
  e('quickPeriodicDetails').onclick();assert.equal(e('advancedWorkspace').open,true);assert.equal(e('periodicContextPanel').open,true);assert.equal(e('periodicPlanEnabled').checked,false);
  assert.equal(JSON.stringify([...storage]),iStorage);
  assert.equal(JSON.stringify(rig.json()).includes('quickPeriodicState'),false);
+ // Observation history is independent of the five older goal-history stores.
+ const obsKey='vocal-analyzer-quick-periodic-observation-v1',priorObs=JSON.stringify([...storage]);
+ assert.equal(e('quickPeriodicHistory').hidden,false);assert.equal(e('quickPeriodicHistorySave').disabled,true);
+ e('quickPeriodicHistory').open=true;e('quickPeriodicHistoryCondition').value='あ・2秒';e('quickPeriodicHistoryCondition').oninput();
+ assert.equal(e('quickPeriodicHistorySave').disabled,false);
+ const beforeObservationAnalysis=JSON.stringify(rig.state().analysis);
+ e('quickPeriodicHistorySave').onclick();
+ assert.equal(e('quickPeriodicHistoryOpen').hidden,false);assert.equal(e('quickPeriodicHistoryOpen').scrolled,true);
+ assert.equal(e('quickPeriodicHistorySave').disabled,true);
+ const obs=JSON.parse(storage.get(obsKey));assert.equal(obs.entries.length,1);
+ const observed=obs.entries[0];assert.equal(observed.note,'A3');assert.equal(observed.session_id,rig.state().sessionId);
+ assert.ok(observed.crest.rate_hz>4&&observed.crest.rate_hz<5);assert.ok(observed.crest.width_cent>0);
+ assert.equal(JSON.stringify(rig.state().analysis),beforeObservationAnalysis);assert.equal(rig.currentBlob(),periodicBlob);assert.equal(mic,periodicMic);
+ assert.equal(JSON.stringify([...storage].filter(([k])=>k!==obsKey)),priorObs);
+ e('quickPeriodicHistoryOpen').onclick();assert.equal(e('quickHistoryKind').value,'periodic');
+ assert.match(e('quickHistoryGroup').children.find(c=>c.value===e('quickHistoryGroup').value).textContent,/観察記録（目標との比較なし）/);
+ assert.match(e('quickHistoryViewEntries').children[0].textContent,/揺れの速さ.*揺れの幅.*選んだ揺れのみ/s);
+ assert.equal(e('quickHistoryDetails').hidden,true);assert.equal(e('quickHistoryRepeatWrap').hidden,true);
+ // Export/restore conflict, malformed data, duplicate and deletion are explicit and confined.
+ e('quickObservationExport').onclick();assert.deepEqual(JSON.parse(await downloaded.text()),obs);
+ const obsFile=d=>({size:100,text:async()=>JSON.stringify(d)});
+ e('quickObservationFile').files=[obsFile(obs)];e('quickObservationFile').onchange();await e('quickObservationImport').onclick();
+ assert.match(e('quickObservationStatus').textContent,/0件追加、重複 1件/);
+ const invalid=JSON.parse(JSON.stringify(obs));invalid.entries[0].crest.width_cent=null;
+ e('quickObservationFile').files=[obsFile(invalid)];e('quickObservationFile').onchange();await e('quickObservationImport').onclick();
+ assert.match(e('quickObservationStatus').textContent,/復元できません/);assert.deepEqual(JSON.parse(storage.get(obsKey)),obs);
+ const obsConflict=JSON.parse(JSON.stringify(obs));obsConflict.entries[0].condition_key='違う条件';
+ e('quickObservationFile').files=[obsFile(obsConflict)];e('quickObservationFile').onchange();await e('quickObservationImport').onclick();
+ assert.match(e('quickObservationStatus').textContent,/復元できません/);assert.deepEqual(JSON.parse(storage.get(obsKey)),obs);
+ e('quickObservationDeleteEntry').value=observed.id;e('quickObservationDeleteEntry').onchange();e('quickObservationDelete').onclick();
+ assert.equal(JSON.parse(storage.get(obsKey)).entries.length,0);
+ e('quickObservationFile').files=[obsFile(obs)];e('quickObservationFile').onchange();await e('quickObservationImport').onclick();
+ assert.match(e('quickObservationStatus').textContent,/1件追加、重複 0件/);assert.deepEqual(JSON.parse(storage.get(obsKey)),obs);
+ assert.equal(JSON.stringify([...storage].filter(([k])=>k!==obsKey)),priorObs);
+ // Changing the old measurement invalidates saving, but does not remove history.
+ e('quickHistoryView').open=false;
+ e('cycleCandidate').value='';e('cycleCandidate').change();
+ assert.equal(e('quickPeriodicHistory').hidden,true);assert.deepEqual(JSON.parse(storage.get(obsKey)),obs);
+ storage.delete(obsKey);e('quickHistoryView').open=false;
+ console.log('PASS explicit periodic observation save, selected-range rate and width, isolated store, export/restore conflicts and deletion, stale invalidation');
  // No oscillation -> honest hold, never a claim that vibrato was absent.
  for(let i=0;i<pcm.length;i++)pcm[i]=.16*Math.sin(2*Math.PI*220*i/sr);
  const steadyPeriod=e('quickPeriodicStart').onclick();releaseMic();await steadyPeriod;await end();await e('quickPeriodicCheck').onclick();
- assert.match(e('quickPeriodicResult').textContent,/揺れがないとは限りません/);assert.equal(e('quickPeriodicScope').hidden,true);
+ assert.match(e('quickPeriodicResult').textContent,/揺れがないとは限りません/);assert.equal(e('quickPeriodicScope').hidden,true);assert.equal(e('quickPeriodicHistory').hidden,true);
  e('quickMode').value='single';e('quickMode').change();assert.equal(e('quickPeriodicPane').hidden,true);assert.equal(e('planEnabled').checked,false);assert.equal(e('quickCheck').disabled,true);
  // A separately selected advanced single target cannot be silently cleared
  // or treated as a vibrato goal.
