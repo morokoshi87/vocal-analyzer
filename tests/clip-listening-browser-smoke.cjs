@@ -14,6 +14,80 @@ const server=http.createServer((req,res)=>{
  else if(pathname==='/release-version.json'){releaseRequests++;res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({version:offeredRelease}))}
  else{res.writeHead(404);res.end()}
 });
+// Exercise the real decoder and analysis with longer, deterministic input
+// without waiting for 90 s of synthetic microphone capture. These fixtures
+// are isolated mathematical tones, not recordings of a person or a song.
+// The recording acquisition path is covered separately by native captures.
+async function longRecordingSmoke(browser,port){
+ const origin='http://127.0.0.1:'+port,context=await browser.newContext({viewport:{width:320,height:740},acceptDownloads:true});
+ try{
+  const page=await context.newPage(),errors=[],blocked=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():(blocked.push(r.request().url()),r.abort()));
+  await page.addInitScript(()=>{
+   const Native=window.AudioContext;window.__durationStarts=[];
+   window.AudioContext=class extends Native{
+    createBufferSource(){
+     const n=super.createBufferSource(),start=n.start.bind(n);
+     n.start=(...args)=>{window.__durationStarts.push(args);return start(...args)};return n
+    }
+   }
+  });
+  for(const seconds of [30,60]){
+   await page.goto(origin+'/');await page.locator('#advancedWorkspace > summary').click();
+   const input=await page.evaluate(seconds=>{
+    const sr=48000,n=sr*seconds,bytes=new ArrayBuffer(44+n*2),v=new DataView(bytes);
+    const four=(at,s)=>{for(let i=0;i<s.length;i++)v.setUint8(at+i,s.charCodeAt(i))};
+    four(0,'RIFF');v.setUint32(4,36+n*2,true);four(8,'WAVE');four(12,'fmt ');v.setUint32(16,16,true);
+    v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);
+    v.setUint16(32,2,true);v.setUint16(34,16,true);four(36,'data');v.setUint32(40,n*2,true);
+    let phase=0;
+    for(let i=0;i<n;i++){
+     const t=i/sr,b=t%5,hz=220*2**(b>=2&&b<4?35*Math.sin(2*Math.PI*5*t)/1200:0);
+     phase+=2*Math.PI*hz/sr;const a=b<4?Math.max(0,Math.min(1,b/.03,(4-b)/.03))*.15:0;
+     v.setInt16(44+2*i,Math.round(32767*a*(Math.sin(phase)+.25*Math.sin(2*phase))),true);
+    }
+    // Inject only the byte fixture at the completed-recording boundary.
+    // Decode, high-density analysis, graph, export and playback are real.
+    recordedBlob=new Blob([bytes],{type:'audio/wav'});window.__durationOriginal=recordedBlob;
+    sessionId='duration-fixture-'+seconds;sessionMeta={sampleRate:sr};captureIssue='';
+    url=URL.createObjectURL(recordedBlob);$('audio').src=url;
+    return {size:recordedBlob.size,session:sessionId};
+   },seconds);
+   const start=Date.now();
+   await page.locator('#offlineRun').click();
+   await page.waitForFunction(()=>!$('offlineRun').disabled&&offlineResult&&$('offlineStatus').textContent.startsWith('完了'),{},{timeout:90000});
+   const analyzeMs=Date.now()-start;
+   const stats=await page.evaluate(()=>({duration:offlineResult.duration,frames:offlineResult.frames.length,detected:offlineResult.frames.filter(p=>Number.isFinite(p.f)&&p.f>0).length,
+    periodic:offlineResult.periodicMotion.length,reported:offlineResult.inputSupport.frame_count,bytes:recordedBlob.size,original:recordedBlob===window.__durationOriginal,
+    session:sessionId,issues:!!captureIssue,storage:localStorage.length}));
+   assert.ok(Math.abs(stats.duration-seconds)<.01);
+   assert.ok(Math.abs(stats.frames-seconds*100)<=1);assert.equal(stats.reported,stats.frames);
+   assert.ok(stats.detected/stats.frames>.70&&stats.detected/stats.frames<.90); // fixture sanity, not a singing-quality criterion
+   assert.equal(stats.bytes,input.size);assert.equal(stats.session,input.session);assert.equal(stats.original,true);assert.equal(stats.issues,false);assert.equal(stats.storage,0);
+   // Move the real detail graph to the last 3 s and listen to a manually
+   // selected 1.5 s section near the end, not the first samples.
+   await page.locator('#detailZoom').selectOption('3');
+   await page.locator('#detailPosition').evaluate((el,s)=>{el.value=String(s-3);el.dispatchEvent(new Event('input',{bubbles:true}))},seconds);
+   const view=await page.evaluate(()=>({start:detailStart,span:detailSpan,position:Number($('detailPosition').value),text:$('detailStats').textContent,bounds:$('offlineGraph').getBoundingClientRect().toJSON()}));
+   assert.ok(Math.abs(view.start-(seconds-3))<.03);assert.equal(view.span,3);assert.ok(Math.abs(view.position-(seconds-3))<.03);
+   assert.match(view.text,/秒.*検出/);assert.ok(view.bounds.left>=-1&&view.bounds.right<=321);
+   await page.locator('#clipListeningPanel > summary').click();
+   await page.locator('#clipStart').fill(String(seconds-2.5));await page.locator('#clipEnd').fill(String(seconds-1));
+   await page.locator('#clipPlay').click();await page.waitForFunction(()=>!!clipState?.nodes.length,{},{timeout:15000});
+   const audible=await page.evaluate(()=>({start:window.__durationStarts.at(-1),original:clipState.audio===window.__durationOriginal,source:clipState.source}));
+   assert.ok(Math.abs(audible.start[1]-(seconds-2.5))<1e-6);assert.ok(Math.abs(audible.start[2]-1.5)<1e-6);assert.equal(audible.original,true);assert.equal(audible.source,'current');
+   await page.waitForFunction(()=>!clipState,{},{timeout:10000});
+   const dl=page.waitForEvent('download');await page.locator('#offlineSave').click();
+   const exported=JSON.parse(fs.readFileSync(await(await dl).path(),'utf8'));
+   assert.equal(exported.frames.length,stats.frames);assert.equal(exported.duration,stats.duration);assert.equal(exported.inputSupport.frame_count,stats.frames);assert.equal(Object.hasOwn(exported,'captureIssue'),false);
+   const after=await page.evaluate(()=>({same:recordedBlob===window.__durationOriginal,frames:offlineResult.frames.length,session:sessionId,storage:localStorage.length,exported:JSON.parse(jsonText()).offlineAnalysis.frames.length}));
+   assert.deepEqual(after,{same:true,frames:stats.frames,session:input.session,storage:0,exported:stats.frames});
+   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
+   console.log('PASS long recording decode/analysis/last-window playback/export',JSON.stringify({seconds,analyzeMs,...stats,playFrom:audible.start[1],playDuration:audible.start[2],viewport:320}));
+  }
+ }finally{await context.close()}
+}
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const port=server.address().port,browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'})});let ctx,restoredContext;
@@ -2006,6 +2080,7 @@ const server=http.createServer((req,res)=>{
    console.log('PASS local offline reviewer browser: separate stages, WAV loading, incomplete response rejection, JSON download and mobile width');
   }finally{await reviewContext.close();fs.rmSync(dir,{recursive:true,force:true})}
 
+  await longRecordingSmoke(browser,port);
   console.log('PASS actual local Chromium MediaRecorder, decode, Web Audio source playback/finish, repeats, cancellation, no storage or external access');
   console.log('source starts',all.length, 'stops',await page.evaluate(()=>window.__testStops));
  }finally{if(restoredContext)await restoredContext.close();if(ctx)await ctx.close();await browser.close();server.close()}
