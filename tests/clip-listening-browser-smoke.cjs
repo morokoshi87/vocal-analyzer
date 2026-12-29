@@ -88,6 +88,34 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#start').isVisible(),false);
   assert.equal(await page.locator('#quickStart').isVisible(),true);
   assert.equal(await page.locator('#quickMic').isVisible(),false);
+  // Two conflicting advanced goals: only an explicit tap may disable the
+  // indicated checkbox, keeping the input values and the other goal.
+  assert.equal(await page.locator('#quickGoalConflictPanel').isVisible(),false);
+  await page.locator('#advancedWorkspace > summary').click();
+  const priorPlanNote=await page.locator('#planNote').inputValue(),priorPlanIntent=await page.locator('#planIntent').inputValue();
+  await page.locator('#planNote').fill('D4');await page.locator('#planIntent').selectOption('vibrato');await page.locator('#planEnabled').check();
+  if(!await page.locator('#intervalPracticePanel').evaluate(el=>el.open))await page.locator('#intervalPracticePanel > summary').click();
+  const priorIntervalNote=await page.locator('#intervalNote1').inputValue();
+  await page.locator('#intervalNote1').fill('B3');await page.locator('#intervalPlanEnabled').check();
+  await page.locator('#advancedWorkspace > summary').click();
+  assert.equal(await page.locator('#quickGoalConflictPanel').isVisible(),true);
+  assert.match(await page.locator('#quickGoalConflictText').innerText(),/単音目標.*2音の目標/);
+  assert.equal(await page.locator('#planEnabled').isChecked(),true);assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),true);
+  const conflictBox=await page.locator('#quickGoalDisable').boundingBox();assert.ok(conflictBox.x>=-1&&conflictBox.x+conflictBox.width<=361);
+  await page.locator('#quickGoalDisable').click();assert.equal(await page.locator('#planEnabled').isChecked(),false);
+  assert.equal(await page.locator('#planNote').inputValue(),'D4');assert.equal(await page.locator('#planIntent').inputValue(),'vibrato');
+  assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),true);
+  assert.match(await page.locator('#quickGoalDisable').innerText(),/2音の目標/);
+  await page.locator('#quickGoalDisable').click();
+  assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#intervalNote1').inputValue(),'B3');
+  assert.equal(await page.locator('#quickGoalConflictPanel').isVisible(),false);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),0);assert.equal(await page.evaluate(()=>localStorage.length),0);
+  await page.locator('#advancedWorkspace > summary').click();
+  await page.locator('#planNote').fill(priorPlanNote);await page.locator('#planIntent').selectOption(priorPlanIntent);
+  await page.locator('#intervalNote1').fill(priorIntervalNote);
+  await page.locator('#advancedWorkspace > summary').click();
+  console.log('PASS explicit one-at-a-time conflict resolution, mobile controls, values retained, no recording or storage');
+
   // Local whole-recording playback uses the same visible button to stop.
   async function playbackToggle(id){
    const before=await page.evaluate(()=>window.__syntheticCount);

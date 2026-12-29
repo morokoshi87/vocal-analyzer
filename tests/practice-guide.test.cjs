@@ -6,7 +6,7 @@ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'),script
 const ctx=new Proxy({}, {get(o,k){return o[k]??(()=>{})},set(o,k,v){o[k]=v;return true}});
 let downloaded=null,downloadName=null,writeFailure=false,readFailure=false;
 const el=id=>({id,value:'',disabled:false,checked:false,textContent:'',innerHTML:'',style:{},children:[],files:[],width:800,height:300,clientWidth:800,clientHeight:300,
- listeners:{},addEventListener(k,f){(this.listeners[k]??=[]).push(f)},removeEventListener(){},change(){this.onchange?.();for(const f of this.listeners.change??[])f()},
+ listeners:{},addEventListener(k,f){(this.listeners[k]??=[]).push(f)},removeEventListener(){},dispatchEvent(ev){if(ev.type==='change')this.change()},change(){this.onchange?.();for(const f of this.listeners.change??[])f()},
  getContext:()=>ctx,getBoundingClientRect:()=>({width:800,height:300,left:0,top:0}),replaceChildren(){this.children=[];this.value=''},append(...items){this.children.push(...items);if(this.children.length===1&&items[0].value)this.value=items[0].value},appendChild(e){this.append(e)},
  setAttribute(){},removeAttribute(){},click(){if(this.download)downloadName=this.download},remove(){},pause(){},load(){},scrollIntoView(){this.scrolled=true},classList:{values:new Set(),toggle(k,v){if(v)this.values.add(k);else this.values.delete(k)},add(){},remove(){}}});
 const ids=[...html.matchAll(/id="([^"]+)"/g)].map(m=>m[1]),els=new Map(ids.map(id=>[id,el(id)])),e=id=>{assert.ok(els.has(id),'unknown ID '+id);return els.get(id)};
@@ -33,7 +33,7 @@ class Recorder{
  stop(){this.state='inactive';this.ondataavailable({data:new Blob(emptyCapture?[]:['mock'])});queueMicrotask(()=>this.onstop())}
 }
 const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm','setTimeout',script+`
-return {state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipTargetSnapshot,clipTargetPairStatus,quickPreviousText,quickRepeatReference,quickPrevious:()=>quickPrevious,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
+return {blocking:quickBlockingPlans,state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipTargetSnapshot,clipTargetPairStatus,quickPreviousText,quickRepeatReference,quickPrevious:()=>quickPrevious,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
 (doc,{addEventListener(k,f){(winListeners[k]??=[]).push(f)},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(blob){if(blob?.type==='application/json')downloaded=blob;return 'blob:mock'},revokeObjectURL(){}},()=>true,(f,ms)=>setTimeout(f,ms===30000?0:ms));
 const hidden=()=>doc.body.classList.values.has('pitch-feedback-hidden');
 async function begin(mode){
@@ -51,6 +51,18 @@ async function end(){
 }
 (async()=>{
  assert.equal(e('guideReview').disabled,true);assert.equal(e('guideAnalyze').disabled,true);assert.equal(mic,0);
+ // The shared conflict policy exactly preserves all existing start guards.
+ const flags=['planEnabled','intervalPlanEnabled','periodicPlanEnabled','glideRangePlanEnabled'],intents=['direct','steady','vibrato','scoop','fall','unspecified'];
+ const oldFlags=flags.map(k=>e(k).checked),oldIntent=e('planIntent').value;
+ for(let bits=0;bits<16;bits++)for(const intent of intents)for(const mode of ['single','interval','periodic','glide']){
+  for(let j=0;j<4;j++)e(flags[j]).checked=!!(bits&(1<<j));e('planIntent').value=intent;
+  const active=flags.filter(id=>e(id).checked),old=mode==='glide'?active.length>0:mode==='interval'?active.some(id=>id!=='intervalPlanEnabled'):
+   active.some(id=>id!=='planEnabled')||e('planEnabled').checked&&(mode==='periodic'?intent!=='vibrato':!['direct','steady'].includes(intent));
+  assert.equal(!!rig.blocking(mode).length,old);assert.deepEqual(flags.filter(id=>e(id).checked),active);assert.equal(e('planIntent').value,intent);
+ }
+ flags.forEach((id,i)=>e(id).checked=oldFlags[i]);e('planIntent').value=oldIntent;
+ console.log('PASS 384 old/new conflict guard decisions identical');
+
  e('intervalPlanEnabled').checked=true;e('guidePrepare').onclick();assert.equal(e('planEnabled').checked,false);assert.equal(e('intervalPlanEnabled').checked,true);assert.match(e('guideStatus').textContent,/2音の目標/);
  e('intervalPlanEnabled').checked=false;e('periodicPlanEnabled').checked=true;e('glideRangePlanEnabled').checked=true;e('guidePrepare').onclick();assert.match(e('guideStatus').textContent,/周期変動の目標.*音程移動の目標/);
  e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;e('planNote').value='bad';e('guidePrepare').onclick();assert.equal(e('planEnabled').checked,false);
@@ -420,7 +432,11 @@ async function end(){
  // and local-only data. It refuses to silently clear other exercises.
  e('intervalPlanEnabled').checked=true;e('quickNote').value='A3';await e('quickStart').onclick();
  assert.equal(e('intervalPlanEnabled').checked,true);assert.match(e('quickStatus').textContent,/別の練習目標/);
- e('intervalPlanEnabled').checked=false;e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;
+ e('intervalPlanEnabled').change();
+ assert.equal(e('quickGoalConflictPanel').hidden,false);assert.match(e('quickGoalDisable').textContent,/2音の目標/);
+ const priorIntervalNote=e('intervalNote1').value,goalConflictMic=mic; e('quickGoalDisable').onclick();
+ assert.equal(e('intervalPlanEnabled').checked,false);assert.equal(e('intervalNote1').value,priorIntervalNote);assert.equal(mic,goalConflictMic);
+ e('periodicPlanEnabled').checked=false;e('glideRangePlanEnabled').checked=false;
  e('quickLower').onclick();assert.equal(e('quickNote').value,'G#3');e('quickHigher').onclick();assert.equal(e('quickNote').value,'A3');
  for(let i=0;i<pcm.length;i++)pcm[i]=.16*Math.sin(2*Math.PI*220*i/sr);
  e('quickFocus').value='target:center';e('guideFeedback').value='visible';now=0;
