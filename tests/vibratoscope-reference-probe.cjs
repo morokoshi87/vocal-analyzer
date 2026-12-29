@@ -91,10 +91,12 @@ function real(a,b,f2){
  return {cases,recordings};
 }
 function run(args){
- if(args.length!==1&&args.length!==4)throw Error('Usage: reference-source-dir [VQS S1–4 dir VQS S5–8 dir F2 dir]');
+ let version='2.1.1';
+ if(args[0]==='--reference-2.2'){version='2.2.0';args=args.slice(1)}
+ if(args.length!==1&&args.length!==4)throw Error('Usage: [--reference-2.2] reference-source-dir [VQS S1–4 dir VQS S5–8 dir F2 dir]');
  const data={cases:synthetic(),recordings:{}};
  if(args.length===4){const r=real(...args.slice(1));data.cases.push(...r.cases);data.recordings=r.recordings;}
- const proc=spawnSync('python',[path.join(__dirname,'vibratoscope-reference-compare.py'),path.resolve(args[0])],{
+ const proc=spawnSync('python',[path.join(__dirname,'vibratoscope-reference-compare.py'),path.resolve(args[0]),version],{
   input:JSON.stringify(data),encoding:'utf8',timeout:120000,maxBuffer:8*1024*1024
  });
  if(proc.status!==0)throw Error(proc.stderr||'Python comparison did not complete');

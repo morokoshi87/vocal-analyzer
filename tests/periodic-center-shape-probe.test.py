@@ -43,6 +43,15 @@ assert v.strict_pairs(v.mutual([a],[c],.04),5) == [(a,c)]
 assert v.mutual([a],[other],.04) == []
 assert v.mutual([a,c],[a],.04) == [(a,a)]
 assert v.stats([]) is None and v.stats([1,2,3])['mae'] == 2
+assert v.reference_version("2.1.1")[0] == v.FILES
+assert v.reference_version("2.2.0")[0]["LICENSE"] == v.FILES["LICENSE"]
+assert v.reference_version("2.2.0")[0]["cycle_model.py"] != v.FILES["cycle_model.py"]
+assert v.reference_version("2.2.0")[1] == "f4fcd15cd87a48d0e5e4852d78e1e0bd7160d9df"
+try:
+    v.reference_version("main")
+    raise AssertionError("Unpinned reference version accepted")
+except ValueError:
+    pass
 print('PASS independent periodic comparison: same-anchor mutual match, strict endpoints, no duplicate pairs, missing aggregate')
 
 # The paired comparison keeps unavailable reference windows distinct from
