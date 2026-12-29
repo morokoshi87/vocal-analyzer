@@ -33,7 +33,7 @@ class Recorder{
  stop(){this.state='inactive';this.ondataavailable({data:new Blob(emptyCapture?[]:['mock'])});queueMicrotask(()=>this.onstop())}
 }
 const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm','setTimeout',script+`
-return {captureTestIssue(v){captureIssue=v;refreshPracticePlanControls();if(typeof refreshCaptureWarnings==='function')refreshCaptureWarnings()},blocking:quickBlockingPlans,state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipTargetSnapshot,clipTargetPairStatus,quickPreviousText,quickRepeatReference,quickPrevious:()=>quickPrevious,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
+return {offerTestUpdate(v){availableRelease=v;renderReleaseUpdate()},captureTestIssue(v){captureIssue=v;refreshPracticePlanControls();if(typeof refreshCaptureWarnings==='function')refreshCaptureWarnings()},blocking:quickBlockingPlans,state(){return {running,sessionId,sessionMeta,mode:recordedPitchDisplayMode,points:JSON.parse(JSON.stringify(points)),analysis:offlineResult}},tick,report(){return {...rangePracticeReport}},json(){return JSON.parse(jsonText())},backup:historyBackupSnapshot,validateBackup:historyBackupValidate,restoreBackup:historyBackupRestore,summaryBackup:historyBackupSummary,kinds:HISTORY_BACKUP_KINDS,makeTarget:newHistoryEntry,makeInterval:newIntervalHistoryEntry,makePeriodic:newPeriodicHistoryEntry,makeGlide:newGlideHistoryEntry,clipRange,clipSchedule,clipTargetSnapshot,clipTargetPairStatus,quickPreviousText,quickRepeatReference,quickPrevious:()=>quickPrevious,clipCurrent:()=>clipState,clipReference:()=>clipReference,currentBlob:()=>recordedBlob,selectClip:setClipRange,seekAnalysisEvent};`)
 (doc,{addEventListener(k,f){(winListeners[k]??=[]).push(f)},devicePixelRatio:1,AudioContext:AC,MediaRecorder:Recorder},{protocol:'https:'},nav,localStorage,true,1,{now:()=>now},()=>1,()=>{},{warn(){},error(){},log(){}},TextEncoder,AC,Recorder,{createObjectURL(blob){if(blob?.type==='application/json')downloaded=blob;return 'blob:mock'},revokeObjectURL(){}},()=>true,(f,ms)=>setTimeout(f,ms===30000||ms===3000?0:ms));
 const hidden=()=>doc.body.classList.values.has('pitch-feedback-hidden');
 async function begin(mode){
@@ -574,7 +574,14 @@ function checkReviewGraph(prefix,keepOpen=false){
  assert.equal(e('quickMode').disabled,true);assert.equal(rig.state().sessionMeta.intervalPracticePlan.first_note,'A3');
  assert.equal(rig.state().sessionMeta.intervalPracticePlan.second_note,'E4');
  assert.ok(!rig.state().sessionMeta.practicePlan);
- await end();await e('quickPairCheck').onclick();
+ await end();
+ // A release notice must recover after the outer (simple) check ends,
+ // not only after the inner offlineRun finishes.
+ rig.offerTestUpdate('0.3.999');assert.equal(e('releaseUpdateButton').disabled,false);
+ const intervalCheck=e('quickPairCheck').onclick();assert.equal(e('releaseUpdateButton').disabled,true);
+ await intervalCheck;assert.equal(e('releaseUpdateButton').disabled,false,'interval result must re-enable explicit update');
+ assert.match(e('releaseUpdateText').textContent,/今すぐ更新しなくても練習/);
+ rig.offerTestUpdate(null);
  assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);checkReviewGraph('quickPair',true);
  assert.match(e('quickPairScope').textContent,/実際に2つの音/);assert.match(e('quickPairNextText').textContent,/同じ2音/);assert.equal(e('quickPairListen').hidden,true);assert.equal(e('quickPairReviewListen').hidden,false);
  const oldPair=rig.currentBlob(),oldPairSession=rig.state().sessionId,oldPairMic=mic;
@@ -582,6 +589,11 @@ function checkReviewGraph(prefix,keepOpen=false){
  assert.ok(!rig.state().analysis.targetIntervalPractice);assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairReviewGraph').hidden,true);assert.equal(e('quickPairReviewGraph').open,false);
  assert.equal(e('quickPairHistorySave').disabled,true);assert.equal(e('quickPairListen').hidden,false);assert.match(e('quickPairStatus').textContent,/詳しい画面で測定条件を変更.*結果を見る/);
  e('intervalAnalyze').onclick();assert.equal(e('quickPairResultPanel').hidden,true);
+ rig.offerTestUpdate('0.3.999');decodeFailure=true;
+ const failedIntervalCheck=e('quickPairCheck').onclick();assert.equal(e('releaseUpdateButton').disabled,true);
+ await failedIntervalCheck;decodeFailure=false;assert.equal(e('releaseUpdateButton').disabled,false,'failed check must also release the update control');
+ assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(rig.currentBlob(),oldPair);
+ rig.offerTestUpdate(null);
  await e('quickPairCheck').onclick();assert.equal(e('quickPairResultPanel').hidden,false);
  assert.equal(rig.currentBlob(),oldPair);assert.equal(rig.state().sessionId,oldPairSession);assert.equal(mic,oldPairMic);assert.equal(JSON.stringify([...storage]),iStorage);
  const pairMic=mic,pairBlob=rig.currentBlob();
@@ -699,7 +711,10 @@ function checkReviewGraph(prefix,keepOpen=false){
  let phaseGlide=0;for(let i=0;i<pcm.length;i++){const t=i/sr,f=220*2**(300*Math.max(0,Math.min(1,(t-.6)/.65))/1200);phaseGlide+=2*Math.PI*f/sr;pcm[i]=t>.1&&t<1.9?.16*Math.sin(phaseGlide):0;}
  const gStart=e('quickPairStart').onclick();releaseMic();await gStart;assert.equal(e('quickMode').disabled,true);
  assert.ok(!rig.state().sessionMeta.practicePlan&&!rig.state().sessionMeta.intervalPracticePlan&&!rig.state().sessionMeta.glidePracticePlan);
- await end();await e('quickPairCheck').onclick();
+ await end();rig.offerTestUpdate('0.3.999');
+ const glideCheck=e('quickPairCheck').onclick();assert.equal(e('releaseUpdateButton').disabled,true);
+ await glideCheck;assert.equal(e('releaseUpdateButton').disabled,false,'glide result must re-enable explicit update');
+ rig.offerTestUpdate(null);
  assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/録音時の見本音：A3 → C4.*半音上がりました/s);checkReviewGraph('quickPair');
  assert.match(e('quickPairScope').textContent,/前後の測れなかった部分/);assert.match(e('quickPairNextText').textContent,/録音を聞く.*意図して高さ/s);assert.match(e('quickPairResult').textContent,/端の高さ（参考）/);assert.ok(!rig.state().analysis.glideObservation);
  const beforeGlideRepeat=mic,glideBlob=rig.currentBlob();

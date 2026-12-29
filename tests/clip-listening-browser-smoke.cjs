@@ -967,8 +967,16 @@ async function driveIdentitySmoke(browser,port){
   await liveGraphHasPitch('quickPair');
   await page.locator('#quickPairStop').click();assert.equal(await page.locator('#quickPairMic').isVisible(),false);await liveStopped('quickPair');
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
+  offeredRelease=nextRelease;await page.evaluate(()=>checkReleaseVersion(true));
+  assert.equal(await page.locator('#releaseUpdateButton').isEnabled(),true);
+  // Keep the new version notice present across a real two-note analysis.
+  // The user need not change focus or switch exercises to update afterward.
   await page.locator('#quickPairCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
+  assert.equal(await page.locator('#releaseUpdateButton').isEnabled(),true);
+  assert.match(await page.locator('#releaseUpdateText').innerText(),/今すぐ更新しなくても練習/);
+  offeredRelease=currentRelease;await page.evaluate(()=>checkReleaseVersion(true));
+  assert.equal(await page.locator('#releaseUpdatePanel').isVisible(),false);
   assert.match(await page.locator('#quickPairResult').innerText(),/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
   assert.match(await page.locator('#quickPairScope').innerText(),/実際に2つの音/);
   assert.match(await page.locator('#quickPairNextText').innerText(),/同じ2音/);assert.equal(await page.locator('#quickPairListen').isVisible(),false);assert.equal(await page.locator('#quickPairReviewListen').isVisible(),true);
@@ -1343,7 +1351,13 @@ async function driveIdentitySmoke(browser,port){
   await liveGraphHasPitch('quickPair');
   await page.locator('#quickPairStop').click();assert.equal(await page.locator('#quickPairMic').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
+  offeredRelease=nextRelease;await page.evaluate(()=>checkReleaseVersion(true));
+  assert.equal(await page.locator('#releaseUpdateButton').isEnabled(),true);
   await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
+  assert.equal(await page.locator('#releaseUpdateButton').isEnabled(),true);
+  offeredRelease=currentRelease;await page.evaluate(()=>checkReleaseVersion(true));
+  assert.equal(await page.locator('#releaseUpdatePanel').isVisible(),false);
+  console.log('PASS explicit update button recovers after interval and glide analysis without changing exercise');
   assert.match(await page.locator('#quickPairResult').innerText(),/録音時の見本音：A3 → C4.*半音上がりました.*中央80%/s);await reviewGraph('quickPair',false,1,2);await graphSeek('quickPair',{play:true});
   await page.locator('#quickPairNote1').fill('G3');await page.locator('#quickPairNote2').fill('B3');
   await recordedTones('quickPair',[['A3',220],['C4',261.6255653]]);
