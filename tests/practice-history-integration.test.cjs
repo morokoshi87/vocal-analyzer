@@ -61,7 +61,7 @@ const ids=['historySave','historySaveStatus','historyCondition','historyStatus',
 const el=Object.fromEntries(ids.map(id=>[id,element()]));el.historyPhase.value='middle';el.historyCondition.value='same';
 const uiStore={...storage,raw:null};let exported,allowed=false;
 const h=new Function('$','document','window','localStorage','confirm','download','txt','midi','name',
-  'let offlineResult=null,sessionId="",running=false;const PLAN_INTENTS={steady:"ロングトーン"};function octaveOverlap(){return []}'+core+slice('PRACTICE HISTORY UI')+`
+  'let offlineResult=null,sessionId="",running=false,captureIssue="";const PLAN_INTENTS={steady:"ロングトーン"};function octaveOverlap(){return []}'+core+slice('PRACTICE HISTORY UI')+`
 return {set(r,id){offlineResult=r;sessionId=id;refreshHistorySave()},refreshHistory,saveHistory,deleteHistory};`)
 (id=>el[id],{createElement:element},{addEventListener(){}},uiStore,()=>allowed,(data)=>{exported=data},s=>s,
   f=>69+12*Math.log2(f/440),()=> 'A3');

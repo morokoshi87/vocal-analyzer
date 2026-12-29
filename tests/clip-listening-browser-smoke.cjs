@@ -1429,6 +1429,37 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#quickRepeat').isVisible(),false);
   await playbackToggle('quickReviewListen');
   assert.match(await page.locator('#quickStatus').innerText(),/途中で終了/);
+  // The residual recording remains manually analyzable and playable in the
+  // advanced workspace, but cannot enter normal measurement history/A-B.
+  await page.evaluate(()=>{$('advancedWorkspace').open=true});
+  assert.equal(await page.locator('#captureWarning').isVisible(),true);
+  assert.match(await page.locator('#captureWarning').innerText(),/途中で終了/);
+  await page.evaluate(()=>{
+   $('targetNote').value='A3';$('targetIntent').value='steady';
+   $('targetStart').value='.4';$('targetEnd').value='1.4';$('targetAnalyze').onclick();
+   $('historyCondition').value='interrupted-fixture';$('targetClipCompare').onclick();
+  });
+  assert.ok(await page.evaluate(()=>!!offlineResult.targetPractice));
+  assert.equal(await page.locator('#historySave').isEnabled(),false);
+  assert.match(await page.locator('#historyCaptureWarning').innerText(),/録音に問題/);
+  assert.equal(await page.locator('#clipPinMeasured').isEnabled(),false);
+  assert.equal(await page.locator('#clipPlay').isEnabled(),true);
+  assert.equal(await page.locator('#clipPin').isEnabled(),true);
+  assert.match(await page.locator('#clipMeasurementStatus').innerText(),/録音に問題/);
+  const provenance=await page.evaluate(()=>{
+   const raw=JSON.parse(jsonText());$('historySave').disabled=false;$('historySave').onclick();$('clipPinMeasured').onclick();
+   return {raw:raw.captureIssue,offline:raw.offlineAnalysis.captureIssue,storage:localStorage.length,measured:!!clipReference?.measurement};
+  });
+  assert.match(provenance.raw,/途中で終了/);assert.equal(provenance.offline,provenance.raw);
+  assert.equal(provenance.storage,0);assert.equal(provenance.measured,false);
+  await page.locator('#clipPin').click();assert.match(await page.locator('#clipRefStatus').innerText(),/録音に問題/);
+  await page.locator('#clipRefClear').click();
+  // A second analysis cannot wash away the warning; the next healthy audio
+  // session does clear the capture-specific mark. Old history isn't touched.
+  await page.locator('#offlineRun').click();await page.waitForFunction(()=>!$('offlineRun').disabled);
+  assert.match(await page.locator('#captureWarning').innerText(),/途中で終了/);
+  assert.match(await page.evaluate(()=>offlineResult.captureIssue),/途中で終了/);
+  await page.evaluate(()=>{$('advancedWorkspace').open=false});
   await page.evaluate(()=>window.__syntheticContext?.close());
   // Native capture with a paused recorder, then a native stop that
   // throws after scheduling its final events. Resources must release
@@ -1480,6 +1511,9 @@ const server=http.createServer((req,res)=>{
   await page.waitForTimeout(1400);await page.locator('#quickStop').click();
   await page.waitForFunction(()=>!$('quickStart').disabled&&recordedBlob?.size>0);
   assert.equal(await page.evaluate(()=>captureIssue),'');
+  assert.equal(await page.locator('#captureWarning').isVisible(),false);
+  assert.match(await page.locator('#offlineStatus').textContent(),/録音できました/);
+  assert.equal(await page.evaluate(()=>Object.hasOwn(JSON.parse(jsonText()),'captureIssue')),false);
   await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
   console.log('PASS native pause/stop fault, bounded no-event recovery, real input release, stale callbacks and subsequent valid capture');
   await page.evaluate(()=>{
