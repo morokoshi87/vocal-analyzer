@@ -534,6 +534,54 @@ const server=http.createServer((req,res)=>{
    writeGlideHistory(localStorage,[g]);
   });
   const historyBefore=await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));
+  // Separate target and observation stores: losing read access to one
+  // never masks the other or makes a missing selected group look like a
+  // different group. Synthetic documents only; restore exactly the fixture.
+  async function independentHistoryStores(kind,observationKey,historyBefore){
+   const targetKey='vocal-analyzer-'+kind+'-practice-history-v1',targetRaw=new Map(JSON.parse(historyBefore)).get(targetKey);
+   assert.ok(targetRaw);
+   const group=page.locator('#quickHistoryGroup'),status=page.locator('#quickHistoryViewStatus'),rows=page.locator('#quickHistoryViewEntries');
+   const observationGroup=await group.inputValue(),obsRaw=await page.evaluate(k=>localStorage.getItem(k),observationKey);
+   const snapshot=()=>page.evaluate(()=>({count:window.__syntheticCount,session:sessionId,analysis:JSON.stringify(offlineResult),meta:JSON.stringify(sessionMeta),storage:JSON.stringify(Object.entries(localStorage).sort())}));
+   const before=await snapshot();
+   assert.ok(observationGroup.startsWith('observation:')&&obsRaw);
+   // A malformed target document does not hide the valid observation.
+   await page.evaluate(k=>{localStorage.setItem(k,'bad target document');refreshQuickHistoryView()},targetKey);
+   assert.equal(await group.inputValue(),observationGroup);
+   assert.match(await status.innerText(),/目標との比較記録を読み込めませんでした/);
+   assert.match(await rows.innerText(),kind==='periodic'?/揺れの速さ/:/高さの変化/);
+   assert.equal(await page.locator('#quickHistoryRepeatWrap').isVisible(),true);
+   assert.equal(await page.evaluate(k=>localStorage.getItem(k),targetKey),'bad target document');
+   assert.equal(await page.evaluate(k=>localStorage.getItem(k),observationKey),obsRaw);
+   // The current observation fails; the normal target remains available
+   // but is not silently selected or used as a replacement.
+   await page.evaluate(({targetKey,targetRaw,observationKey})=>{
+    localStorage.setItem(targetKey,targetRaw);localStorage.setItem(observationKey,'bad observation document');refreshQuickHistoryView()
+   },{targetKey,targetRaw,observationKey});
+   assert.equal(await group.inputValue(),'');
+   assert.match(await status.innerText(),/観察記録を読み込めませんでした.*選んだ記録が見つからないか/s);
+   assert.equal(await rows.locator('p').count(),0);
+   assert.equal(await page.locator('#quickHistoryRepeatWrap').isVisible(),false);
+   await page.evaluate(()=>refreshQuickHistoryView());assert.equal(await group.inputValue(),'');
+   const targetGroup=await group.locator('option').evaluateAll(opts=>opts.find(o=>o.value)?.value);
+   assert.ok(targetGroup&&!targetGroup.startsWith('observation:'));
+   await group.selectOption(targetGroup);assert.match(await rows.innerText(),kind==='periodic'?/揺れの速さ：約 5.0/:/1.50 半音上がった/);
+   assert.match(await status.innerText(),/観察記録を読み込めませんでした/);
+   assert.equal(await page.evaluate(k=>localStorage.getItem(k),observationKey),'bad observation document');
+   assert.equal(await page.evaluate(k=>localStorage.getItem(k),targetKey),targetRaw);
+   // Recover the observation and delete just the viewed target group.
+   await page.evaluate(({targetKey,observationKey,obsRaw})=>{
+    localStorage.setItem(observationKey,obsRaw);localStorage.removeItem(targetKey);refreshQuickHistoryView()
+   },{targetKey,observationKey,obsRaw});
+   assert.equal(await group.inputValue(),'');assert.match(await status.innerText(),/選んだ記録が見つからないか/);
+   assert.equal(await page.locator('#quickHistoryRepeatWrap').isVisible(),false);
+   assert.doesNotMatch(await page.locator('#quickObservationStatus').textContent(),/読み込めません/);
+   await group.selectOption(observationGroup);
+   assert.doesNotMatch(await status.innerText(),/読み込めません/);
+   assert.equal(await page.locator('#quickHistoryRepeatWrap').isVisible(),true);
+   assert.deepEqual(await snapshot(),before);
+  }
+
   for(const [kind,pattern,panel] of [['periodic',/揺れの速さ：約 5.0.*幅：約 1.20/s,'periodicHistoryPanel'],['glide',/1.50 半音上がった.*0.20 秒/s,'glideHistoryPanel']]){
    await page.locator('#quickHistoryKind').selectOption(kind);
    await page.locator('#quickHistoryKind').dispatchEvent('change');
@@ -935,6 +983,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#quickHistoryKind').inputValue(),'periodic');
   assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/観察記録（目標との比較なし）/);
   assert.match(await page.locator('#quickHistoryViewEntries').innerText(),/揺れの速さ.*揺れの幅.*選んだ揺れのみ/s);
+  await independentHistoryStores('periodic',observationKey,historyBefore);
   assert.equal(await page.locator('#quickHistoryDetails').isVisible(),false);
   await page.locator('#quickPeriodicNote').fill('C4');
   const periodicRepeatBefore=await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),meta:JSON.stringify(sessionMeta),count:window.__syntheticCount,display:$('quickLivePitch').checked}));
@@ -1092,6 +1141,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quickGlideHistoryOpen').click();
   assert.equal(await page.locator('#quickHistoryKind').inputValue(),'glide');assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/観察記録.*A3 → C4/);
   assert.match(await page.locator('#quickHistoryViewEntries').innerText(),/高さの変化.*中央80%.*目標に合ったかは判定しません/s);
+  await independentHistoryStores('glide',glideObsKey,historyBefore);
   assert.equal(await page.locator('#quickHistoryDetails').isVisible(),false);
   await page.locator('#quickHistoryKind').selectOption('periodic');assert.match(await page.locator('#quickHistoryViewStatus').innerText(),/まだこの種類の記録はありません/);
   await page.locator('#quickHistoryKind').selectOption('glide');assert.match(await page.locator('#quickHistoryViewEntries').innerText(),/A3 → C4/);

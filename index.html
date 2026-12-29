@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vocal Analyzer 0.3.92</title><style>body{background:#111827;color:#eee;font:16px system-ui;margin:16px;max-width:800px}button{padding:13px;border:0;border-radius:9px;margin:5px;background:#2563eb;color:white;font-size:16px}button:disabled{opacity:.4}#quickNextCard button,#quickPairNextCard button,#quickPeriodicNextCard button{max-width:calc(100% - 10px);white-space:normal;overflow-wrap:anywhere}canvas{width:100%;height:300px;background:#1f2937;border-radius:10px}section{background:#1f2937;padding:16px;border-radius:12px;margin:12px 0}#note{font-size:52px;text-align:center}#detail{text-align:center}audio{width:100%}small{color:#aab5c5}.pitch-feedback-hidden #note,.pitch-feedback-hidden #detail,.pitch-feedback-hidden #graph{visibility:hidden}</style><h2>Vocal Analyzer <small>Ver.0.3.92</small></h2><div id="releaseUpdatePanel" hidden style="margin:8px 0;padding:10px;border:1px solid #64748b;border-radius:8px"><p id="releaseUpdateText" role="status" style="margin:4px 0"></p><button id="releaseUpdateButton">最新版を開く</button><br><small>保存した練習記録は残ります。ページを更新すると、保存していない録音は消えます。</small></div><section id="quickPractice" style="border:1px solid #475569"><h3 style="margin-top:0">かんたん音程練習</h3><p><label>練習すること <select id="quickMode" style="font-size:16px;max-width:100%"><option value="single" selected>1つの音を合わせる</option><option value="interval">2つの音の間隔</option><option value="periodic">音の揺れ（ビブラートなど）</option><option value="glide">音をなめらかに移す</option></select></label></p><p style="margin:6px 0"><label><input type="checkbox" id="quickLivePitch" checked> 録音中に音程とグラフを見る</label><br><small id="quickLivePitchSetting" hidden>詳しい画面で音程を隠す設定が有効です。入力音量だけ表示します。</small></p><div id="quickGoalConflictPanel" hidden style="margin:8px 0;padding:10px;border:1px solid #64748b;border-radius:8px"><p id="quickGoalConflictText" style="margin:4px 0"></p><button id="quickGoalDisable">別の目標のチェックを外す</button><br><small>入力した目標値は消しません。この目標を次の録音に使わない設定にします。</small></div><div id="quickSinglePane"><p>まずは1つの音を2〜3秒伸ばしてみましょう。</p><ol style="padding-left:24px">
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vocal Analyzer 0.3.93</title><style>body{background:#111827;color:#eee;font:16px system-ui;margin:16px;max-width:800px}button{padding:13px;border:0;border-radius:9px;margin:5px;background:#2563eb;color:white;font-size:16px}button:disabled{opacity:.4}#quickNextCard button,#quickPairNextCard button,#quickPeriodicNextCard button{max-width:calc(100% - 10px);white-space:normal;overflow-wrap:anywhere}canvas{width:100%;height:300px;background:#1f2937;border-radius:10px}section{background:#1f2937;padding:16px;border-radius:12px;margin:12px 0}#note{font-size:52px;text-align:center}#detail{text-align:center}audio{width:100%}small{color:#aab5c5}.pitch-feedback-hidden #note,.pitch-feedback-hidden #detail,.pitch-feedback-hidden #graph{visibility:hidden}</style><h2>Vocal Analyzer <small>Ver.0.3.93</small></h2><div id="releaseUpdatePanel" hidden style="margin:8px 0;padding:10px;border:1px solid #64748b;border-radius:8px"><p id="releaseUpdateText" role="status" style="margin:4px 0"></p><button id="releaseUpdateButton">最新版を開く</button><br><small>保存した練習記録は残ります。ページを更新すると、保存していない録音は消えます。</small></div><section id="quickPractice" style="border:1px solid #475569"><h3 style="margin-top:0">かんたん音程練習</h3><p><label>練習すること <select id="quickMode" style="font-size:16px;max-width:100%"><option value="single" selected>1つの音を合わせる</option><option value="interval">2つの音の間隔</option><option value="periodic">音の揺れ（ビブラートなど）</option><option value="glide">音をなめらかに移す</option></select></label></p><p style="margin:6px 0"><label><input type="checkbox" id="quickLivePitch" checked> 録音中に音程とグラフを見る</label><br><small id="quickLivePitchSetting" hidden>詳しい画面で音程を隠す設定が有効です。入力音量だけ表示します。</small></p><div id="quickGoalConflictPanel" hidden style="margin:8px 0;padding:10px;border:1px solid #64748b;border-radius:8px"><p id="quickGoalConflictText" style="margin:4px 0"></p><button id="quickGoalDisable">別の目標のチェックを外す</button><br><small>入力した目標値は消しません。この目標を次の録音に使わない設定にします。</small></div><div id="quickSinglePane"><p>まずは1つの音を2〜3秒伸ばしてみましょう。</p><ol style="padding-left:24px">
 <li><label>目標音 <input id="quickNote" value="A3" size="7" autocapitalize="characters" style="font-size:16px"></label><div><button id="quickLower">低くする</button><button id="quickHigher">高くする</button></div><p><small>音の名前が分からなくても大丈夫。見本が出しづらいときは低く・高くを押して調整してください。</small></p><button id="quickTone">見本の音を聞く</button></li>
 <li><button id="quickStart">録音する</button><button id="quickStop" disabled>録音を止める</button><div id="quickMic" hidden style="margin:6px 0"><span id="quickMicText">マイクの音量：確認中…</span><br><meter id="quickMicLevel" aria-label="入力音量" min="0" max="100" value="0" style="width:100%"></meter><br><small>声や周りの音の大きさです。音程の判定ではありません。無理に声を大きくしないでください。</small></div><div id="quickLivePitchPanel" hidden style="white-space:pre-line;overflow-wrap:anywhere;margin:6px 0;border:1px solid #64748b;padding:8px;border-radius:8px"><span id="quickLivePitchText">音の高さ：確認中…</span><br><span id="quickLiveHz">— Hz / — cent</span><br><canvas id="quickLiveGraph" aria-label="直近5秒の音程グラフ" style="display:block;width:100%;height:220px;margin:6px 0"></canvas><small>直近5秒の音程（目安）。音程がはっきり測れない部分は空白です。誤検出もあります。「結果を見る」で詳しく調べます。</small></div><p><small>「録音中」になったら見本に合わせて「あー」と楽に2〜3秒伸ばし、終わったら止めます。</small></p></li>
 <li><button id="quickCheck" disabled>結果を見る</button><button id="quickListen" disabled>録音を聞く</button><p id="quickStatus" role="status" style="white-space:pre-line;overflow-wrap:anywhere">見本の音を聞いてから録音してください。</p></li>
@@ -150,9 +150,9 @@ let recordedBlob=null,sessionId='',sessionMeta={},recordStart=0,captureIssue='';
 function setExport(on){$('shareAudio').disabled=!on;$('prepareShare').disabled=!on;$('shareBundle').disabled=true;for(const id of ['csv','json','png','bundle'])$(id).disabled=!on}
 function dataRows(){return points.map(p=>({time_s:p.t,raw_hz:p.rawHz,filtered_hz:p.f||null,note:p.f?name(midi(p.f)):null,cents:p.f?(midi(p.f)-Math.round(midi(p.f)))*100:null,periodicity:p.q,window:p.mode,dbfs:p.db,rms:p.rms,sensitivity:p.sensitivity,decision:p.f?'accepted':p.rawHz?'rejected':'no_candidate'}))}
 function csvText(){let rows=dataRows(),keys=['time_s','raw_hz','filtered_hz','note','cents','periodicity','window','dbfs','rms','sensitivity','decision'];return keys.join(',')+'\n'+rows.map(r=>keys.map(k=>r[k]??'').join(',')).join('\n')}
-function jsonText(){return JSON.stringify({schema:3,offlineAnalysis:offlineResult,markers:markers.map(m=>({...m})),version:'0.3.92',sessionId,memo:$('memo').value,settings:sessionMeta,audioMime:recordedBlob?.type||null,timeReference:'seconds since MediaRecorder.start call; approximate, analysis windows precede frame timestamp',frames:dataRows()},null,2)}
+function jsonText(){return JSON.stringify({schema:3,offlineAnalysis:offlineResult,markers:markers.map(m=>({...m})),version:'0.3.93',sessionId,memo:$('memo').value,settings:sessionMeta,audioMime:recordedBlob?.type||null,timeReference:'seconds since MediaRecorder.start call; approximate, analysis windows precede frame timestamp',frames:dataRows()},null,2)}
 function download(blob,filename){let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-function fullGraph(){let c=document.createElement('canvas');c.width=1600;c.height=760;let g=c.getContext('2d'),end=Math.max(.1,points.at(-1)?.t||0),vals=points.flatMap(p=>[p.f,p.rawHz].filter(Boolean).map(midi)),lo=vals.length?Math.floor(Math.min(...vals))-1:48,hi=vals.length?Math.ceil(Math.max(...vals))+1:72;if(hi-lo<12)hi=lo+12;let X=t=>70+1490*t/end,Y=m=>70+620*(hi-m)/(hi-lo);g.fillStyle='#111827';g.fillRect(0,0,c.width,c.height);g.font='18px system-ui';g.fillStyle='#eee';g.fillText('Vocal Analyzer 0.3.92 | '+sessionId,30,28);g.fillStyle='#f59e0b';g.fillText('Raw',70,53);g.fillStyle='#4ade80';g.fillText('Filtered',150,53);for(let m=lo;m<=hi;m++){if(hi-lo>30&&m%3)continue;g.strokeStyle='#374151';g.beginPath();g.moveTo(70,Y(m));g.lineTo(1560,Y(m));g.stroke();g.fillStyle='#aab5c5';g.fillText(name(m),8,Y(m)+5)}for(let i=0;i<=10;i++){let t=end*i/10;g.strokeStyle='#374151';g.beginPath();g.moveTo(X(t),70);g.lineTo(X(t),690);g.stroke();g.fillStyle='#aab5c5';g.fillText(t.toFixed(1)+'s',Math.min(1520,X(t)),720)}paintMarkers(g,X,0,end,70,690);for(let [key,color] of [['rawHz','#f59e0b'],['f','#4ade80']]){g.strokeStyle=color;g.fillStyle=color;g.lineWidth=2;let prev=null;for(let p of points){if(!p[key]){prev=null;continue}let x=X(p.t),y=Y(midi(p[key]));if(prev&&p.t-prev.t<.15){g.beginPath();g.moveTo(X(prev.t),Y(midi(prev[key])));g.lineTo(x,y);g.stroke()}else g.fillRect(x-1,y-1,3,3);prev=p}}return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('PNG export failed')),'image/png'))}
+function fullGraph(){let c=document.createElement('canvas');c.width=1600;c.height=760;let g=c.getContext('2d'),end=Math.max(.1,points.at(-1)?.t||0),vals=points.flatMap(p=>[p.f,p.rawHz].filter(Boolean).map(midi)),lo=vals.length?Math.floor(Math.min(...vals))-1:48,hi=vals.length?Math.ceil(Math.max(...vals))+1:72;if(hi-lo<12)hi=lo+12;let X=t=>70+1490*t/end,Y=m=>70+620*(hi-m)/(hi-lo);g.fillStyle='#111827';g.fillRect(0,0,c.width,c.height);g.font='18px system-ui';g.fillStyle='#eee';g.fillText('Vocal Analyzer 0.3.93 | '+sessionId,30,28);g.fillStyle='#f59e0b';g.fillText('Raw',70,53);g.fillStyle='#4ade80';g.fillText('Filtered',150,53);for(let m=lo;m<=hi;m++){if(hi-lo>30&&m%3)continue;g.strokeStyle='#374151';g.beginPath();g.moveTo(70,Y(m));g.lineTo(1560,Y(m));g.stroke();g.fillStyle='#aab5c5';g.fillText(name(m),8,Y(m)+5)}for(let i=0;i<=10;i++){let t=end*i/10;g.strokeStyle='#374151';g.beginPath();g.moveTo(X(t),70);g.lineTo(X(t),690);g.stroke();g.fillStyle='#aab5c5';g.fillText(t.toFixed(1)+'s',Math.min(1520,X(t)),720)}paintMarkers(g,X,0,end,70,690);for(let [key,color] of [['rawHz','#f59e0b'],['f','#4ade80']]){g.strokeStyle=color;g.fillStyle=color;g.lineWidth=2;let prev=null;for(let p of points){if(!p[key]){prev=null;continue}let x=X(p.t),y=Y(midi(p[key]));if(prev&&p.t-prev.t<.15){g.beginPath();g.moveTo(X(prev.t),Y(midi(prev[key])));g.lineTo(x,y);g.stroke()}else g.fillRect(x-1,y-1,3,3);prev=p}}return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('PNG export failed')),'image/png'))}
 const enc=new TextEncoder();
 function crc32(a){let c=0xffffffff;for(let b of a){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0}
 async function zip(files){let parts=[],central=[],offset=0,size=0;for(let [name,blob] of files){let n=enc.encode(name),a=new Uint8Array(await blob.arrayBuffer()),crc=crc32(a),h=new Uint8Array(30+n.length),d=new DataView(h.buffer);d.setUint32(0,0x04034b50,true);d.setUint16(4,20,true);d.setUint16(12,33,true);d.setUint32(14,crc,true);d.setUint32(18,a.length,true);d.setUint32(22,a.length,true);d.setUint16(26,n.length,true);h.set(n,30);let k=new Uint8Array(46+n.length),v=new DataView(k.buffer);v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);v.setUint16(14,33,true);v.setUint32(16,crc,true);v.setUint32(20,a.length,true);v.setUint32(24,a.length,true);v.setUint16(28,n.length,true);v.setUint32(42,offset,true);k.set(n,46);parts.push(h,a);central.push(k);offset+=h.length+a.length;size+=k.length}let e=new Uint8Array(22),d=new DataView(e.buffer);d.setUint32(0,0x06054b50,true);d.setUint16(8,files.length,true);d.setUint16(10,files.length,true);d.setUint32(12,size,true);d.setUint32(16,offset,true);return new Blob([...parts,...central,e],{type:'application/zip'})}
@@ -182,7 +182,7 @@ async function benchmark(){
  let paired=local.map(p=>({...of[Math.round(p.t*100)],expected:p.expected}));let stats=key=>{let es=paired.filter(p=>p.expected&&p[key]).map(p=>Math.abs(1200*Math.log2(p[key]/p.expected))).sort((a,b)=>a-b);return {frames:paired.length,detected:paired.filter(p=>p[key]).length,meanAbsCent:es.length?es.reduce((a,b)=>a+b,0)/es.length:null,within10Cent:es.filter(e=>e<=10).length,octaveErrors:es.filter(e=>Math.abs(e-1200)<=100).length}};
  offlineSummaries.push({case:s.name,baseline:stats('baselineHz'),tracked:stats('f')});offlineRows.push({case:s.name,frames:paired});$('benchOut').textContent=(k+1)+' / '+cases.length+' 完了';await new Promise(resolve=>setTimeout(resolve,0));
  }
- benchResult={version:'0.3.92',sampleRate:sr,fftSize:N,hopSamples:hop,sensitivity:+$('sens').value,reference:'frequency at frame end; dynamic error includes latency',summaries,rows,offlineSummaries,offlineRows};$('benchOut').textContent=summaries.map(s=>s.case+': '+s.detected+'/'+s.frames+' 検出 / '+(s.meanAbsCent===null?'—':s.meanAbsCent.toFixed(1)+' cent')+' / '+s.meanComputeMs.toFixed(1)+' ms').join('\n');$('benchSave').disabled=false;$('shareBench').disabled=false;
+ benchResult={version:'0.3.93',sampleRate:sr,fftSize:N,hopSamples:hop,sensitivity:+$('sens').value,reference:'frequency at frame end; dynamic error includes latency',summaries,rows,offlineSummaries,offlineRows};$('benchOut').textContent=summaries.map(s=>s.case+': '+s.detected+'/'+s.frames+' 検出 / '+(s.meanAbsCent===null?'—':s.meanAbsCent.toFixed(1)+' cent')+' / '+s.meanComputeMs.toFixed(1)+' ms').join('\n');$('benchSave').disabled=false;$('shareBench').disabled=false;
  }catch(e){$('benchOut').textContent='エラー: '+e.message}finally{({points,anchor,pending,rejected}=saved);$('bench').disabled=false;$('start').disabled=false;refreshPracticePlanControls();$('sens').disabled=false}
 }
 $('bench').onclick=benchmark;$('benchSave').onclick=()=>download(txt(JSON.stringify(benchResult,null,2),'application/json'),'vocal-benchmark-034.json');
@@ -5474,9 +5474,14 @@ function quickHistoryPage(entries,day='',page=0){
 function quickHistoryReadRows(kind){
  const readers={single:readHistory,interval:readIntervalHistory,periodic:readPeriodicHistory,glide:readGlideHistory};
  if(!Object.hasOwn(readers,kind))throw Error('Invalid history kind');
- const rows=quickHistoryGroups(kind,readers[kind](localStorage));
- if(observationKind(kind)){try{rows.push(...observationHistoryGroups(readObservation(localStorage,kind)))}catch{}}
- return rows.sort((a,b)=>b.entries[0].saved_at.localeCompare(a.entries[0].saved_at)||a.key.localeCompare(b.key));
+ // The observation and target stores are independent. A malformed or
+ // unavailable store must not hide the other one's valid records, nor
+ // be interpreted as an empty store.
+ const rows=[],unreadable=[],observation=!!observationKind(kind);
+ try{rows.push(...quickHistoryGroups(kind,readers[kind](localStorage)))}catch{unreadable.push(observation?'目標との比較記録':'記録')}
+ if(observation){try{rows.push(...observationHistoryGroups(readObservation(localStorage,kind)))}catch{unreadable.push('観察記録')}}
+ rows.sort((a,b)=>b.entries[0].saved_at.localeCompare(a.entries[0].saved_at)||a.key.localeCompare(b.key));
+ return {rows,unreadable};
 }
 let quickHistoryViewSelection=null,quickObservationImportBusy=false;
 function refreshQuickHistoryView(preferred,request={}){
@@ -5488,11 +5493,29 @@ function refreshQuickHistoryView(preferred,request={}){
  $('quickHistoryDayWrap').hidden=true;$('quickHistoryPages').hidden=true;
  try{
   refreshQuickObservationTools(kind);
-  const rows=quickHistoryReadRows(kind);
-  if(!rows.length){quickHistoryViewSelection=null;status.textContent=advanced?'まだこの種類の記録はありません。測れた結果から観察記録を保存できます。目標との比較は詳しい画面で行います。':'まだこの種類の記録はありません。音の高さを測れた練習の結果から「今回の結果を保存」を押すと、ここに表示されます。';return}
+  const {rows,unreadable}=quickHistoryReadRows(kind);
+  const warning=unreadable.length?unreadable.join('・')+'を読み込めませんでした。既存の記録は変更していません。':'';
+  if(!rows.length){
+   quickHistoryViewSelection=null;
+   status.textContent=warning|| (advanced?'まだこの種類の記録はありません。測れた結果から観察記録を保存できます。目標との比較は詳しい画面で行います。':'まだこの種類の記録はありません。音の高さを測れた練習の結果から「今回の結果を保存」を押すと、ここに表示されます。');return;
+  }
+  const previous=quickHistoryViewSelection,requested=!!preferred||previous?.kind===kind,found=requested?rows.find(r=>r.key===old):null;
+  // An explicitly saved or currently viewed group can disappear (for
+  // example another tab deletes it, or just its store becomes unreadable).
+  // Do not replace that group with another without the user's choice.
+  const missing=requested&&(!found&&(!!old||previous?.awaitChoice===true));
+  if(missing){
+   const blank=document.createElement('option');blank.value='';blank.textContent='記録を選ぶ';sel.append(blank);
+  }
   for(const row of rows){const opt=document.createElement('option');opt.value=row.key;opt.textContent=row.label;sel.append(opt)}
-  const current=rows.find(r=>r.key===old)||rows[0];sel.value=current.key;$('quickHistoryGroupWrap').hidden=false;
-  const previous=quickHistoryViewSelection,same=previous?.kind===kind&&previous?.key===current.key;
+  $('quickHistoryGroupWrap').hidden=false;
+  if(missing){
+   sel.value='';quickHistoryViewSelection={kind,key:'',awaitChoice:true};
+   details.hidden=true;details.disabled=true;
+   status.textContent=[warning,'選んだ記録が見つからないか、読み込めません。別の記録を選んでください。'].filter(Boolean).join('\n');return;
+  }
+  const current=found||rows[0];sel.value=current.key;
+  const same=previous?.kind===kind&&previous?.key===current.key;
   const view=quickHistoryPage(current.entries,same?(request.day??previous.day):'',same?(request.page??previous.page):0);
   quickHistoryViewSelection={kind,key:current.key,day:view.day,page:view.page,pages:view.pages};
   const all=document.createElement('option');all.value='';all.textContent='すべての保存日';daySelect.append(all);
@@ -5500,7 +5523,7 @@ function refreshQuickHistoryView(preferred,request={}){
   daySelect.value=view.day;$('quickHistoryDayWrap').hidden=view.days.length<=1;
   const summary=view.day?view.day+' に保存した記録：'+(view.start+1)+'〜'+view.end+'件目（全'+view.total+'件）':
     view.page===0?'この条件の最近'+view.end+'件（全'+view.total+'件）':'この条件の'+(view.start+1)+'〜'+view.end+'件目（全'+view.total+'件）';
-  status.textContent=(view.reset?'選んだ保存日の記録がなくなったので、すべての保存日を表示します。\n':'')+summary;
+  status.textContent=[warning,view.reset?'選んだ保存日の記録がなくなったので、すべての保存日を表示します。':'',summary].filter(Boolean).join('\n');
   $('quickHistoryPages').hidden=view.pages<=1;$('quickHistoryPrev').disabled=view.page===0;$('quickHistoryNext').disabled=view.page>=view.pages-1;
   if(advanced)details.textContent='詳しい記録を開く';
   if(current.key.startsWith('observation:'))details.hidden=true;
@@ -6710,6 +6733,7 @@ function refreshQuickObservationTools(kind=$('quickHistoryKind').value){
    n.textContent=new Date(e.saved_at).toLocaleString('ja-JP')+' / '+observationNotes(e)+' / '+e.condition_key+' / '+e.window.start_s.toFixed(2)+'秒〜';sel.append(n)}
   sel.value=entries.some(e=>e.id===prior)?prior:'';sel.disabled=busy||!entries.length;
   $('quickObservationDelete').disabled=busy||!sel.value;$('quickObservationExport').disabled=busy||!entries.length;
+  if($('quickObservationStatus').textContent==='観察記録を読み込めません。既存の記録は変更していません。')$('quickObservationStatus').textContent='';
  }catch{sel.disabled=true;$('quickObservationStatus').textContent='観察記録を読み込めません。既存の記録は変更していません。'}
 }
 $('quickObservationDeleteEntry').onchange=()=>refreshQuickObservationTools();
@@ -6769,7 +6793,7 @@ $('quickHistoryRepeat').onclick=()=>{
  const kind=$('quickHistoryKind').value,key=$('quickHistoryGroup').value;
  let goal;
  try{
-  const rows=quickHistoryReadRows(kind);
+  const {rows}=quickHistoryReadRows(kind);
   goal=quickHistoryRepeatGoal(kind,rows.find(r=>r.key===key)?.entries[0]);
  }catch{}
  if(!goal){refreshQuickHistoryView();return}
