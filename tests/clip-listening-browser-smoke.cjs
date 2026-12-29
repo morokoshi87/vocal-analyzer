@@ -269,6 +269,23 @@ async function driveIdentitySmoke(browser,port){
   assert.equal(await page.url(),'http://127.0.0.1:'+port+'/');
   offeredRelease=currentRelease;await page.evaluate(()=>checkReleaseVersion(true));assert.equal(await page.locator('#releaseUpdatePanel').isVisible(),false);
 
+  // A network or publication failure must not prevent already-loaded
+  // local practice. Never treat an unavailable manifest as a new release.
+  const manifestRoute='**/release-version.json?*';
+  for(const response of ['offline','http-503','malformed-json','wrong-shape']){
+   const handler=r=>response==='offline'?r.abort('internetdisconnected'):
+    r.fulfill({status:response==='http-503'?503:200,contentType:'application/json',
+     body:response==='malformed-json'?'{':JSON.stringify({version:nextRelease,unexpected:true})});
+   await page.route(manifestRoute,handler);
+   await page.evaluate(()=>checkReleaseVersion(true));
+   assert.equal(await page.evaluate(()=>releaseChecking),false);
+   assert.equal(await page.locator('#releaseUpdatePanel').isVisible(),false);
+   assert.equal(await page.locator('#quickStart').isEnabled(),true);
+   assert.equal(await page.url(),'http://127.0.0.1:'+port+'/');
+   await page.unroute(manifestRoute,handler);
+  }
+  console.log('PASS manifest network failure, 503, malformed JSON and extra fields do not disrupt the loaded practice page');
+
   // Two conflicting advanced goals: only an explicit tap may disable the
   // indicated checkbox, keeping the input values and the other goal.
   assert.equal(await page.locator('#quickGoalConflictPanel').isVisible(),false);
@@ -335,6 +352,23 @@ async function driveIdentitySmoke(browser,port){
   await page.locator('#quickLivePitch').check();
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+  // New version can be discovered while a native capture is active.
+  // A direct handler invocation must also refuse navigation while busy.
+  offeredRelease=nextRelease;await page.evaluate(()=>checkReleaseVersion(true));
+  assert.equal(await page.locator('#releaseUpdatePanel').isVisible(),true);
+  assert.equal(await page.locator('#releaseUpdateButton').isEnabled(),false);
+  assert.match(await page.locator('#releaseUpdateText').innerText(),/録音や処理の終了後/);
+  await page.evaluate(()=>$('releaseUpdateButton').onclick());
+  assert.equal(await page.evaluate(()=>running),true);
+  assert.equal(await page.url(),'http://127.0.0.1:'+port+'/');
+  // Once the valid notice is known, a subsequently unavailable manifest
+  // does not stop capture or force navigation.
+  const abortManifest=r=>r.abort('internetdisconnected');
+  await page.route(manifestRoute,abortManifest);
+  await page.evaluate(()=>checkReleaseVersion(true));
+  await page.unroute(manifestRoute,abortManifest);
+  assert.equal(await page.evaluate(()=>running&&!releaseChecking),true);
+  assert.equal(await page.locator('#releaseUpdateButton').isEnabled(),false);
   assert.equal(await page.locator('#quickCheck').isEnabled(),false);
   assert.equal(await page.locator('#quickMic').isVisible(),true);
   assert.match(await page.locator('#quickMic').innerText(),/マイクの音量.*声や周りの音の大きさ.*音程の判定ではありません.*無理に声を大きく/s);
@@ -357,6 +391,12 @@ async function driveIdentitySmoke(browser,port){
   await page.locator('#quickStop').click();assert.equal(await page.locator('#quickMic').isVisible(),false);await liveStopped('quick');
   assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
+  assert.equal(await page.locator('#releaseUpdateButton').isEnabled(),true);
+  const completedBeforeNotice=await page.evaluate(()=>({session:sessionId,size:recordedBlob.size,history:JSON.stringify(localStorage)}));
+  offeredRelease=currentRelease;await page.evaluate(()=>checkReleaseVersion(true));
+  assert.equal(await page.locator('#releaseUpdatePanel').isVisible(),false);
+  assert.deepEqual(await page.evaluate(()=>({session:sessionId,size:recordedBlob.size,history:JSON.stringify(localStorage)})),completedBeforeNotice);
+  console.log('PASS native recording continues through version discovery and manifest failure; explicit update re-enabled only after stop');
   await playbackToggle('quickListen');
   await page.locator('#quickListen').click();
   await page.waitForFunction(()=>document.querySelector('#quickListen').textContent==='再生を止める');
