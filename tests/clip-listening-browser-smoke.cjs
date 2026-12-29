@@ -1669,6 +1669,55 @@ async function driveIdentitySmoke(browser,port){
   assert.equal(await page.evaluate(()=>Object.hasOwn(JSON.parse(jsonText()),'captureIssue')),false);
   await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
   console.log('PASS native pause/stop fault, bounded no-event recovery, real input release, stale callbacks and subsequent valid capture');
+  // A native pause/resume or observed microphone mute can recover before
+  // the user presses stop. The residual data must stay marked as such.
+  // Mute/ended notifications are injected on a real local synthetic stream;
+  // we do not claim to reproduce physical Android microphone interruption.
+  for(const interruption of ['mute-recovered','pause-resume','ended-event']){
+   await page.locator('#quickStart').click();await page.waitForFunction(()=>running&&rec?.state==='recording');
+   await page.waitForTimeout(900);
+   const previous=await page.evaluate(()=>sessionId);
+   if(interruption==='mute-recovered'){
+    await page.evaluate(()=>{const t=stream.getAudioTracks()[0];t.enabled=false;t.dispatchEvent(new Event('mute'));});
+    await page.waitForFunction(()=>captureIssue.includes('マイクの入力'));
+    assert.match(await page.locator('#quickStatus').innerText(),/マイクの入力/);
+    await page.waitForTimeout(150);
+    await page.evaluate(()=>{const t=stream.getAudioTracks()[0];t.enabled=true;t.dispatchEvent(new Event('unmute'));});
+   }else if(interruption==='pause-resume'){
+    await page.evaluate(()=>rec.pause());await page.waitForFunction(()=>captureIssue.includes('一時停止'));
+    assert.match(await page.locator('#quickStatus').innerText(),/一時停止/);
+    await page.evaluate(()=>rec.resume());await page.waitForFunction(()=>rec.state==='recording');
+   }else{
+    await page.evaluate(()=>{const t=stream.getAudioTracks()[0];t.stop();t.dispatchEvent(new Event('ended'))});
+   }
+   if(interruption!=='ended-event'){await page.waitForTimeout(900);await page.locator('#quickStop').click()}
+   await page.waitForFunction(()=>!running&&stream.getTracks().every(t=>t.readyState==='ended')&&ctx.state==='closed'&&!$('quickStart').disabled);
+   assert.equal(await page.evaluate(()=>sessionId),previous);
+   assert.match(await page.locator('#quickStatus').innerText(),/マイクの入力|一時停止/);
+   assert.ok(await page.evaluate(()=>recordedBlob?.size>0));
+   await page.locator('#quickCheck').click();await page.waitForFunction(()=>!$('quickResultPanel').hidden,{},{timeout:20000});
+   assert.match(await page.locator('#quickOutcome').innerText(),/残った音声だけを調べました/);
+   assert.equal(await page.locator('#quickHistory').isVisible(),false);
+   assert.equal(await page.evaluate(()=>localStorage.length),0);
+   assert.ok(await page.evaluate(()=>JSON.parse(jsonText()).captureIssue===offlineResult.captureIssue));
+   await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
+  }
+  // A track already ended during preparation must not discard the last blob.
+  const deadInput=await page.evaluate(async()=>{
+   const old=navigator.mediaDevices.getUserMedia,id=sessionId,blob=recordedBlob,a=offlineResult;let failed;
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async(...args)=>{failed=await old(...args);failed.getTracks().forEach(t=>t.stop());return failed}});
+   try{await $('quickStart').onclick();return {retained:id===sessionId&&blob===recordedBlob&&a===offlineResult,ended:failed.getTracks().every(t=>t.readyState==='ended'),running,disabled:$('quickStart').disabled}}
+   finally{Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:old});await window.__syntheticContext?.close()}
+  });
+  assert.deepEqual(deadInput,{retained:true,ended:true,running:false,disabled:false});
+  // The following valid recording must clear the capture-specific warning.
+  await page.locator('#quickStart').click();await page.waitForFunction(()=>running&&rec?.state==='recording');
+  await page.waitForTimeout(900);await page.locator('#quickStop').click();
+  await page.waitForFunction(()=>recordedBlob?.size>0&&!$('quickStart').disabled);
+  assert.equal(await page.evaluate(()=>captureIssue),'');
+  await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
+  console.log('PASS observed track mute/recovery and ended, native pause/resume, unavailable input retains prior recording, next recording healthy');
+
   await page.evaluate(()=>{
    window.MediaRecorder=class {
     constructor(){this.mimeType='audio/webm';this.state='inactive'}

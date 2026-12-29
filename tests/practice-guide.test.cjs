@@ -16,7 +16,7 @@ const doc={getElementById:e,createElement:el,addEventListener(){},querySelectorA
 const storage=new Map(),localStorage={getItem:k=>{if(readFailure)throw Error('storage unavailable');return storage.get(k)??null},setItem:(k,v)=>{if(writeFailure)throw Error('quota');storage.set(k,v)}};
 let mic=0,micFailure=false,recorderFailure=null,trackStops=0,emptyCapture=false,decodeFailure=false,releaseMic=null,now=0,recorder=null,clipDecodeDeferred=false,releaseClipDecode=null,clipNodes=[],clipContexts=[];
 const sr=12000,pcm=Float32Array.from({length:2*sr},(_,i)=>.16*Math.sin(2*Math.PI*220*i/sr));
-const track={readyState:'live',getSettings:()=>({sampleRate:sr}),stop(){trackStops++}},stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
+const track={readyState:'live',muted:false,enabled:true,getSettings:()=>({sampleRate:sr}),stop(){trackStops++}},stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
 const nav={mediaDevices:{getUserMedia(){mic++;if(micFailure)return Promise.reject(Error('test mic rejection'));return new Promise(resolve=>{releaseMic=()=>resolve(stream)})}}};
 class AC{
  constructor(){this.sampleRate=sr;this.state='running';this.currentTime=2;this.destination={};clipContexts.push(this)}
@@ -948,6 +948,45 @@ function checkReviewGraph(prefix,keepOpen=false){
   }
  }
  console.log('PASS stop failures, paused/inactive/error, residual/empty audio, late events and mic release in all four modes');
+ // Browser input interruption is distinct from the singer being silent.
+ // A mute that recovered before stop or recorder pause followed by resume
+ // must not appear to be a normal supported recording.
+ for(const [mode,prefix] of [['single','quick'],['interval','quickPair'],['glide','quickPair'],['periodic','quickPeriodic']]){
+  e('quickMode').value=mode;e('quickMode').change();
+  for(const id of ['planEnabled','intervalPlanEnabled','periodicPlanEnabled','glideRangePlanEnabled'])e(id).checked=false;
+  if(prefix==='quickPair'){e('quickPairNote1').value='A3';e('quickPairNote2').value='C4'}else if(prefix==='quickPeriodic')e('quickPeriodicNote').value='A3';else e('quickNote').value='A3';
+  const original=rig.currentBlob(),previous=priorCapture(),stops=trackStops;
+  track.readyState='ended';const unusable=e(prefix+'Start').onclick();releaseMic();await unusable;track.readyState='live';
+  assert.equal(rig.state().running,false);assert.equal(rig.currentBlob(),original);assert.deepEqual(priorCapture(),previous);assert.equal(trackStops,stops+1);
+  for(const interruption of ['mute-recovered','paused-resumed','muted-at-start','disabled-at-stop','ended-event','ended-at-stop','normal']){
+   const stored=JSON.stringify([...storage]);track.muted=interruption==='muted-at-start';
+   const started=e(prefix+'Start').onclick();releaseMic();await started;assert.equal(rig.state().running,true);
+   const oldMute=track.onmute,oldEnded=track.onended,oldPause=recorder.onpause;
+   const stopped=trackStops,context=clipContexts.at(-1);
+   if(interruption==='mute-recovered'){track.muted=true;track.onmute?.();track.muted=false;}
+   if(interruption==='paused-resumed'){recorder.state='paused';recorder.onpause?.();recorder.state='recording';}
+   if(interruption==='disabled-at-stop')track.enabled=false;
+   if(interruption==='ended-event'){track.readyState='ended';track.onended?.();}
+   if(interruption==='ended-at-stop')track.readyState='ended';
+   if(interruption!=='ended-event')e(prefix+'Stop').onclick();
+   assert.equal(trackStops,stopped+1);assert.equal(context.state,'closed');track.muted=false;track.enabled=true;track.readyState='live';
+   await new Promise(resolve=>setTimeout(resolve,12));
+   assert.equal(rig.state().running,false);assert.equal(e(prefix+'Start').disabled,false);assert.ok(rig.currentBlob());
+   const issue=rig.json().captureIssue;
+   if(interruption==='normal')assert.equal(issue,undefined);else{
+    assert.match(issue,/マイク|一時停止/);
+    await e(prefix+'Check').onclick();assert.match(e(prefix+'Outcome').textContent,/残った音声だけを調べました/);
+    assert.match(e((mode==='glide'?'quickGlide':prefix)+'SaveUnavailable').textContent,/録音に問題があった/);
+   }
+   const next=e(prefix+'Start').onclick();releaseMic();await next;
+   oldMute?.();oldEnded?.();oldPause?.();
+   assert.equal(rig.state().running,true);assert.equal(rig.json().captureIssue,undefined);
+   e(prefix+'Stop').onclick();await Promise.resolve();
+   assert.equal(rig.json().captureIssue,undefined);assert.equal(JSON.stringify([...storage]),stored);
+  }
+ }
+ console.log('PASS microphone unavailable/temporary mute/ended, native pause-resume, stale notifications and next healthy capture in all four modes');
+
 
  // A new valid but interrupted-by-silence glide is held. Manual review
  // is navigation, not automatic scope selection, reanalysis or persistence.
