@@ -771,3 +771,36 @@ console.log('PASS optional quick live pitch: accepted coarse values only, curren
  assert.deepEqual(tones('glide',gq,null),[]);
  console.log('PASS recorded reference choices: prospective identity, captured plan, finite supported frequencies, no guessed input');
 }
+
+
+// The advanced graph uses the same intrinsic plot margins for drawing and
+// seeking. Include fractional CSS scaling, a 280-pixel intrinsic minimum,
+// zoomed tail ranges, and taps on axes/outside the plot.
+{
+ const source=between('// BEGIN OFFLINE GRAPH SEEK','// END OFFLINE GRAPH SEEK');
+ const seek=new Function(source+'\nreturn offlineGraphPointerTime;')();
+ let cases=0;
+ for(const cssWidth of [240,256,280,320,640,257.5])for(const cssHeight of [180,300,450]){
+  const r={left:17.3,top:131.2,width:cssWidth,height:cssHeight},canvas={width:Math.max(280,Math.round(cssWidth)),height:300,getBoundingClientRect:()=>r};
+  const event=(x,y)=>({clientX:r.left+x*r.width/canvas.width,clientY:r.top+y*r.height/canvas.height});
+  for(const duration of [3,30,60])for(const viewSpan of [0,3,10,30])for(const start of [0,11,duration-2,duration+1]){
+   const span=Math.min(duration,viewSpan||duration),begin=Math.max(0,Math.min(start,duration-span));
+   for(const fraction of [0,.25,.5,.75,1]){
+    const t=seek(canvas,event(40+(canvas.width-45)*fraction,100),duration,start,viewSpan);
+    assert.ok(Number.isFinite(t)&&Math.abs(t-(begin+span*fraction))<1e-8);cases++;
+   }
+  }
+  for(const [x,y] of [[5,100],[canvas.width-1,100],[80,281],[80,-1]])assert.equal(seek(canvas,event(x,y),60,57,3),null);
+  for(const invalid of [0,NaN,Infinity])assert.equal(seek(canvas,event(100,100),invalid,0,0),null);
+  assert.equal(seek(canvas,{clientX:NaN,clientY:100},60,0,0),null);
+ }
+ const seekHandler=between("$('offlineGraph').onclick=e=>","$('offlineRun').onclick");
+ const canvas={width:280,height:300,getBoundingClientRect:()=>({left:16,top:20,width:256,height:300})},audio={src:'blob:fixture',currentTime:0};
+ let draws=0,stops=0;
+ new Function('$','offlineResult','detailSpan','detailStart','drawOffline','clipState','stopClip',source+'\n'+seekHandler)(id=>id==='offlineGraph'?canvas:id==='detailAudio'?audio:{clipReady:true},{duration:60},3,57,()=>draws++,{},()=>stops++);
+ canvas.onclick({currentTarget:canvas,clientX:16+(40+(280-45)*.25)*256/280,clientY:100});
+ assert.equal(audio.currentTime,57.75);assert.equal(draws,1);assert.equal(stops,1);
+ canvas.onclick({currentTarget:canvas,clientX:18,clientY:100});
+ assert.equal(audio.currentTime,57.75);assert.equal(draws,1);assert.equal(stops,1);
+ console.log('PASS detailed graph seek: '+cases+' intrinsic/CSS positions, zoomed range, ignored axes and valid stop only');
+}
