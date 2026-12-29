@@ -633,6 +633,29 @@ const server=http.createServer((req,res)=>{
    return {same:sessionId===session&&recordedBlob===blob&&offlineResult===analysis,pending:quickRepeatPending,running,storage:storage===JSON.stringify(Object.entries(localStorage))};
   });
   assert.deepEqual(deniedSingle,{same:true,pending:null,running:false,storage:true});
+  // A real MediaStream was granted but recorder construction/start fails.
+  // Use two injected browser API failures and one partial-start failure,
+  // then verify the old playable source, full analysis and exports survive.
+  for(const failure of ['construct','start','partial']){
+   await page.locator('#quickRepeat').click();
+   const result=await page.evaluate(async failure=>{
+    const Native=window.MediaRecorder,AC=window.AudioContext,gum=navigator.mediaDevices.getUserMedia,session=sessionId,blob=recordedBlob,analysis=offlineResult,meta=sessionMeta,oldPoints=points,
+     oldAudio=$('audio').src,oldDetail=$('detailAudio').src,oldSave=$('save').href,oldStorage=JSON.stringify(Object.entries(localStorage)),oldContext=ctx,oldStream=stream;
+    let failedStream=null,failedContext=null,failedRecorder=null;
+    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async(...a)=>{failedStream=await gum(...a);return failedStream}});
+    window.AudioContext=class extends AC{constructor(...a){super(...a);failedContext=this}};
+    window.MediaRecorder=class extends Native{
+     constructor(...a){if(failure==='construct')throw Error('fixture recorder constructor');super(...a);failedRecorder=this}
+     start(...a){if(failure==='partial')super.start(...a);throw Error('fixture recorder start')}
+    };
+    try{await $('quickStart').onclick()}finally{window.MediaRecorder=Native;window.AudioContext=AC;Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:gum});await window.__syntheticContext?.close()}
+    return {same:sessionId===session&&recordedBlob===blob&&offlineResult===analysis&&sessionMeta===meta&&points===oldPoints&&ctx===oldContext&&stream===oldStream,
+     source:$('audio').src===oldAudio&&$('detailAudio').src===oldDetail&&$('save').href===oldSave,storage:oldStorage===JSON.stringify(Object.entries(localStorage)),
+     released:failedStream?.getTracks().every(t=>t.readyState==='ended')&&failedContext?.state==='closed'&&(!failedRecorder||failedRecorder.state==='inactive'),
+     pending:quickRepeatPending,running,ready:!$('quickStart').disabled,warning:$('quickStatus').textContent.includes('残っているのは前の録音')};
+   },failure);
+   assert.deepEqual(result,{same:true,source:true,storage:true,released:true,pending:null,running:false,ready:true,warning:true});
+  }
   // The saved name remains an explicit convenience only for a new result
   // with the same measured scope, goal, estimator and feedback display.
   await page.locator('#quickRepeat').click();

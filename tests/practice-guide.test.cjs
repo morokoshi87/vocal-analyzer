@@ -14,9 +14,9 @@ for(const [id,val] of Object.entries({span:'5',sens:'0.005',detailZoom:'0',range
 const winListeners={};
 const doc={getElementById:e,createElement:el,addEventListener(){},querySelectorAll(){return []},body:el('body'),documentElement:el('html')};
 const storage=new Map(),localStorage={getItem:k=>{if(readFailure)throw Error('storage unavailable');return storage.get(k)??null},setItem:(k,v)=>{if(writeFailure)throw Error('quota');storage.set(k,v)}};
-let mic=0,micFailure=false,emptyCapture=false,decodeFailure=false,releaseMic=null,now=0,recorder=null,clipDecodeDeferred=false,releaseClipDecode=null,clipNodes=[],clipContexts=[];
+let mic=0,micFailure=false,recorderFailure=null,trackStops=0,emptyCapture=false,decodeFailure=false,releaseMic=null,now=0,recorder=null,clipDecodeDeferred=false,releaseClipDecode=null,clipNodes=[],clipContexts=[];
 const sr=12000,pcm=Float32Array.from({length:2*sr},(_,i)=>.16*Math.sin(2*Math.PI*220*i/sr));
-const track={readyState:'live',getSettings:()=>({sampleRate:sr}),stop(){}},stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
+const track={readyState:'live',getSettings:()=>({sampleRate:sr}),stop(){trackStops++}},stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
 const nav={mediaDevices:{getUserMedia(){mic++;if(micFailure)return Promise.reject(Error('test mic rejection'));return new Promise(resolve=>{releaseMic=()=>resolve(stream)})}}};
 class AC{
  constructor(){this.sampleRate=sr;this.state='running';this.currentTime=2;this.destination={};clipContexts.push(this)}
@@ -28,8 +28,8 @@ class AC{
  createBufferSource(){const n={buffer:null,connect(){},disconnect(){this.disconnected=true},start(...args){this.args=args},stop(){this.stopped=true}};clipNodes.push(n);return n}
 }
 class Recorder{
- constructor(){this.mimeType='audio/webm';this.state='inactive';recorder=this}
- start(){this.state='recording'}
+ constructor(){if(recorderFailure==='construct')throw Error('test recorder construction failure');this.mimeType='audio/webm';this.state='inactive';recorder=this}
+ start(){if(recorderFailure==='start')throw Error('test recorder start failure');this.state='recording';if(recorderFailure==='after-start')throw Error('test partially started recorder failure')}
  stop(){this.state='inactive';this.ondataavailable({data:new Blob(emptyCapture?[]:['mock'])});queueMicrotask(()=>this.onstop())}
 }
 const rig=new Function('document','window','location','navigator','localStorage','isSecureContext','devicePixelRatio','performance','requestAnimationFrame','cancelAnimationFrame','console','TextEncoder','AudioContext','MediaRecorder','URL','confirm','setTimeout',script+`
@@ -788,6 +788,25 @@ function checkReviewGraph(prefix,keepOpen=false){
  const keepBlob=rig.currentBlob();assert.ok(keepBlob);micFailure=true;await e('quickStart').onclick();assert.equal(rig.currentBlob(),keepBlob);micFailure=false;
  assert.match(e('quickStatus').textContent,/残っているのは前の録音/);
  e('quickNote').oninput();assert.match(e('quickStatus').textContent,/残っているのは前の録音/);
+ // Getting microphone permission is not a successful recording start.
+ // Keep the previous recording and all analysis/export state if recorder
+ // construction or start fails, even after partially starting a capture.
+ const priorCapture=()=>({session:rig.state().sessionId,analysis:JSON.stringify(rig.state().analysis),meta:JSON.stringify(rig.state().sessionMeta),points:JSON.stringify(rig.state().points),stored:JSON.stringify([...storage]),audio:e('audio').src,detail:e('detailAudio').src,save:e('save').href,export:e('shareAudio').disabled});
+ const beforeLateFailure=priorCapture();
+ for(const [mode,prefix] of [['single','quick'],['interval','quickPair'],['glide','quickPair'],['periodic','quickPeriodic']]){
+  e('quickMode').value=mode;e('quickMode').change();
+  for(const id of ['planEnabled','intervalPlanEnabled','periodicPlanEnabled','glideRangePlanEnabled'])e(id).checked=false;
+  if(prefix==='quickPair'){e('quickPairNote1').value='A3';e('quickPairNote2').value='C4'}else if(prefix==='quickPeriodic')e('quickPeriodicNote').value='A3';else e('quickNote').value='A3';
+  for(const failure of ['construct','start','after-start']){
+   recorderFailure=failure;const stopped=trackStops,attempt=e(prefix+'Start').onclick();releaseMic();await attempt;await Promise.resolve();recorderFailure=null;
+   assert.equal(rig.state().running,false);assert.equal(rig.currentBlob(),keepBlob);assert.deepEqual(priorCapture(),beforeLateFailure);
+   assert.equal(trackStops,stopped+1);assert.equal(clipContexts.at(-1).state,'closed');assert.equal(e(prefix+'Start').disabled,false);
+   assert.match(e(prefix+'Status').textContent,/残っているのは前の録音/);
+   if(failure!=='construct')assert.equal(recorder.state,'inactive');
+  }
+ }
+ e('quickMode').value='single';e('quickMode').change();
+ for(const id of ['planEnabled','intervalPlanEnabled','periodicPlanEnabled','glideRangePlanEnabled'])e(id).checked=false;
  emptyCapture=true;const emptyStart=e('quickStart').onclick();releaseMic();await emptyStart;e('stop').onclick();await Promise.resolve();emptyCapture=false;
  assert.equal(rig.currentBlob(),null);assert.equal(e('quickCheck').disabled,true);assert.equal(e('quickListen').disabled,true);assert.equal(e('shareAudio').disabled,true);
  assert.match(e('quickStatus').textContent,/録音の音声データがありません/);assert.match(e('quickStatus').textContent,/歌い方の問題とは限りません/);
