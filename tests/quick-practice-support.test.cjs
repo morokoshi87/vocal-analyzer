@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const between=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x+1);assert.ok(x>=0&&y>x);return html.slice(x,y)};
 const {analyzePCM}=require('./reanalyze.cjs'),{measureTargetPractice}=require('./target-practice-probe.cjs'),{measureIntervalPractice}=require('./interval-practice-probe.cjs'),{measureCycles}=require('./periodic-cycle-probe.cjs');
-const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicOptions,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,nextAction,intervalAction,intervalFarHold,periodicAction,glideAction,saveUnavailable:saveUnavailable}=new Function([
+const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicOptions,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,glideWindows,nextAction,intervalAction,intervalFarHold,periodicAction,glideAction,saveUnavailable:saveUnavailable}=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),
  between('// BEGIN CLIP TARGET SNAPSHOT','// END CLIP TARGET SNAPSHOT'),
  between('// BEGIN QUICK PRACTICE SUPPORT','// END QUICK PRACTICE SUPPORT'),
@@ -20,7 +20,7 @@ const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,interval
  between('// BEGIN CLIP GLIDE SNAPSHOT','// END CLIP GLIDE SNAPSHOT'),
  between('// BEGIN QUICK GLIDE SUPPORT','// END QUICK GLIDE SUPPORT'),
  between('function quickObservedValue(','function refreshQuickPractice('),between('function quickSaveUnavailableText(','// Measurement owners notify'),
- 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicOptions:quickPeriodicOptions,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,nextAction:quickNextAction,intervalAction:quickIntervalAction,intervalFarHold:quickIntervalFarHold,periodicAction:quickPeriodicAction,glideAction:quickGlideAction,saveUnavailable:quickSaveUnavailableText}'
+ 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicOptions:quickPeriodicOptions,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,glideWindows:quickGlideEndpointWindows,nextAction:quickNextAction,intervalAction:quickIntervalAction,intervalFarHold:quickIntervalFarHold,periodicAction:quickPeriodicAction,glideAction:quickGlideAction,saveUnavailable:quickSaveUnavailableText}'
 ].join('\n'))();
 const sr=12000,pcm=(kind)=>Float32Array.from({length:4*sr},(_,i)=>{
  const t=i/sr,amp=kind==='quiet'?.001:kind==='noise'&&(t<.9||t>3.1)?.035: t>=.9&&t<3.1?.12:0;
@@ -282,7 +282,7 @@ const gSel=glideSelect(g),gSnap=glideSnap(g,gSel);
 assert.match(glideText({...gSnap,warning:'別周期候補あり'},pairPlan,'selected'),/音の高さを一つに絞れない/);
 for(const warning of ['境界を複数回通過','折り返しが多い']){
  const held={...gSnap,warning};
- assert.match(glideText(held,pairPlan,'selected'),/推定した音程が何度か行き来.*一方向の移動を測れません/);
+ assert.match(glideText(held,pairPlan,'selected'),warning.includes('複数回')?/基準の高さを何度か通過.*移動時間を1つに決められません/:/推定した音程に途中の折り返し.*移動時間を1つに決められません/);
  assert.match(saveUnavailable('glide',{snapshot:held,analysis:g},''),/移動の大きさ・時間を十分に測れなかった/);
 }
 assert.match(saveUnavailable('glide',{snapshot:gSnap,analysis:g},'error'),/録音に問題/);
@@ -580,12 +580,12 @@ console.log('PASS optional quick live pitch: accepted coarse values only, curren
 // Result graphs do not interpolate through absent or recovered frames,
 // alter measurements, or pretend that a missing observation is a bad note.
 {
- const draw=new Function('midi','name',between('function drawQuickReviewGraph(','function renderQuickReviewGraph(')+'\nreturn drawQuickReviewGraph;')(hz=>69+12*Math.log2(hz/440),n=>String(n));
- const calls=[],g=new Proxy({},{
+ const {draw,bands}=new Function('midi','name','quickGlideEndpointWindows',between('function quickReviewBand(','function renderQuickReviewGraph(')+'\nreturn {draw:drawQuickReviewGraph,bands:quickReviewGraphBands};')(hz=>69+12*Math.log2(hz/440),n=>String(n),glideWindows);
+ const calls=[],graphContext=new Proxy({},{
   get(o,k){return o[k]??((...args)=>calls.push([k,o.strokeStyle,o.fillStyle,...args]))},
   set(o,k,v){o[k]=v;return true}
  });
- const c={clientWidth:240,getContext:()=>g};
+ const c={clientWidth:240,getContext:()=>graphContext};
  const a={duration:.1,sampleRate:1000,hopSamples:10,frames:[
   {t:0,f:220},{t:.01,f:220},{t:.02,f:0},{t:.03,f:220},{t:.04,f:220,gapRecoveryHz:220},
   {t:.05,f:220},{t:.06,f:220},{t:.09,f:220},{t:.1,f:Infinity},{t:.11,f:220}
@@ -599,5 +599,27 @@ console.log('PASS optional quick live pitch: accepted coarse values only, curren
  assert.deepEqual(draw(c,{...a,frames:[{t:0,f:0},{t:.02,f:NaN}]}),{count:0,recovered:0,duration:.1});
  assert.equal(draw(c,{...a,hopSamples:0}),null);
  assert.equal(draw(c,{...a,duration:0}),null);
+ calls.length=0;
+ assert.deepEqual(draw(c,a,[{start_s:.01,end_s:.08,kind:'scope'},{start_s:.03,end_s:.04,kind:'edge'},{start_s:-1,end_s:2,kind:'scope'}]),r);
+ assert.equal(calls.filter(x=>x[0]==='fillRect'&&x[2]==='#a78bfa40').length,1);
+ assert.equal(calls.filter(x=>x[0]==='strokeRect'&&x[1]==='#a7f3d0').length,1);
+ const range=(start_s,end_s,kind='scope')=>({start_s,end_s,kind});
+ const m={task:range(.02,.09)},b={...a,targetPractice:m};
+ assert.deepEqual(bands('quick',{analysis:b,measurement:m}),[range(.02,.09)]);
+ assert.deepEqual(bands('quick',{analysis:b,measurement:{...m}}),[]);
+ const q={mode:'glide',analysis:g,selection:gSel,snapshot:gSnap,endpoints:ends};
+ const gb=bands('quickPair',q);assert.deepEqual(gb,[range(gSel.range.start_s,gSel.range.end_s),...glideWindows(g,gSel).map(w=>range(w.start_s,w.end_s,'edge'))]);
+ const gapOnly=bands('quickPair',{mode:'glide',analysis:ga,selection:gs,snapshot:null,endpoints:ge});
+ assert.deepEqual(gapOnly,glideWindows(ga,gs).map(w=>range(w.start_s,w.end_s,'edge')));
+ assert.deepEqual(bands('quickPair',{...q,endpoints:[null,null],snapshot:null}),[]);
+ const t={first:range(.01,.03),second:range(.05,.09),phase:'whole'},interval={task:t},ia={...a,targetIntervalPractice:interval};
+ const pair={mode:'interval',analysis:ia,measurement:interval,selection:{reason:'selected',ranges:[t.first,t.second]}};
+ assert.deepEqual(bands('quickPair',pair),[range(.01,.03),range(.05,.09)]);
+ assert.deepEqual(bands('quickPair',{...pair,measurement:{...interval}}),[]);
+ const pm={},pa={...a,periodicCycleDetail:pm},pr=range(.01,.08);
+ const pq={analysis:pa,measurement:pm,selection:{reason:'selected',range:pr},snapshot:pr};
+ assert.deepEqual(bands('quickPeriodic',pq),[pr]);
+ assert.deepEqual(bands('quickPeriodic',{...pq,selection:{reason:'multiple'}}),[]);
+ assert.deepEqual(bands('quickPeriodic',{...pq,snapshot:range(.02,.08)}),[]);
  console.log('PASS read-only simple review graph: whole recording, missing estimates break paths, recovered estimates distinct, no measurement mutation');
 }
