@@ -15,6 +15,7 @@
   "tests/glide-practice-range.test.cjs",
   "tests/harmonic-stress.test.cjs",
   "tests/higher-harmonic-alternative-integration.test.cjs",
+  "tests/higher-harmonic-context-audit.test.cjs",
   "tests/higher-harmonic-low-energy-probe.test.cjs",
   "tests/input-support-integration.test.cjs",
   "tests/input-support-offline-run.test.cjs",
