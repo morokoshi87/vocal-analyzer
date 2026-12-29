@@ -47,6 +47,9 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
        const begin=ac.currentTime;osc.frequency.setValueAtTime(220,begin);osc.frequency.setValueAtTime(220,begin+1.05);
        osc.frequency.exponentialRampToValueAtTime(261.625565,begin+1.75);
        gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);if(window.__quickFixture==='glideGap'){gain.gain.setValueAtTime(0,begin+1.3);gain.gain.setValueAtTime(.12,begin+1.7)}gain.gain.setValueAtTime(0,begin+3.05);
+     }else if(window.__quickFixture==='octaveMargins'){
+       const begin=ac.currentTime;osc.frequency.value=440;
+       gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.55);gain.gain.setValueAtTime(0,begin+1.95);
      }else if(['singleLow','singleHigh'].includes(window.__quickFixture)){osc.frequency.value=220*2**((window.__quickFixture==='singleLow'?-100:100)/1200)}else if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
      else if(window.__quickFixture==='zero'){gain.gain.value=0}
      else if(window.__quickFixture==='noise'){
@@ -121,7 +124,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
   assert.match(await page.locator('#quickOutcome').innerText(),/十分に測れません.*失敗とは限りません/);
   assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3/);
-  assert.match(await page.locator('#quickResult').innerText(),/測れたのは約/);
+  assert.match(await page.locator('#quickResult').innerText(),/測れたのは約.*音が小さい、または無音/s);
   assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
   assert.equal(await page.locator('#quickListen').isVisible(),false);assert.equal(await page.locator('#quickReviewListen').isVisible(),true);
   await playbackToggle('quickReviewListen');
@@ -524,6 +527,27 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
   }
   console.log('PASS single-note direction from supported declared goal, opposite signs, width and repeat, no scoring/storage/recapture');
+  // Actual MediaRecorder: target A3, intentionally a basic 440 Hz signal
+  // bracketed by quiet margins, not a voice or a failed exercise score.
+  await page.evaluate(()=>window.__quickFixture='octaveMargins');
+  await page.locator('#quickNote').fill('A3');
+  await page.locator('#quickStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+  await page.waitForTimeout(2700);
+  await page.locator('#quickStop').click();await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
+  await page.locator('#quickCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+  const heldResult=await page.locator('#quickResult').innerText();
+  assert.match(heldResult,/違う高さ.*測れたのは約.*音が小さい、または無音/s);
+  assert.ok(heldResult.split('\n').length<=3,heldResult);
+  assert.match(await page.locator('#quickOutcome').innerText(),/十分に測れません.*失敗とは限りません/);
+  for(const id of ['quickUseDetected','quickRetryHigh','quickRepeat','quickHistory'])assert.equal(await page.locator('#'+id).isVisible(),false,id);
+  const heldBounds=await page.locator('#quickResult').evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,width:window.innerWidth,textWidth:el.scrollWidth,clientWidth:el.clientWidth}));
+  assert.ok(heldBounds.left>=-1&&heldBounds.right<=heldBounds.width+1&&heldBounds.textWidth<=heldBounds.clientWidth+1);
+  await playbackToggle('quickReviewListen');
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
+  console.log('PASS held single-note result: target caution, partial support and low input in two compact paragraphs, playback and no saving');
+
   // Only this isolated negative fixture rejects mic permission and returns
   // zero audio chunks. Production browser tests above still use native
   // MediaRecorder and decode. Native phone hardware is not covered.
