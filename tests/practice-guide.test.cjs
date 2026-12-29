@@ -720,6 +720,51 @@ function checkReviewGraph(prefix,keepOpen=false){
  e('quickHistoryView').open=false;
  await e('guideAnalyze').onclick();assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairCheck').disabled,false);
  assert.equal(e('quickGlideHistory').hidden,true);assert.deepEqual(JSON.parse(storage.get(glideObsKey)),glideDoc);
+ // A single portable backup includes both observation stores without
+ // altering the five legacy schemas. Restore is still one-key addition.
+ const v2Before=JSON.stringify([...storage]),v1Now=rig.backup(localStorage);
+ e('quickHistoryView').open=true;e('advancedWorkspace').open=false;e('historyOverviewPanel').open=false;
+ e('quickHistoryBackup').onclick();
+ assert.equal(e('advancedWorkspace').open,true);assert.equal(e('historyOverviewPanel').open,true);assert.equal(e('historyOverviewPanel').scrolled,true);
+ assert.equal(JSON.stringify([...storage]),v2Before);
+ e('backupRefresh').onclick();
+ assert.match(e('backupSummary-periodicObservation').textContent,/1件/);
+ assert.match(e('backupSummary-glideObservation').textContent,/1件/);
+ e('backupExportAll').onclick();assert.match(downloadName,/vocal-seven-practice-history-.*json/);
+ const v2Bytes=await downloaded.text(),v2=JSON.parse(v2Bytes);
+ assert.equal(v2.schema,'practice-history-backup-v2');
+ assert.deepEqual(v2.histories,{...v1Now.histories,periodicObservation:obs,glideObservation:glideDoc});
+ assert.deepEqual(rig.validateBackup(v2),v2);assert.equal(JSON.stringify([...storage]),v2Before);
+ assert.ok(!v2Bytes.includes('"frames"')&&!v2Bytes.includes('"audio"'));
+ const missingObs=structuredClone(v2);delete missingObs.histories.glideObservation;assert.throws(()=>rig.validateBackup(missingObs));
+ const swapped=structuredClone(v2);swapped.histories.periodicObservation=glideDoc;assert.throws(()=>rig.validateBackup(swapped));
+ const badV2=structuredClone(v2);badV2.histories.glideObservation.entries[0].audio='unexpected';assert.throws(()=>rig.validateBackup(badV2));
+ assert.throws(()=>rig.restoreBackup(localStorage,v1Now,'periodicObservation'));
+ const conflictV2=structuredClone(v2);conflictV2.histories.periodicObservation.entries[0].condition_key='different';
+ assert.throws(()=>rig.restoreBackup(localStorage,conflictV2,'periodicObservation'));assert.equal(JSON.stringify([...storage]),v2Before);
+ e('backupFile').files=[{size:v2Bytes.length,text:async()=>v2Bytes}];await e('backupFile').onchange();
+ assert.match(e('backupPreview').textContent,/揺れの観察記録：1件.*移動の観察記録：1件/s);
+ assert.equal(e('backupOptionPeriodicObservation').disabled,false);assert.equal(e('backupOptionGlideObservation').disabled,false);
+ assert.equal(JSON.stringify([...storage]),v2Before);
+ for(const [key,storeKey,expected] of [['periodicObservation',obsKey,obs],['glideObservation',glideObsKey,glideDoc]]){
+  e('backupKind').value=key;e('backupKind').onchange();assert.equal(e('backupRestore').disabled,false);
+  e('backupRestore').onclick();assert.match(e('backupStatus').textContent,/0件追加、重複 1件/);
+  storage.set(storeKey,'broken');const badLocal=JSON.stringify([...storage]);e('backupRestore').onclick();
+  assert.match(e('backupStatus').textContent,/復元できません/);assert.equal(JSON.stringify([...storage]),badLocal);
+  e('backupExportAll').onclick();assert.match(e('backupStatus').textContent,/バックアップできません/);
+  e('backupExport').onclick();assert.deepEqual(JSON.parse(await downloaded.text()),v1Now);
+  storage.delete(storeKey);const other=JSON.stringify([...storage]);writeFailure=true;e('backupRestore').onclick();
+  assert.match(e('backupStatus').textContent,/quota/);assert.equal(JSON.stringify([...storage]),other);
+  writeFailure=false;e('backupRestore').onclick();assert.match(e('backupStatus').textContent,/1件追加/);
+  assert.deepEqual(JSON.parse(storage.get(storeKey)),expected);
+  assert.equal(JSON.stringify([...storage].filter(([k])=>k!==storeKey)),other);
+ }
+ const v1Bytes=JSON.stringify(v1Now);e('backupFile').files=[{size:v1Bytes.length,text:async()=>v1Bytes}];await e('backupFile').onchange();
+ assert.equal(e('backupOptionPeriodicObservation').disabled,true);assert.equal(e('backupOptionGlideObservation').disabled,true);
+ assert.equal(e('backupKind').value,'steady');assert.deepEqual(rig.backup(localStorage),v1Now);
+ assert.equal(rig.currentBlob(),glideBlob);assert.equal(mic,beforeGlideRepeat);
+ console.log('PASS seven-kind backup v2: exact existing schemas, legacy v1, independent observation restore, invalid and conflicting docs, no writes on failure, no audio');
+
  storage.delete(obsKey);storage.delete(glideObsKey);console.log('PASS glide observations: scoped path, prospective notes, explicit save, separate store, wrong-kind and stale import rejection, restore/delete and old result invalidation');
  assert.equal(JSON.stringify(rig.json()).includes('quickGlideTrial'),false);
  assert.equal(JSON.stringify([...storage]),iStorage);
