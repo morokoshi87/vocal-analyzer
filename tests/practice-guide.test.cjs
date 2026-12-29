@@ -727,6 +727,12 @@ function checkReviewGraph(prefix,keepOpen=false){
  e('quickHistoryBackup').onclick();
  assert.equal(e('advancedWorkspace').open,true);assert.equal(e('historyOverviewPanel').open,true);assert.equal(e('historyOverviewPanel').scrolled,true);
  assert.equal(JSON.stringify([...storage]),v2Before);
+ const viewedKind=e('quickHistoryKind').value,viewedGroup=e('quickHistoryGroup').value;
+ e('quickHistoryView').scrolled=false;e('backupReturnQuickTop').onclick();
+ assert.equal(e('quickHistoryView').open,true);assert.equal(e('quickHistoryView').scrolled,true);
+ assert.equal(e('quickHistoryKind').value,viewedKind);assert.equal(e('quickHistoryGroup').value,viewedGroup);
+ assert.equal(e('advancedWorkspace').open,true);assert.equal(e('historyOverviewPanel').open,true);
+ assert.equal(JSON.stringify([...storage]),v2Before);
  e('backupRefresh').onclick();
  assert.match(e('backupSummary-periodicObservation').textContent,/1件/);
  assert.match(e('backupSummary-glideObservation').textContent,/1件/);
@@ -745,6 +751,13 @@ function checkReviewGraph(prefix,keepOpen=false){
  e('backupFile').files=[{size:v2Bytes.length,text:async()=>v2Bytes}];await e('backupFile').onchange();
  assert.match(e('backupPreview').textContent,/揺れの観察記録：1件.*移動の観察記録：1件/s);
  assert.equal(e('backupOptionPeriodicObservation').disabled,false);assert.equal(e('backupOptionGlideObservation').disabled,false);
+ e('backupKind').value='glideObservation';e('backupKind').onchange();
+ const navPreview=e('backupPreview').textContent,navStatus=e('backupStatus').textContent,navFile=e('backupFile').files[0];
+ e('quickHistoryView').open=false;e('quickHistoryView').scrolled=false;e('backupReturnQuick').onclick();
+ assert.equal(e('quickHistoryView').open,true);assert.equal(e('quickHistoryView').scrolled,true);
+ assert.equal(e('quickHistoryKind').value,viewedKind);
+ assert.equal(e('backupKind').value,'glideObservation');assert.equal(e('backupRestore').disabled,false);
+ assert.equal(e('backupPreview').textContent,navPreview);assert.equal(e('backupStatus').textContent,navStatus);assert.equal(e('backupFile').files[0],navFile);
  assert.equal(JSON.stringify([...storage]),v2Before);
  for(const [key,storeKey,expected] of [['periodicObservation',obsKey,obs],['glideObservation',glideObsKey,glideDoc]]){
   e('backupKind').value=key;e('backupKind').onchange();assert.equal(e('backupRestore').disabled,false);

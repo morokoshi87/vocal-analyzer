@@ -604,6 +604,18 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),true);
   assert.equal(await page.locator('#historyOverviewPanel').evaluate(el=>el.open),true);
   assert.equal(await page.locator('#backupExportAll').isVisible(),true);
+  const navBefore=await page.evaluate(()=>({kind:$('quickHistoryKind').value,group:$('quickHistoryGroup').value,day:$('quickHistoryDay').value,view:quickHistoryViewSelection,storage:JSON.stringify(Object.entries(localStorage).sort())}));
+  await page.setViewportSize({width:320,height:760});
+  for(const id of ['backupReturnQuickTop','backupReturnQuick']){
+   const box=await page.locator('#'+id).boundingBox();assert.ok(box.x>=-1&&box.x+box.width<=321);
+   await page.locator('#'+id).click();
+   assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),true);
+   await page.waitForFunction(()=>{const summary=$('quickHistoryView').querySelector('summary'),b=summary.getBoundingClientRect();return document.activeElement===summary&&b.top>=-1&&b.top<innerHeight});
+   assert.deepEqual(await page.evaluate(()=>({kind:$('quickHistoryKind').value,group:$('quickHistoryGroup').value,day:$('quickHistoryDay').value,view:quickHistoryViewSelection,storage:JSON.stringify(Object.entries(localStorage).sort())})),navBefore);
+   assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),true);
+   assert.equal(await page.locator('#historyOverviewPanel').evaluate(el=>el.open),true);
+  }
+  await page.setViewportSize({width:360,height:760});
   assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),historyBefore);
   await page.evaluate(()=>{$('historyOverviewPanel').open=false});
   await page.locator('#advancedWorkspace > summary').click();
@@ -1590,7 +1602,16 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector('#backupStatus').textContent.includes('確認完了'));
   assert.match(await page.locator('#backupPreview').innerText(),/揺れの観察記録：1件.*移動の観察記録：1件/s);
   assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),beforeSevenRestore);
-  await page.locator('#backupKind').selectOption('periodicObservation');await page.locator('#backupRestore').click();
+  await page.locator('#backupKind').selectOption('periodicObservation');
+  // Return from an advanced-only backup with a loaded file. The preview,
+  // selected restore kind and recording stay available without writing.
+  const navState=await page.evaluate(()=>{window.__backupNav={draft:historyBackupDraft,file:$('backupFile').files[0],blob:recordedBlob,analysis:offlineResult,session:sessionId};$('quickHistoryView').open=false;return {preview:$('backupPreview').textContent,status:$('backupStatus').textContent,kind:$('backupKind').value}});
+  await page.locator('#backupReturnQuick').click();
+  assert.deepEqual(await page.evaluate(()=>({preview:$('backupPreview').textContent,status:$('backupStatus').textContent,kind:$('backupKind').value})),navState);
+  assert.equal(await page.evaluate(()=>historyBackupDraft===window.__backupNav.draft&&$('backupFile').files[0]===window.__backupNav.file&&recordedBlob===window.__backupNav.blob&&offlineResult===window.__backupNav.analysis&&sessionId===window.__backupNav.session),true);
+  assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),true);
+  assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),beforeSevenRestore);
+  await page.locator('#backupRestore').click();
   assert.match(await page.locator('#backupStatus').innerText(),/1件追加/);
   assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),observationKey),firstObservation);
   assert.equal(await page.evaluate(k=>JSON.stringify(Object.entries(localStorage).filter(([x])=>x!==k).sort()),observationKey),beforeSevenRestore);
