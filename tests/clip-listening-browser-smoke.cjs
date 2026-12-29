@@ -151,8 +151,27 @@ const server=http.createServer((req,res)=>{
    await page.waitForFunction(id=>document.querySelector('#'+id).textContent==='録音を聞く',id);
    assert.equal(await page.evaluate(()=>window.__syntheticCount),before);
   }
+  async function liveGraphHasPitch(prefix){
+   assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),true);
+   assert.equal(await page.locator('#quickLiveGraph').isVisible(),true);
+   assert.equal(await page.locator('#quickLivePitchPanel').evaluate(el=>el.parentElement.id),prefix+'Mic');
+   assert.equal(await page.locator('#quickLivePitch').isEnabled(),false);
+   await page.waitForFunction(prefix=>{const m=document.getElementById(prefix+'MicLevel');return m.value===document.querySelector('#level').value},prefix);
+   await page.waitForFunction(()=>{
+    const c=document.querySelector('#quickLiveGraph'),a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    for(let i=0;i<a.length;i+=4)if(a[i+1]>140&&a[i]<110&&a[i+2]>55&&a[i+2]<190&&a[i+3]>180)return true;
+    return false;
+   });
+   const graphBounds=await page.locator('#quickLiveGraph').boundingBox();
+   assert.ok(graphBounds.x>=-1&&graphBounds.x+graphBounds.width<=361&&graphBounds.height>=180);
+  }
+  async function liveStopped(prefix){
+   assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),false);
+   assert.equal(await page.locator('#quickLiveHz').textContent(),'— Hz / — cent');
+   assert.equal(await page.locator('#'+prefix+'MicLevel').evaluate(el=>el.value),0);
+  }
   await page.evaluate(()=>window.__quickFixture=true);
-  assert.equal(await page.locator('#quickLivePitch').isChecked(),false);
+  assert.equal(await page.locator('#quickLivePitch').isChecked(),true);
   assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),false);
   await page.locator('#quickLivePitch').check();
   await page.locator('#quickStart').click();
@@ -163,19 +182,20 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#quickLivePitch').isEnabled(),false);
   assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),true);
   await Promise.all([page.waitForTimeout(2850),page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('音に反応しています')),page.waitForFunction(()=>document.querySelector('#quickLivePitchText').textContent.includes('A3'))]);
+  await liveGraphHasPitch('quick');
   // Inject a boundary observation into the actual readout handler while
   // a native test recording is active. This checks DOM suppression, not
   // a claim that the synthetic microphone physically produced q=.94.
   const cueTransition=await page.evaluate(()=>{
-   quickLivePitchObserve({f:220,q:.95});const shown=document.querySelector('#quickLivePitchText').textContent;
-   quickLivePitchObserve({f:330,q:.94});const held=document.querySelector('#quickLivePitchText').textContent;
-   return {shown,held};
+   quickLivePitchObserve({f:220,q:.95});const shown=document.querySelector('#quickLivePitchText').textContent,hz=document.querySelector('#quickLiveHz').textContent;
+   quickLivePitchObserve({f:330,q:.94});const held=document.querySelector('#quickLivePitchText').textContent,heldHz=document.querySelector('#quickLiveHz').textContent;
+   return {shown,held,hz,heldHz};
   });
   assert.match(cueTransition.shown,/今の音：A3/);assert.match(cueTransition.held,/はっきり測れません.*録音は続けられます/);
-  assert.doesNotMatch(cueTransition.held,/A3|E4/);
+  assert.doesNotMatch(cueTransition.held,/A3|E4/);assert.match(cueTransition.hz,/220.0 Hz/);assert.equal(cueTransition.heldHz,'— Hz / — cent');
   const liveBounds=await page.locator('#quickLivePitchPanel').evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
   assert.ok(liveBounds.left>=-1&&liveBounds.right<=361);
-  await page.locator('#quickStop').click();assert.equal(await page.locator('#quickMic').isVisible(),false);
+  await page.locator('#quickStop').click();assert.equal(await page.locator('#quickMic').isVisible(),false);await liveStopped('quick');
   assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
   await playbackToggle('quickListen');
@@ -374,6 +394,9 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#quickLivePitch').isEnabled(),false);
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+  assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),false);
+  assert.equal(await page.locator('#quickMicLevel').isVisible(),true);
+  await page.waitForFunction(()=>document.querySelector('#quickMicLevel').value>0);
   await page.waitForTimeout(2850);
   await page.locator('#quickStop').click();
   await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
@@ -402,8 +425,11 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#quickNote').inputValue(),'A3');
   assert.match(await page.locator('#quickStatus').innerText(),/同じ音・同じ/);
   assert.equal(await page.evaluate(()=>window.__syntheticCount),beforeRepeat);
+  await page.locator('#quickLivePitch').uncheck();
   await page.locator('#quickStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+  assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),false);
+  assert.equal(await page.locator('#quickMicLevel').isVisible(),true);
   // Quiet input can still trigger the mic hint while the normal pitch gate holds.
   await Promise.all([page.waitForTimeout(1900),page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('音に反応しています'))]);
   await page.locator('#quickStop').click();assert.equal(await page.locator('#quickMic').isVisible(),false);
@@ -431,6 +457,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   await page.evaluate(()=>window.__syntheticContext?.close());
 
+  await page.locator('#quickLivePitch').check();
   // Same three steps, now with a separate opt-in two-note exercise.
   assert.equal(await page.locator('#quickMode').isEnabled(),true);
   await page.locator('#quickMode').selectOption('interval');
@@ -450,7 +477,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#quickMode').isEnabled(),false);
   assert.equal(await page.locator('#quickPairMic').isVisible(),true);assert.equal(await page.locator('#quickMic').isVisible(),false);
   await Promise.all([page.waitForTimeout(3730),page.waitForFunction(()=>document.querySelector('#quickPairMicText').textContent.includes('音に反応しています'))]);
-  await page.locator('#quickPairStop').click();assert.equal(await page.locator('#quickPairMic').isVisible(),false);
+  await liveGraphHasPitch('quickPair');
+  await page.locator('#quickPairStop').click();assert.equal(await page.locator('#quickPairMic').isVisible(),false);await liveStopped('quickPair');
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
   await page.locator('#quickPairCheck').click();
   await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
@@ -486,6 +514,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   await page.locator('#quickPairHistory > summary').click();
   assert.match(await page.locator('#quickPairHistoryScope').innerText(),/測れた2音の区間だけ/);
+  assert.match(await page.locator('#quickPairHistoryScope').innerText(),/かんたん画面の表示：あり.*グラフを見る条件が違う場合は別の条件名/);
   assert.equal(await page.locator('#quickPairHistoryReuse').isVisible(),false);
   assert.equal(await page.locator('#quickPairHistorySave').isEnabled(),false);
   await page.locator('#quickPairHistoryCondition').fill('あ・各1秒');
@@ -638,7 +667,8 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.locator('#quickMode').isEnabled(),false);
    assert.equal(await page.locator('#quickPeriodicMic').isVisible(),true);
    await Promise.all([page.waitForTimeout(fixture==='periodicMultiple'?4550:3700),page.waitForFunction(()=>document.querySelector('#quickPeriodicMicText').textContent.includes('音に反応しています'))]);
-   await page.locator('#quickPeriodicStop').click();assert.equal(await page.locator('#quickPeriodicMic').isVisible(),false);
+   await liveGraphHasPitch('quickPeriodic');
+   await page.locator('#quickPeriodicStop').click();assert.equal(await page.locator('#quickPeriodicMic').isVisible(),false);await liveStopped('quickPeriodic');
    await page.waitForFunction(()=>!document.querySelector('#quickPeriodicCheck').disabled);await page.locator('#quickPeriodicCheck').click();
    await page.waitForFunction(()=>!document.querySelector('#quickPeriodicResultPanel').hidden,{},{timeout:20000});
    assert.equal(await page.locator('#quickMode').isEnabled(),true);
@@ -723,6 +753,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#quickMode').isEnabled(),false);
   assert.equal(await page.locator('#quickPairMic').isVisible(),true);
   await Promise.all([page.waitForTimeout(3500),page.waitForFunction(()=>document.querySelector('#quickPairMicText').textContent.includes('音に反応しています'))]);
+  await liveGraphHasPitch('quickPair');
   await page.locator('#quickPairStop').click();assert.equal(await page.locator('#quickPairMic').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
   await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});

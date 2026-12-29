@@ -336,11 +336,13 @@ for(const [mode,prefix] of [['single','quick'],['interval','quickPair'],['glide'
  micElement('quickMode').value=mode;mic.begin();
  assert.equal(micElement(prefix+'Mic').hidden,false);
  assert.match(micElement(prefix+'MicText').textContent,/確認中/);
- mic.observe(0,0);mic.observe(100,.03);mic.observe(299,0);
+ assert.equal(micElement(prefix+'MicLevel').value,0);
+ mic.observe(0,0,0);mic.observe(100,.03,61);assert.equal(micElement(prefix+'MicLevel').value,61);mic.observe(299,0,0);
  assert.match(micElement(prefix+'MicText').textContent,/確認中/);
  mic.observe(300,0);assert.match(micElement(prefix+'MicText').textContent,/音に反応/);
  mic.observe(600,0);assert.match(micElement(prefix+'MicText').textContent,/小さい/);
- mic.end();assert.equal(micElement(prefix+'Mic').hidden,true);
+ mic.observe(700,.8,110);assert.equal(micElement(prefix+'MicLevel').value,100);
+ mic.end();assert.equal(micElement(prefix+'Mic').hidden,true);assert.equal(micElement(prefix+'MicLevel').value,0);
  mic.observe(900,.05);assert.match(micElement(prefix+'MicText').textContent,/小さい/);
 }
 console.log('PASS mic response only: 300 ms peak, nonfinite, low input, all modes, stop and stale frame isolation');
@@ -380,6 +382,11 @@ console.log('PASS mic response only: 300 ms peak, nonfinite, low input, all mode
 
  display=null;state={...first};refresh();assert.equal(el('HistoryReuse').hidden,true);
  assert.equal(api.quickHistoryConditionBasis('quickPair',{snapshot:{prospective:true,estimator:'standard',phase:'middle',first:{target_hz:220},second:{target_hz:440}}},true,'visible'),null);
+ const pairState={snapshot:{prospective:true,estimator:'standard',phase:'whole',first:{target_hz:220},second:{target_hz:440}}};
+ assert.equal(api.quickHistoryConditionBasis('quickPair',pairState,true,'visible'),null);
+ assert.notEqual(api.quickHistoryConditionBasis('quickPair',{...pairState,simpleDisplayMode:'visible'},true,'visible'),api.quickHistoryConditionBasis('quickPair',{...pairState,simpleDisplayMode:'hidden'},true,'visible'));
+ assert.match(api.quickHistoryScopeText('quickPair',{...pairState,simpleDisplayMode:'visible'},true,'visible'),/かんたん画面の表示：あり/);
+
  state=null;refresh();assert.equal(el('History').hidden,true);el('HistorySave').onclick();assert.equal(calls.length,2);
 }
 console.log('PASS quick history: explicit save, current result, busy guard, write failure, repeated click and next result isolation');
@@ -485,9 +492,11 @@ console.log('PASS read-only quick history: exact groups, latest order, plain not
 // Optional live pitch text reads only the accepted pitch and is cleared
 // immediately on a missing pitch, or when the recording stops.
 {
- const nodes={quickLivePitchPanel:{hidden:true},quickLivePitchText:{textContent:''}},$=k=>nodes[k];
+ const draws=[],hosts=[],nodes={quickLivePitchPanel:{hidden:true},quickLivePitchText:{textContent:''},quickLiveHz:{textContent:''},quickLiveGraph:{id:'graph'}};
+ for(const prefix of ['quick','quickPair','quickPeriodic'])nodes[prefix+'Mic']={append(panel){hosts.push([prefix,panel])}};
+ const $=k=>nodes[k];
  const midi=f=>69+12*Math.log2(f/440),name=m=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
- const a=new Function('$','name','midi',between('// BEGIN QUICK LIVE PITCH','// END QUICK LIVE PITCH')+'\nreturn {text:quickLivePitchText,supported:quickLivePitchSupported,begin:quickLivePitchBegin,observe:quickLivePitchObserve,end:quickLivePitchEnd,mode:()=>recordedQuickPitchMode}')($,name,midi);
+ const a=new Function('$','name','midi','drawLiveGraph',between('// BEGIN QUICK LIVE PITCH','// END QUICK LIVE PITCH')+'\nreturn {text:quickLivePitchText,supported:quickLivePitchSupported,begin:quickLivePitchBegin,observe:quickLivePitchObserve,end:quickLivePitchEnd,graph:quickLiveGraphObserve,units:quickLivePitchUnits,mode:()=>recordedQuickPitchMode}')($,name,midi,(...args)=>draws.push(args));
  assert.match(a.text(220,220),/今の音：A3.*目標と同じ音名/s);
  assert.match(a.text(220*2**(1.2/12),220),/目標より高め/);
  assert.match(a.text(220*2**(-.7/12),220),/目標より低め/);
@@ -495,11 +504,16 @@ console.log('PASS read-only quick history: exact groups, latest order, plain not
  for(const v of [NaN,Infinity,0,-1])assert.match(a.text(v,220),/確認中/);
  a.begin(false,220);assert.equal(a.mode(),'hidden');assert.equal(nodes.quickLivePitchPanel.hidden,true);a.observe({f:220,q:.99});assert.match(nodes.quickLivePitchText.textContent,/確認中/);
  a.begin(true,220);assert.equal(a.mode(),'visible');assert.equal(nodes.quickLivePitchPanel.hidden,false);a.observe({f:220,q:.99});assert.match(nodes.quickLivePitchText.textContent,/A3/);
+ assert.equal(nodes.quickLiveHz.textContent,'220.0 Hz / 0.0 cent（目安）');
+ assert.equal(hosts[0][0],'quick');assert.deepEqual(draws[0].slice(0,3),[nodes.quickLiveGraph,5,220]);assert.equal(draws[0][4],false);
+ assert.equal(draws[0][3]({f:220,q:.94}),false);assert.equal(draws[0][3]({f:220,q:.95}),true);
+ a.graph(0);a.graph(74);assert.equal(draws.length,2);a.graph(75);assert.equal(draws.length,3);
+
  a.observe({f:440,q:.96});assert.match(nodes.quickLivePitchText.textContent,/A4/);
  for(const q of [.8,.949999,NaN,Infinity,undefined,1.01]){
   assert.equal(a.supported({f:220,q}),false);a.observe({f:220,q});
   assert.match(nodes.quickLivePitchText.textContent,/はっきり測れません.*録音は続けられます/);
-  assert.doesNotMatch(nodes.quickLivePitchText.textContent,/A3|A4/);
+  assert.doesNotMatch(nodes.quickLivePitchText.textContent,/A3|A4/);assert.equal(nodes.quickLiveHz.textContent,'— Hz / — cent');
  }
  for(const q of [.95,.951,1]){
   assert.equal(a.supported({f:220,q}),true);a.observe({f:220,q});assert.match(nodes.quickLivePitchText.textContent,/A3/);
@@ -508,5 +522,12 @@ console.log('PASS read-only quick history: exact groups, latest order, plain not
 
  a.observe(null);assert.match(nodes.quickLivePitchText.textContent,/確認中/);
  a.end();assert.equal(nodes.quickLivePitchPanel.hidden,true);a.observe({f:220,q:.99});assert.match(nodes.quickLivePitchText.textContent,/確認中/);
+ assert.equal(nodes.quickLiveHz.textContent,'— Hz / — cent');const nDraws=draws.length;a.graph(900);assert.equal(draws.length,nDraws);
+ for(const prefix of ['quickPair','quickPeriodic']){
+  a.begin(true,null,prefix);assert.equal(a.mode(),'visible');assert.equal(hosts.at(-1)[0],prefix);
+  a.observe({f:220,q:.98});assert.match(nodes.quickLivePitchText.textContent,/今の音：A3/);assert.doesNotMatch(nodes.quickLivePitchText.textContent,/目標/);
+  assert.match(nodes.quickLiveHz.textContent,/220.0 Hz/);a.end();
+ }
+
 }
 console.log('PASS optional quick live pitch: accepted coarse values only, current label, low support, missing pitch, stop and hidden mode');
