@@ -228,6 +228,52 @@ const server=http.createServer((req,res)=>{
    assert.deepEqual(await snap(),before);
    if(!keepOpen)await panel.locator('summary').click();
   }
+  async function graphSeek(prefix,{play=false,open=true}={}){
+   const panel=page.locator('#'+prefix+'ReviewGraph'),canvas=page.locator('#'+prefix+'ReviewCanvas');
+   const slider=page.locator('#'+prefix+'ReviewSeek'),listen=page.locator('#'+prefix+'ReviewSeekListen'),status=page.locator('#'+prefix+'ReviewSeekStatus');
+   if(open)await panel.locator('summary').click();
+   await page.waitForFunction(p=>!document.querySelector('#'+p+'ReviewSeek').disabled,prefix);
+   const snap=()=>page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),meta:JSON.stringify(sessionMeta),count:window.__syntheticCount,storage:JSON.stringify(Object.entries(localStorage)),zoom:detailSpan,start:detailStart,audio:$('audio').src,clipStart:$('clipStart').value,clipEnd:$('clipEnd').value,detailTime:$('detailAudio').currentTime}));
+   const before=await snap(),ct=await page.locator('#audio').evaluate(a=>a.currentTime);
+   assert.equal(await listen.isEnabled(),false);
+   const box=await canvas.boundingBox();
+   await canvas.click({position:{x:10,y:70}});assert.equal(await listen.isEnabled(),false);
+   // Graph selection is not an audio seek, capture, or playback request.
+   await canvas.click({position:{x:40+(box.width-48)*.5,y:70}});
+   assert.equal(await listen.isEnabled(),true);
+   const pos=Number(await slider.inputValue()),duration=await page.evaluate(()=>offlineResult.duration);
+   assert.ok(Math.abs(pos-duration/2)<.06,JSON.stringify({pos,duration,box}));
+   assert.match(await status.innerText(),/選んだ位置：/);
+   assert.ok(await canvas.evaluate(c=>{const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<a.length;i+=4)if(a[i]===255&&a[i+1]===255&&a[i+2]===255&&a[i+3]===255)n++;return n>100}));
+   assert.equal(await page.locator('#audio').evaluate(a=>a.paused),true);
+   assert.equal(await page.locator('#audio').evaluate(a=>a.currentTime),ct);
+   // Keyboard-accessible slider changes the selection without moving the audio.
+   const selected=+(duration*.35).toFixed(2);
+   await slider.fill(String(selected));assert.equal(Number(await slider.inputValue()),selected);
+   assert.equal(await page.locator('#audio').evaluate(a=>a.currentTime),ct);
+   if(play){
+    await page.waitForFunction(()=>{const a=$('audio');return a.readyState>=1&&a.seekable.length>0});
+    const supported=await page.evaluate(({p,t})=>quickAudioCanSeek($('audio'),t,url),{p:prefix,t:selected});
+    assert.equal(supported,true,JSON.stringify(await page.locator('#audio').evaluate(a=>({src:a.src,currentSrc:a.currentSrc,duration:a.duration,ranges:Array.from({length:a.seekable.length},(_,i)=>[a.seekable.start(i),a.seekable.end(i)]),readyState:a.readyState}))));
+    await listen.click();
+    await page.waitForFunction(()=>!$('audio').paused&&!$('audio').seeking);
+    const actual=await page.locator('#audio').evaluate(a=>a.currentTime);
+    assert.ok(actual>=selected-.08&&actual<selected+.8,JSON.stringify({actual,selected}));
+    assert.equal(await listen.innerText(),'再生を止める');
+    await listen.click();await page.waitForFunction(()=>$('audio').paused);
+    assert.equal(await listen.innerText(),'選んだ位置から聞く');
+    // Replay from the chosen position, then stop via the regular button.
+    await listen.click();await page.waitForFunction(()=>!$('audio').paused&&!$('audio').seeking);
+    assert.ok(await page.locator('#audio').evaluate(a=>a.currentTime)>=selected-.08);
+    await page.locator('#'+prefix+'ReviewListen').click();await page.waitForFunction(()=>$('audio').paused);
+    // Regular playback still starts from time zero.
+    await page.locator('#'+prefix+'ReviewListen').click();await page.waitForFunction(()=>!$('audio').paused&&!$('audio').seeking);
+    assert.ok(await page.locator('#audio').evaluate(a=>a.currentTime)<.8);
+    await page.locator('#'+prefix+'ReviewListen').click();await page.waitForFunction(()=>$('audio').paused);
+   }
+   assert.deepEqual(await snap(),before);
+   if(open)await panel.locator('summary').click();
+  }
   // Checking a result during review stops playback, with no extra capture.
   await page.locator('#quickListen').click();
   await page.waitForFunction(()=>!document.querySelector('#audio').paused);
@@ -242,7 +288,7 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#quickResult').innerText(),/測れたのは約.*音が小さい、または無音/s);await reviewGraph('quick',true);
   assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
   assert.equal(await page.locator('#quickListen').isVisible(),false);assert.equal(await page.locator('#quickReviewListen').isVisible(),true);
-  await playbackToggle('quickReviewListen');
+  await playbackToggle('quickReviewListen');await graphSeek('quick',{play:true,open:false});
   assert.match(await page.locator('#quickNextText').innerText(),/再録音は不要/);
   assert.equal(await page.locator('#quickRepeat').isVisible(),false);
   assert.equal(await page.locator('#quickHistory').isVisible(),false);assert.match(await page.locator('#quickSaveUnavailable').innerText(),/記録できません/);
@@ -253,7 +299,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#quickRepeat').isVisible(),false);
   await page.locator('#quickFocus').selectOption('target:center');
   await page.locator('#quickUseDetected').click();
-  assert.equal(await page.locator('#quickReviewGraph').evaluate(el=>el.open),false);assert.equal(await page.locator('#quickReviewGraphStatus').textContent(),'');
+  assert.equal(await page.locator('#quickReviewGraph').evaluate(el=>el.open),false);assert.equal(await page.locator('#quickReviewGraphStatus').textContent(),'');assert.equal(await page.locator('#quickReviewSeekListen').isEnabled(),false);assert.equal(await page.locator('#quickReviewSeekStatus').textContent(),'');
   assert.match(await page.locator('#quickScope').innerText(),/録音全体ではなく/);
   assert.match(await page.locator('#quickResult').innerText(),/見本の音/);
   assert.equal(await page.locator('#quickUseDetected').isVisible(),false);
@@ -510,7 +556,7 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#quickPairResult').innerText(),/録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
   assert.match(await page.locator('#quickPairScope').innerText(),/実際に2つの音/);
   assert.match(await page.locator('#quickPairNextText').innerText(),/同じ2音/);assert.equal(await page.locator('#quickPairListen').isVisible(),false);assert.equal(await page.locator('#quickPairReviewListen').isVisible(),true);
-  await playbackToggle('quickPairReviewListen');await reviewGraph('quickPair',true,2);
+  await playbackToggle('quickPairReviewListen');await reviewGraph('quickPair',true,2);await graphSeek('quickPair',{open:false});
   assert.equal(await page.locator('#quickPairNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickPairResult').getBoundingClientRect().top),true);
   const oldPair=await page.evaluate(()=>{window.__quickOldBlob=recordedBlob;return {session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)}});
   await page.locator('#advancedWorkspace > summary').click();
@@ -698,7 +744,7 @@ const server=http.createServer((req,res)=>{
    await page.waitForFunction(()=>!document.querySelector('#quickPeriodicResultPanel').hidden,{},{timeout:20000});
    assert.equal(await page.locator('#quickMode').isEnabled(),true);
   }
-  await quickPeriodicRecord('periodicSlow');await reviewGraph('quickPeriodic');
+  await quickPeriodicRecord('periodicSlow');await reviewGraph('quickPeriodic');await graphSeek('quickPeriodic');
   assert.match(await page.locator('#quickPeriodicResult').innerText(),/録音時の見本音：A3.*1秒あたり約/s);
   assert.match(await page.locator('#quickPeriodicScope').innerText(),/録音全体の判定ではありません/);
   assert.match(await page.locator('#quickPeriodicNextText').innerText(),/揺れの速さ/);assert.equal(await page.locator('#quickPeriodicListen').isVisible(),false);
@@ -825,7 +871,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quickPairStop').click();assert.equal(await page.locator('#quickPairMic').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
   await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
-  assert.match(await page.locator('#quickPairResult').innerText(),/録音時の見本音：A3 → C4.*半音上がりました.*中央80%/s);await reviewGraph('quickPair',false,1,2);
+  assert.match(await page.locator('#quickPairResult').innerText(),/録音時の見本音：A3 → C4.*半音上がりました.*中央80%/s);await reviewGraph('quickPair',false,1,2);await graphSeek('quickPair',{play:true});
   assert.match(await page.locator('#quickPairScope').innerText(),/前後の測れなかった部分/);assert.match(await page.locator('#quickPairNextText').innerText(),/録音を聞く.*意図して高さ/s);
   await playbackToggle('quickPairReviewListen');
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#glideRangePlanEnabled').isChecked(),false);

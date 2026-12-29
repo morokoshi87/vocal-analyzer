@@ -580,12 +580,12 @@ console.log('PASS optional quick live pitch: accepted coarse values only, curren
 // Result graphs do not interpolate through absent or recovered frames,
 // alter measurements, or pretend that a missing observation is a bad note.
 {
- const {draw,bands}=new Function('midi','name','quickGlideEndpointWindows',between('function quickReviewBand(','function renderQuickReviewGraph(')+'\nreturn {draw:drawQuickReviewGraph,bands:quickReviewGraphBands};')(hz=>69+12*Math.log2(hz/440),n=>String(n),glideWindows);
+ const {draw,bands,seek,pointer}=new Function('midi','name','quickGlideEndpointWindows',between('function quickReviewBand(','function renderQuickReviewGraph(')+'\nreturn {draw:drawQuickReviewGraph,bands:quickReviewGraphBands,seek:quickReviewSeekPosition,pointer:quickReviewPointerTime};')(hz=>69+12*Math.log2(hz/440),n=>String(n),glideWindows);
  const calls=[],graphContext=new Proxy({},{
   get(o,k){return o[k]??((...args)=>calls.push([k,o.strokeStyle,o.fillStyle,...args]))},
   set(o,k,v){o[k]=v;return true}
  });
- const c={clientWidth:240,getContext:()=>graphContext};
+ const c={clientWidth:240,getContext:()=>graphContext,getBoundingClientRect:()=>({left:12,top:18,width:120,height:110})};
  const a={duration:.1,sampleRate:1000,hopSamples:10,frames:[
   {t:0,f:220},{t:.01,f:220},{t:.02,f:0},{t:.03,f:220},{t:.04,f:220,gapRecoveryHz:220},
   {t:.05,f:220},{t:.06,f:220},{t:.09,f:220},{t:.1,f:Infinity},{t:.11,f:220}
@@ -593,6 +593,18 @@ console.log('PASS optional quick live pitch: accepted coarse values only, curren
  const r=draw(c,a);
  assert.deepEqual(r,{count:7,recovered:1,duration:.1});assert.equal(JSON.stringify(a),before);
  assert.equal(c.width,240);assert.equal(c.height,220);
+ // CSS-scaled pointer maps only the plot, not the labels or margins.
+ assert.equal(pointer(c,{clientX:12+20+48,clientY:18+50},4),2);
+ for(const event of [{clientX:12+19,clientY:80},{clientX:12+117,clientY:80},{clientX:80,clientY:20},{clientX:80,clientY:120},{clientX:NaN,clientY:80}])
+  assert.equal(pointer(c,event,4),null);
+ assert.equal(seek(4,4),3.95);assert.equal(seek(.03,.03),0);assert.equal(seek(1.235,4),1.24);
+ for(const n of [-1,Infinity,NaN,5])assert.equal(seek(n,4),null);
+ calls.length=0;
+ assert.deepEqual(draw(c,a,[],.03),r);
+ const cursor=calls.filter(x=>x[1]==='#ffffff'&&['moveTo','lineTo'].includes(x[0]));
+ assert.equal(cursor.length,2);assert.equal(cursor[0][3],40+(240-48)*.03/.1);assert.equal(cursor[0][3],cursor[1][3]);
+ calls.length=0;draw(c,a);
+
  const path=calls.filter(x=>x[1]==='#38bdf8'&&['moveTo','lineTo'].includes(x[0]));
  assert.deepEqual(path.map(x=>x[0]),['moveTo','lineTo','moveTo','moveTo','lineTo','moveTo']);
  assert.equal(calls.filter(x=>x[0]==='fillRect'&&x[2]==='#fde047').length,1);
@@ -622,4 +634,16 @@ console.log('PASS optional quick live pitch: accepted coarse values only, curren
  assert.deepEqual(bands('quickPeriodic',{...pq,selection:{reason:'multiple'}}),[]);
  assert.deepEqual(bands('quickPeriodic',{...pq,snapshot:range(.02,.08)}),[]);
  console.log('PASS read-only simple review graph: whole recording, missing estimates break paths, recovered estimates distinct, no measurement mutation');
+}
+
+// Refuse mismatched or unseekable audio; an infinite native duration is
+// valid only when the exact selected position is inside a seekable range.
+{
+ const canSeek=new Function(between('function quickAudioCanSeek(','async function quickListenRecording(')+'\nreturn quickAudioCanSeek;')();
+ const source='blob:current',audio={src:source,currentSrc:source,readyState:1,duration:Infinity,seekable:{length:2,start:i=>[0,3][i],end:i=>[2,5][i]}};
+ assert.equal(canSeek(audio,1.2,source),true);assert.equal(canSeek(audio,4.99,source),true);
+ for(const n of [NaN,-1,2,2.1,5,Infinity])assert.equal(canSeek(audio,n,source),false);
+ for(const bad of [{currentSrc:'blob:prior'},{src:'blob:prior'},{readyState:0},{duration:1},{seekable:{length:0}},{seekable:null}])
+  assert.equal(canSeek({...audio,...bad},1.2,source),false);
+ console.log('PASS selected playback position and native seek support guards');
 }
