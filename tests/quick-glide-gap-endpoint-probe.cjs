@@ -67,6 +67,7 @@ function run(dirA,dirB,oldRoot){
    const plan={first_note:down?'E4':'C4',second_note:down?'C4':'E4'};
    for(const kind of VARIANTS){
     const {x,regions}=stimulus(down?e:c,down?c:e,sr,kind,12345+n),a=analyzePCM(x,sr),sel=app.glideSelect(a),s=app.glideSnap(a,sel),ends=app.glideEnds(a,sel,plan),ws=app.glideWindows(a,sel);
+    if(sel.reason==='gap')assert.equal(app.glideCue(s,ends,{analysis:a,selection:sel,plan,recordedPlan:plan}),null);
     if(old){const oldSel=old.glideSelect(a);assert.deepEqual(sel,oldSel);assert.deepEqual(s,old.glideSnap(a,oldSel));unchangedPaths++}
     const q=groups[kind]??=fresh();q.n++;q.selection[sel.reason]=(q.selection[sel.reason]||0)+1;
     const pathMeasured=s?.status==='measured',pathSupported=pathMeasured&&!s.warning;q.path_measured+=+pathMeasured;q.path_supported+=+pathSupported;

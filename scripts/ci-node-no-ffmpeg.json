@@ -55,6 +55,7 @@
   "tests/proutskova-pitch-holdout-probe.test.cjs",
   "tests/quick-detected-preview-probe.test.cjs",
   "tests/quick-direction-reference-probe.test.cjs",
+  "tests/quick-glide-direction-reference-probe.test.cjs",
   "tests/quick-held-reason-probe.test.cjs",
   "tests/quick-hold-reference-probe.test.cjs",
   "tests/quick-live-causal-probe.test.cjs",

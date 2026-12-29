@@ -43,9 +43,14 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
        osc.frequency.value=220;lfo.frequency.value=window.__quickFixture==='periodicFast'?7.5:4.5;depth.gain.value=60;
        lfo.connect(depth);depth.connect(osc.detune);lfo.start();
        gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);gain.gain.setValueAtTime(0,begin+3.25);
-     }else if(window.__quickFixture==='glide'||window.__quickFixture==='glideGap'){
-       const begin=ac.currentTime;osc.frequency.setValueAtTime(220,begin);osc.frequency.setValueAtTime(220,begin+1.05);
-       osc.frequency.exponentialRampToValueAtTime(261.625565,begin+1.75);
+     }else if(['glide','glideGap','glideBothOffset','glideSecondHigh','glideHeldPeriodic'].includes(window.__quickFixture)){
+       const begin=ac.currentTime,first=220*2**((window.__quickFixture==='glideBothOffset'?-100:window.__quickFixture==='glideHeldPeriodic'?-150:0)/1200),
+        second=261.625565*2**(['glideBothOffset','glideSecondHigh','glideHeldPeriodic'].includes(window.__quickFixture)?100/1200:0);
+       osc.frequency.setValueAtTime(first,begin);osc.frequency.setValueAtTime(first,begin+1.05);
+       osc.frequency.exponentialRampToValueAtTime(second,begin+1.75);
+       if(window.__quickFixture==='glideHeldPeriodic'){
+        const lfo=ac.createOscillator(),depth=ac.createGain();lfo.frequency.value=5;depth.gain.value=20;lfo.connect(depth);depth.connect(osc.detune);lfo.start();
+       }
        gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.2);if(window.__quickFixture==='glideGap'){gain.gain.setValueAtTime(0,begin+1.3);gain.gain.setValueAtTime(.12,begin+1.7)}gain.gain.setValueAtTime(0,begin+3.05);
      }else if(window.__quickFixture==='octaveMargins'){
        const begin=ac.currentTime;osc.frequency.value=440;
@@ -524,10 +529,41 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#quickPairScope').isVisible(),false);
   assert.equal(await page.locator('#quickPairHistory').isVisible(),false);
   assert.match(await page.locator('#quickPairNextText').innerText(),/録音を聞く.*何度も録り直す必要はありません/s);
+  assert.doesNotMatch(await page.locator('#quickPairNextText').innerText(),/今回より[高低]い音/);
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#glideRangePlanEnabled').isChecked(),false);
   await playbackToggle('quickPairReviewListen');assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
   await page.evaluate(()=>window.__syntheticContext?.close());
   console.log('PASS quick gap: separated endpoint references without path measurement, explicit scope, original playback, privacy');
+  // Prospective note cues are independent of glide quality: when both
+  // ends are clearly off, first note wins; when first is close, second.
+  // A periodic path stays held even though the stable edges are observed.
+  for(const [fixture,which,dir,held] of [
+   ['glideBothOffset','1音目','高い',false],['glideSecondHigh','2音目','低い',false],['glideHeldPeriodic','1音目','高い',true]
+  ]){
+   await page.locator('#quickPairNote1').fill('A3');await page.locator('#quickPairNote2').fill('C4');
+   await page.evaluate(v=>window.__quickFixture=v,fixture);
+   await page.locator('#quickPairStart').click();
+   await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
+   await page.waitForTimeout(3500);await page.locator('#quickPairStop').click();
+   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
+   await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
+   const outcome=await page.locator('#quickPairOutcome').innerText(),text=await page.locator('#quickPairNextText').innerText();
+   assert.match(text,new RegExp(which+'.*今回より'+dir+'音'),fixture+' / '+outcome);
+   assert.match(text,/録音を聞く/);
+   if(held){assert.match(outcome,/時間は保留/);assert.match(text,/端の高さだけの参考/);assert.doesNotMatch(await page.locator('#quickPairResult').innerText(),/高さの変化：約|移動の時間：約/);}
+   else assert.match(outcome,/移動時間を測れました/);
+   const count=await page.evaluate(()=>window.__syntheticCount);
+   await page.locator('#quickPairHigher').click();assert.match(await page.locator('#quickPairResult').innerText(),/A3 → C4/);
+   assert.equal(await page.locator('#quickPairNextText').innerText(),text);
+   await page.locator('#quickPairRepeat').click();assert.match(await page.locator('#quickPairStatus').innerText(),new RegExp(which+'.*前回より'+dir+'音'));
+   assert.equal(await page.locator('#quickPairNote1').inputValue(),'A3');assert.equal(await page.locator('#quickPairNote2').inputValue(),'C4');
+   assert.equal(await page.evaluate(()=>window.__syntheticCount),count);
+   assert.equal(await page.locator('#quickPairHistory').isVisible(),false);
+   assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
+   await page.evaluate(()=>window.__syntheticContext?.close());
+  }
+  console.log('PASS glide endpoint direction: first/second from recorded goal, periodic path remains held, repeat without new recording/history');
+
   await page.locator('#quickMode').selectOption('single');
   // A separate real MediaRecorder fixture distinguishes no response and
   // noise; a mic response must not make an unsupported pitch look measured.
