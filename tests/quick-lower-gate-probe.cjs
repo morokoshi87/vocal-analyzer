@@ -104,8 +104,65 @@ function synthetic(){
   console.log(JSON.stringify({key:['synthetic',rate,kind].join('/'),...g}));
  }
 }
+// Separate non-vocal periodic sound from intentional single-tone support.
+// These mathematical signals are not real fans, singing voices, or music.
+const noiseKinds=['colored','hum100','hum120','hum220','motorDrift'];
+function noiseWave(rate,kind,amp,noise,signalAmp=0){
+ if(![44100,48000].includes(rate)||!noiseKinds.includes(kind)||
+    ![amp,noise,signalAmp].every(v=>Number.isFinite(v)&&v>=0&&v<=.1))throw Error('Invalid fixed noise probe');
+ const f={colored:110,hum100:100,hum120:120,hum220:220,motorDrift:110}[kind];
+ let seed=0x3edca928,lp=0;
+ const x=Float32Array.from({length:rate*2},(_,i)=>{
+  const t=i/rate;seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  const white=2*seed/4294967296-1;lp=.98*lp+.02*white;
+  const p=2*Math.PI*(f*t+(kind==='motorDrift'?.18*Math.sin(2*Math.PI*1.6*t):0));
+  const hum=kind==='colored'?amp*lp*6+noise*white:amp*(.75*Math.sin(p)+.25*Math.sin(2*p+.4))+noise*(white+.5*lp);
+  const envelope=Math.min(1,Math.max(0,(t-.45)/.08),Math.max(0,(1.55-t)/.08)),v=2*Math.PI*220*t;
+  return hum+signalAmp*envelope*(.68*Math.sin(v)+.23*Math.sin(2*v+.4)+.09*Math.sin(3*v+.7));
+ });
+ const target=signalAmp>0?220:440*2**(Math.round(12*Math.log2(f/440))/12);
+ const ref=Array.from({length:201},(_,i)=>[i*.01,signalAmp>0&&i>=53&&i<=147?220:null]);
+ return {x,ref,target,signal:signalAmp>0};
+}
+function freshNoise(){
+ return Object.fromEntries(gates.map(g=>[g,{result:freshResult(),outside100:0,outside250:0,
+  detectedOutside10:0,totalDetectedOutside:0,offeredAtLower:0,offeredAndSupported:0}]));
+}
+function noiseCase(input,rate,groups){
+ const {x,ref,target,signal}=input,wave=downsample(x,rate);let prev=null;
+ for(const gate of gates){
+  const out=groups[gate],r=one(x,rate,gate,ref,ref,target,out.result);
+  if(prev){const offered=eligible(prev,wave,gate);out.offeredAtLower+=+offered;out.offeredAndSupported+=+(offered&&r.q.supported)}
+  if(signal&&r.q.supported){
+   const {start_s,end_s}=r.q.r;
+   // Source power rises from zero at .45 s, returns to zero at 1.55 s.
+   // Ref excludes both ramps; the outside count excludes only the known
+   // complete source absence, not all reference-unknown times.
+   const outside=Math.max(0,Math.min(end_s,.45)-start_s)+Math.max(0,end_s-Math.max(start_s,1.55));
+   out.outside100+=+(outside>=.1);out.outside250+=+(outside>=.25);
+   const detected=r.a.frames.filter(p=>p.t>=start_s&&p.t<end_s&&(p.t<.45||p.t>=1.55)&&voiced(p.f)).length;
+   out.detectedOutside10+=+(detected>=10);out.totalDetectedOutside+=detected;
+  }
+  prev=r;
+ }
+}
+function periodicNoise(){
+ for(const rate of [44100,48000])for(const kind of noiseKinds)for(const signal of [false,true]){
+  const g=freshNoise();
+  for(const amp of signal?[.0007,.0014,.0028]:[.0007,.0014,.0028,.0056])
+   for(const noise of signal?[.00025,.00075]:[.00025,.00075,.0015])
+    for(const signalAmp of signal?[.0018,.0035,.007,.014]:[0])noiseCase(noiseWave(rate,kind,amp,noise,signalAmp),rate,g);
+  console.log(JSON.stringify({rate,kind,signal,g:Object.fromEntries(Object.entries(g).map(([k,v])=>[k,{
+   cases:v.result.recordings,support:v.result.supported,fullUnknownDetected:v.result.full.unknownDetected,
+   fullJoint:v.result.full.joint,fullLarge:v.result.full.large,outside100:v.outside100,outside250:v.outside250,
+   detectedOutside10:v.detectedOutside10,totalDetectedOutside:v.totalDetectedOutside,
+   refUnsupported:v.result.unknownReferenceSupported,centerOver50:v.result.centerOver50,
+   offer:v.offeredAtLower,offerSuccess:v.offeredAndSupported
+  }]))}));
+ }
+}
 if(require.main===module){
  const [mode,...args]=process.argv.slice(2);
- if(mode==='--c4'&&args.length===1)c4(args[0]);else if(mode==='--attenuated-vqs'&&args.length===3)attenuated(args);else if(mode==='--synthetic'&&!args.length)synthetic();else throw Error('Expected fixed local C4, --attenuated-vqs fixed dirs or --synthetic');
+ if(mode==='--c4'&&args.length===1)c4(args[0]);else if(mode==='--attenuated-vqs'&&args.length===3)attenuated(args);else if(mode==='--synthetic'&&!args.length)synthetic();else if(mode==='--periodic-noise'&&!args.length)periodicNoise();else throw Error('Expected fixed local C4, --attenuated-vqs fixed dirs, --synthetic or --periodic-noise');
 }
-module.exports={eligible,transition,sweep,fresh,gates};
+module.exports={eligible,transition,sweep,fresh,gates,noiseWave,freshNoise,noiseCase};

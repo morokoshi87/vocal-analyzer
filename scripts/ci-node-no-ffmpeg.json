@@ -53,6 +53,7 @@
   "tests/proutskova-c4-probe.test.cjs",
   "tests/proutskova-pitch-holdout-probe.test.cjs",
   "tests/quick-live-causal-probe.test.cjs",
+  "tests/quick-periodic-noise-gate-probe.test.cjs",
   "tests/quick-practice-support.test.cjs",
   "tests/quick-residual-support-probe.test.cjs",
   "tests/range-practice-history.test.cjs",
