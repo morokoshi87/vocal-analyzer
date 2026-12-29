@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - index.html
+      - release-version.json
       - .github/workflows/public-page-check.yml
   workflow_dispatch:
 permissions:
@@ -15,11 +16,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Match public HTML to the repository version
+      - name: Match public HTML and release manifest to the repository version
         shell: bash
         run: |
           set -eu
           expected="$(git hash-object index.html)"
+          expected_version="$(git hash-object release-version.json)"
           target="https://morokoshi87.github.io/vocal-analyzer/"
           dest="$(mktemp)"
           trap 'rm -f "$dest"' EXIT
@@ -28,12 +30,16 @@ jobs:
             if curl -fsSL --max-time 12 -H 'Cache-Control: no-cache' "$target?verify=$GITHUB_SHA-$attempt" -o "$dest"; then
               actual="$(git hash-object "$dest")"
               echo "Attempt $attempt: $actual"
-              if [ "$actual" = "$expected" ]; then
-                echo "PASS public HTML exactly matches the checked-out release."
-                exit 0
+              if [ "$actual" = "$expected" ] && curl -fsSL --max-time 12 -H 'Cache-Control: no-cache' "${target}release-version.json?verify=$GITHUB_SHA-$attempt" -o "$dest"; then
+                actual_version="$(git hash-object "$dest")"
+                echo "Manifest: $actual_version"
+                if [ "$actual_version" = "$expected_version" ]; then
+                  echo "PASS public HTML and manifest exactly match the checked-out release."
+                  exit 0
+                fi
               fi
             fi
             if [ "$attempt" -lt 15 ]; then sleep 8; fi
           done
-          echo "Public HTML did not match this commit before the check timeout."
+          echo "Public HTML or release manifest did not match this commit before the check timeout."
           exit 1

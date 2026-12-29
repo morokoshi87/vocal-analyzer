@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vocal Analyzer 0.3.78</title><style>body{background:#111827;color:#eee;font:16px system-ui;margin:16px;max-width:800px}button{padding:13px;border:0;border-radius:9px;margin:5px;background:#2563eb;color:white;font-size:16px}button:disabled{opacity:.4}#quickNextCard button,#quickPairNextCard button,#quickPeriodicNextCard button{max-width:calc(100% - 10px);white-space:normal;overflow-wrap:anywhere}canvas{width:100%;height:300px;background:#1f2937;border-radius:10px}section{background:#1f2937;padding:16px;border-radius:12px;margin:12px 0}#note{font-size:52px;text-align:center}#detail{text-align:center}audio{width:100%}small{color:#aab5c5}.pitch-feedback-hidden #note,.pitch-feedback-hidden #detail,.pitch-feedback-hidden #graph{visibility:hidden}</style><h2>Vocal Analyzer <small>Ver.0.3.78</small></h2><section id="quickPractice" style="border:1px solid #475569"><h3 style="margin-top:0">かんたん音程練習</h3><p><label>練習すること <select id="quickMode" style="font-size:16px;max-width:100%"><option value="single" selected>1つの音を合わせる</option><option value="interval">2つの音の間隔</option><option value="periodic">音の揺れ（ビブラートなど）</option><option value="glide">音をなめらかに移す</option></select></label></p><div id="quickGoalConflictPanel" hidden style="margin:8px 0;padding:10px;border:1px solid #64748b;border-radius:8px"><p id="quickGoalConflictText" style="margin:4px 0"></p><button id="quickGoalDisable">別の目標のチェックを外す</button><br><small>入力した目標値は消しません。この目標を次の録音に使わない設定にします。</small></div><div id="quickSinglePane"><p>まずは1つの音を2〜3秒伸ばしてみましょう。</p><ol style="padding-left:24px">
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vocal Analyzer 0.3.78</title><style>body{background:#111827;color:#eee;font:16px system-ui;margin:16px;max-width:800px}button{padding:13px;border:0;border-radius:9px;margin:5px;background:#2563eb;color:white;font-size:16px}button:disabled{opacity:.4}#quickNextCard button,#quickPairNextCard button,#quickPeriodicNextCard button{max-width:calc(100% - 10px);white-space:normal;overflow-wrap:anywhere}canvas{width:100%;height:300px;background:#1f2937;border-radius:10px}section{background:#1f2937;padding:16px;border-radius:12px;margin:12px 0}#note{font-size:52px;text-align:center}#detail{text-align:center}audio{width:100%}small{color:#aab5c5}.pitch-feedback-hidden #note,.pitch-feedback-hidden #detail,.pitch-feedback-hidden #graph{visibility:hidden}</style><h2>Vocal Analyzer <small>Ver.0.3.78</small></h2><div id="releaseUpdatePanel" hidden style="margin:8px 0;padding:10px;border:1px solid #64748b;border-radius:8px"><p id="releaseUpdateText" role="status" style="margin:4px 0"></p><button id="releaseUpdateButton">最新版を開く</button><br><small>保存した練習記録は残ります。ページを更新すると、保存していない録音は消えます。</small></div><section id="quickPractice" style="border:1px solid #475569"><h3 style="margin-top:0">かんたん音程練習</h3><p><label>練習すること <select id="quickMode" style="font-size:16px;max-width:100%"><option value="single" selected>1つの音を合わせる</option><option value="interval">2つの音の間隔</option><option value="periodic">音の揺れ（ビブラートなど）</option><option value="glide">音をなめらかに移す</option></select></label></p><div id="quickGoalConflictPanel" hidden style="margin:8px 0;padding:10px;border:1px solid #64748b;border-radius:8px"><p id="quickGoalConflictText" style="margin:4px 0"></p><button id="quickGoalDisable">別の目標のチェックを外す</button><br><small>入力した目標値は消しません。この目標を次の録音に使わない設定にします。</small></div><div id="quickSinglePane"><p>まずは1つの音を2〜3秒伸ばしてみましょう。</p><ol style="padding-left:24px">
 <li><label>目標音 <input id="quickNote" value="A3" size="7" autocapitalize="characters" style="font-size:16px"></label><div><button id="quickLower">低くする</button><button id="quickHigher">高くする</button></div><p><small>音の名前が分からなくても大丈夫。見本が出しづらいときは低く・高くを押して調整してください。</small></p><button id="quickTone">見本の音を聞く</button></li>
 <li><label style="display:block;margin:6px 0"><input type="checkbox" id="quickLivePitch"> 録音中に音の高さを見る（任意）</label><small id="quickLivePitchSetting" hidden>詳しい画面で音程を隠す設定が有効です。</small><button id="quickStart">録音する</button><button id="quickStop" disabled>録音を止める</button><div id="quickMic" hidden style="margin:6px 0"><span id="quickMicText">マイクの音量：確認中…</span><br><small>声や周りの音の大きさです。音程の判定ではありません。無理に声を大きくしないでください。</small></div><div id="quickLivePitchPanel" hidden style="white-space:pre-line;overflow-wrap:anywhere;margin:6px 0;border:1px solid #64748b;padding:8px;border-radius:8px"><span id="quickLivePitchText">音の高さ：確認中…</span><br><small>音程がはっきり測れないときは表示を控えます。誤検出もあります。「結果を見る」で詳しく調べます。</small></div><p><small>「録音中」になったら見本に合わせて「あー」と楽に2〜3秒伸ばし、終わったら止めます。</small></p></li>
 <li><button id="quickCheck" disabled>結果を見る</button><button id="quickListen" disabled>録音を聞く</button><p id="quickStatus" role="status" style="white-space:pre-line;overflow-wrap:anywhere">見本の音を聞いてから録音してください。</p></li>
@@ -3528,6 +3528,7 @@ function refreshPracticeGuide(){
  if($('quickHistoryView')?.open) $('quickHistoryRepeat').disabled=guideBusy();
  if($('quickPeriodicPane')?.quickReady)refreshQuickPeriodic();
  if($('quickGoalConflictPanel')?.quickReady)refreshQuickGoalConflict();
+ if($('releaseUpdatePanel')?.releaseReady)renderReleaseUpdate();
 }
 function prepareGuidedHold(intent='steady'){
  if(guideBusy())return;
@@ -5932,6 +5933,64 @@ $('quickGoalDisable').onclick=()=>{
  refreshPracticePlanControls();
 };
 $('quickGoalConflictPanel').quickReady=true;refreshQuickGoalConflict();
+// BEGIN RELEASE VERSION SUPPORT
+// Strict, numerical comparison. The network response is only a hint to a
+// same-origin reload, never executable content or a navigation destination.
+function parseReleaseVersion(value){
+ if(typeof value!=='string'||!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(value))return null;
+ const parts=value.split('.').map(Number);
+ return parts.join('.')===value?parts:null;
+}
+function newerRelease(current,published){
+ const a=parseReleaseVersion(current),b=parseReleaseVersion(published);
+ if(!a||!b)return false;
+ for(let i=0;i<3;i++)if(a[i]!==b[i])return b[i]>a[i];
+ return false;
+}
+function releaseReloadURL(href,version){
+ if(!parseReleaseVersion(version))throw Error('invalid version');
+ const u=new URL(href);
+ if(u.protocol!=='https:'&&u.protocol!=='http:')throw Error('invalid origin');
+ u.searchParams.set('v',version);
+ return u.href;
+}
+// END RELEASE VERSION SUPPORT
+// BEGIN RELEASE VERSION UI
+const loadedRelease=String(document.title||'').match(/^Vocal Analyzer (\d+\.\d+\.\d+)$/)?.[1]??null;
+let availableRelease=null,releaseCheckedAt=0,releaseChecking=false;
+function releaseBusy(){return guideBusy()||!!quickOperation||!!quickPairOperation||!!quickPeriodicOperation}
+function renderReleaseUpdate(){
+ const panel=$('releaseUpdatePanel'),button=$('releaseUpdateButton');
+ panel.hidden=!availableRelease;button.disabled=!availableRelease||releaseBusy();
+ if(availableRelease)$('releaseUpdateText').textContent='新しい版（Ver.'+availableRelease+'）があります。'+(releaseBusy()?'録音や処理の終了後に更新できます。':'今すぐ更新しなくても練習を続けられます。');
+}
+async function checkReleaseVersion(force=false){
+ if(!parseReleaseVersion(loadedRelease)||releaseChecking||(!force&&Date.now()-releaseCheckedAt<5*60*1000))return;
+ if(!window.location?.href)return;
+ releaseCheckedAt=Date.now();releaseChecking=true;
+ try{
+  const url=new URL('release-version.json',window.location.href);
+  url.searchParams.set('check',String(releaseCheckedAt));
+  const response=await fetch(url.href,{cache:'no-store',credentials:'omit',redirect:'error',...(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?{signal:AbortSignal.timeout(5000)}:{})});
+  if(!response.ok)return;
+  const doc=await response.json();
+  if(!doc||Object.keys(doc).length!==1||!parseReleaseVersion(doc.version))return;
+  availableRelease=newerRelease(loadedRelease,doc.version)?doc.version:null;
+  renderReleaseUpdate();
+ }catch{/* Offline or stale publication must not block practice. */}
+ finally{releaseChecking=false}
+}
+$('releaseUpdateButton').onclick=()=>{
+ if(releaseBusy()||!availableRelease)return;
+ if((recordedBlob||points.length||offlineResult)&&!confirm('今の録音・保存していない分析は消えます。保存した練習記録は残ります。最新版を開きますか？'))return;
+ window.location.assign(releaseReloadURL(window.location.href,availableRelease));
+};
+$('releaseUpdatePanel').releaseReady=true;renderReleaseUpdate();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkReleaseVersion()});
+window.addEventListener('focus',()=>{if(!document.hidden)void checkReleaseVersion()});
+void checkReleaseVersion();
+// END RELEASE VERSION UI
+
 for(const event of ['play','pause','ended','emptied'])$('audio').addEventListener(event,quickListenMediaChanged);
 refreshQuickListenLabels();
 $('quickHistoryView').ontoggle=refreshQuickHistoryViewIfOpen;

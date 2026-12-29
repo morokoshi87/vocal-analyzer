@@ -65,6 +65,7 @@
   "tests/range-practice-history.test.cjs",
   "tests/regression-inventory.test.cjs",
   "tests/regression.cjs",
+  "tests/release-version.test.cjs",
   "tests/replay.test.cjs",
   "tests/reviewed-shape-evaluator.test.cjs",
   "tests/sustained-range.test.cjs",

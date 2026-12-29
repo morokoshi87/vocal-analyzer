@@ -5,7 +5,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
 const path=require('node:path');
 const {chromium}=require('playwright-core');
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'));
-const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html)}else{res.writeHead(404);res.end()}});
+const currentRelease=JSON.parse(fs.readFileSync(path.join(__dirname,'..','release-version.json'),'utf8')).version;
+const nextRelease=currentRelease.split('.').map((n,i)=>i===2?Number(n)+1:n).join('.');
+let offeredRelease=currentRelease,releaseRequests=0;
+const server=http.createServer((req,res)=>{
+ const pathname=new URL(req.url,'http://localhost').pathname;
+ if(pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html)}
+ else if(pathname==='/release-version.json'){releaseRequests++;res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({version:offeredRelease}))}
+ else{res.writeHead(404);res.end()}
+});
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const port=server.address().port,browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'})});let ctx,restoredContext;
@@ -88,6 +96,20 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#start').isVisible(),false);
   assert.equal(await page.locator('#quickStart').isVisible(),true);
   assert.equal(await page.locator('#quickMic').isVisible(),false);
+  await page.waitForFunction(()=>releaseCheckedAt>0&&!releaseChecking);
+  assert.equal(await page.locator('#releaseUpdatePanel').isVisible(),false);
+  const initialRequests=releaseRequests;
+  await page.evaluate(()=>checkReleaseVersion());assert.equal(releaseRequests,initialRequests);
+  offeredRelease='invalid';await page.evaluate(()=>checkReleaseVersion(true));
+  assert.equal(await page.locator('#releaseUpdatePanel').isVisible(),false);
+  offeredRelease=nextRelease;await page.evaluate(()=>checkReleaseVersion(true));
+  assert.match(await page.locator('#releaseUpdateText').innerText(),new RegExp('Ver\\.'+nextRelease.replace(/\./g,'\\.')));
+  assert.equal(await page.locator('#releaseUpdateButton').isVisible(),true);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),0);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  assert.equal(await page.url(),'http://127.0.0.1:'+port+'/');
+  offeredRelease=currentRelease;await page.evaluate(()=>checkReleaseVersion(true));assert.equal(await page.locator('#releaseUpdatePanel').isVisible(),false);
+
   // Two conflicting advanced goals: only an explicit tap may disable the
   // indicated checkbox, keeping the input values and the other goal.
   assert.equal(await page.locator('#quickGoalConflictPanel').isVisible(),false);
@@ -570,6 +592,17 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(farSummary.count,1);assert.equal(farSummary.cautions,1);assert.equal(farSummary.clean,0);
   assert.ok(Math.abs(farSummary.first-1200)<20&&Math.abs(farSummary.second-1200)<20);
   assert.equal(farSummary.origin,'prospective_matched');
+  offeredRelease=nextRelease;await page.evaluate(()=>checkReleaseVersion(true));
+  assert.equal(await page.locator('#releaseUpdateButton').isVisible(),true);
+  const beforeCancel=await page.evaluate(()=>JSON.stringify(localStorage));
+  const dialog=page.waitForEvent('dialog'),clickUpdate=page.locator('#releaseUpdateButton').click();
+  const updateDialog=await dialog;assert.match(updateDialog.message(),/今の録音.*消えます.*保存した練習記録は残ります/);
+  await updateDialog.dismiss();await clickUpdate;
+  assert.equal(await page.url(),'http://127.0.0.1:'+port+'/');
+  assert.equal(await page.evaluate(()=>recordedBlob===window.__farBlob),true);
+  assert.equal(await page.evaluate(()=>JSON.stringify(localStorage)),beforeCancel);
+  offeredRelease=currentRelease;await page.evaluate(()=>checkReleaseVersion(true));assert.equal(await page.locator('#releaseUpdatePanel').isVisible(),false);
+
   await page.locator('#quickPairHistoryOpen').click();
   assert.match(await page.locator('#quickHistoryViewEntries').innerText(),/大きく違う.*比較・数値表示は保留/);
   assert.doesNotMatch(await page.locator('#quickHistoryViewEntries').innerText(),/半音/);
@@ -1280,6 +1313,18 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await other.locator('#backupRestore').click();assert.match(await other.locator('#backupStatus').innerText(),/0件追加、重複 1件/);
   assert.equal(await other.evaluate(()=>localStorage.length),1);assert.deepEqual(otherErrors,[]);
   console.log('PASS isolated actual browser synthetic history export, preview, single-category restore and duplicate rejection');
+  // An explicit update with only local saved history (no unsaved recording)
+  // navigates on the same origin and does not delete the stored record.
+  const oldLocal=await other.evaluate(()=>localStorage.getItem('vocal-analyzer-practice-history-v1'));
+  offeredRelease=nextRelease;await other.evaluate(()=>checkReleaseVersion(true));
+  await other.locator('#releaseUpdateButton').click();
+  await other.waitForURL(url=>url.searchParams.get('v')===nextRelease);
+  assert.equal(new URL(other.url()).origin,'http://127.0.0.1:'+port);
+  assert.equal(await other.evaluate(()=>localStorage.getItem('vocal-analyzer-practice-history-v1')),oldLocal);
+  assert.deepEqual(otherErrors,[]);
+  offeredRelease=currentRelease;
+  console.log('PASS version notice only for newer manifest, throttled fetch, explicit safe same-origin reload/cancel and local history preserved');
+
   // Local reviewer sheet is accessible without accounts or network; the
   // only audio here is an isolated mathematical tone for the media fixture.
   const os=require('node:os'),{pathToFileURL}=require('node:url'),{renderReviewer,RESPONSE}=require('./practice-feedback-reviewer.cjs');
