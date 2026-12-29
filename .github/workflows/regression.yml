@@ -79,6 +79,7 @@ jobs:
       - run: python tests/periodic-center-shape-probe.test.py
       - run: python tests/dynamic-envelope-probe.py
       - run: python tests/onset-envelope-probe.py
+      - run: python tests/hfa-overtone-spacing.py --self-test
 
   browser-smoke:
     needs: change-scope
