@@ -52,10 +52,17 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
        gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.55);gain.gain.setValueAtTime(0,begin+1.95);
      }else if(['singleLow','singleHigh'].includes(window.__quickFixture)){osc.frequency.value=220*2**((window.__quickFixture==='singleLow'?-100:100)/1200)}else if(window.__quickFixture==='quiet'){osc.frequency.value=220;gain.gain.value=.0047}
      else if(window.__quickFixture==='zero'){gain.gain.value=0}
-     else if(window.__quickFixture==='noise'){
+     else if(['noise','noiseThenQuiet'].includes(window.__quickFixture)){
        gain.gain.value=0;let seed=12345;const buffer=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),data=buffer.getChannelData(0);
        for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=(seed/2**32*2-1)*.04}
-       const noise=ac.createBufferSource();noise.buffer=buffer;noise.loop=true;noise.connect(dest);noise.start();
+       const noise=ac.createBufferSource();noise.buffer=buffer;noise.loop=true;noise.connect(dest);noise.start();if(window.__quickFixture==='noiseThenQuiet')noise.stop(ac.currentTime+.85);
+     }
+     else if(window.__quickFixture==='lowNoiseThenVoice'){
+       const begin=ac.currentTime;osc.frequency.value=220;gain.gain.setValueAtTime(0,begin);
+       gain.gain.setValueAtTime(.12,begin+1.55);gain.gain.setValueAtTime(0,begin+3.15);
+       let seed=76543;const b=ac.createBuffer(1,Math.round(.9*ac.sampleRate),ac.sampleRate),samples=b.getChannelData(0);
+       for(let i=0;i<samples.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;samples[i]=(seed/2**32*2-1)*.0068;}
+       const source=ac.createBufferSource();source.buffer=b;source.connect(dest);source.start();
      }
      else if(window.__quickFixture){const begin=ac.currentTime;osc.frequency.value=220;gain.gain.setValueAtTime(0,begin);gain.gain.setValueAtTime(.12,begin+.65);gain.gain.setValueAtTime(0,begin+2.1)}
      osc.start();
@@ -91,7 +98,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
   assert.equal(await page.locator('#quickCheck').isEnabled(),false);
   assert.equal(await page.locator('#quickMic').isVisible(),true);
-  assert.match(await page.locator('#quickMic').innerText(),/周りの音にも反応.*無理に声を大きく/s);
+  assert.match(await page.locator('#quickMic').innerText(),/マイクの音量.*声や周りの音の大きさ.*音程の判定ではありません.*無理に声を大きく/s);
   assert.equal(await page.locator('#quickLivePitch').isEnabled(),false);
   assert.equal(await page.locator('#quickLivePitchPanel').isVisible(),true);
   await Promise.all([page.waitForTimeout(2850),page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('音に反応しています')),page.waitForFunction(()=>document.querySelector('#quickLivePitchText').textContent.includes('A3'))]);
@@ -123,6 +130,9 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.locator('#audio').evaluate(el=>el.paused),true);
   await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
   assert.match(await page.locator('#quickOutcome').innerText(),/十分に測れません.*失敗とは限りません/);
+  assert.match(await page.locator('#quickOutcome').innerText(),/録音全体では.*測れた区間の結果を確認できます/);
+  assert.equal(await page.locator('#targetStart').inputValue(),'0');
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
   assert.match(await page.locator('#quickResult').innerText(),/録音時の目標音：A3/);
   assert.match(await page.locator('#quickResult').innerText(),/測れたのは約.*音が小さい、または無音/s);
   assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
@@ -521,11 +531,13 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   await page.locator('#quickMode').selectOption('single');
   // A separate real MediaRecorder fixture distinguishes no response and
   // noise; a mic response must not make an unsupported pitch look measured.
-  for(const [fixture,expected] of [['zero','小さい'],['noise','音に反応しています']]){
+  for(const [fixture,expected] of [['zero','小さい'],['noise','音に反応しています'],['noiseThenQuiet','音に反応しています']]){
    await page.evaluate(v=>window.__quickFixture=v,fixture);
    await page.locator('#quickStart').click();
    await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
    await Promise.all([page.waitForTimeout(1600),page.waitForFunction(v=>document.querySelector('#quickMicText').textContent.includes(v),expected)]);
+   if(fixture==='noiseThenQuiet')await page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('小さい'));
+   assert.match(await page.locator('#quickMic').innerText(),/音程の判定ではありません/);
    const micBounds=await page.locator('#quickMic').evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));
    assert.ok(micBounds.left>=-1&&micBounds.right<=361);
    await page.locator('#quickStop').click();assert.equal(await page.locator('#quickMic').isVisible(),false);
@@ -535,6 +547,33 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
   }
   console.log('PASS mic response hint for all quick modes, quiet and noise are not pitch success, zero and stop reset');
+  // Microphone input and offline pitch support need not agree. A low
+  // ambient input at the start, then quiet, then a stable isolated note.
+  // This models a possible observed flow; not the user's actual recording.
+  await page.evaluate(()=>window.__quickFixture='lowNoiseThenVoice');
+  await page.locator('#quickNote').fill('A3');
+  await page.locator('#quickStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickStatus').textContent.includes('録音中'));
+  await page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('音に反応しています'));
+  await page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('小さい'));
+  await page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('音に反応しています'));
+  await page.waitForFunction(()=>document.querySelector('#quickMicText').textContent.includes('小さい'));
+  await page.waitForTimeout(700);
+  await page.locator('#quickStop').click();await page.waitForFunction(()=>!document.querySelector('#quickCheck').disabled);
+  await page.locator('#quickCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickResultPanel').hidden,{},{timeout:20000});
+  assert.match(await page.locator('#quickOutcome').innerText(),/録音全体では.*測れた区間の結果を確認できます/);
+  assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
+  assert.equal(await page.locator('#quickHistory').isVisible(),false);
+  assert.equal(await page.locator('#targetStart').inputValue(),'0');
+  const nRecordings=await page.evaluate(()=>window.__syntheticCount);
+  await playbackToggle('quickReviewListen');await page.locator('#quickUseDetected').click();
+  assert.match(await page.locator('#quickOutcome').innerText(),/音の高さを測れました/);
+  assert.match(await page.locator('#quickScope').innerText(),/録音全体ではなく/);
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),nRecordings);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  await page.evaluate(()=>window.__syntheticContext?.close());assert.deepEqual(errors,[]);
+  console.log('PASS quiet-margin recovery: initial low ambient input, quiet, same recording, supported preview, explicit selection');
+
   for(const [fixture,dir] of [['singleLow','高い'],['singleHigh','低い']]){
    await page.evaluate(v=>window.__quickFixture=v,fixture);
    await page.locator('#quickNote').fill('A3');

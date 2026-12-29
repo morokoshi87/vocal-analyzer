@@ -53,6 +53,7 @@
   "tests/proutskova-c4-harmonic-probe.test.cjs",
   "tests/proutskova-c4-probe.test.cjs",
   "tests/proutskova-pitch-holdout-probe.test.cjs",
+  "tests/quick-detected-preview-probe.test.cjs",
   "tests/quick-direction-reference-probe.test.cjs",
   "tests/quick-held-reason-probe.test.cjs",
   "tests/quick-hold-reference-probe.test.cjs",

@@ -285,7 +285,7 @@ const micElements={};const micElement=id=>micElements[id]??={hidden:true,textCon
 const mic=new Function('$',between('// BEGIN QUICK MIC RESPONSE','// END QUICK MIC RESPONSE')+'\nreturn {level:quickMicLevelText,begin:quickMicBegin,end:quickMicEnd,observe:quickMicObserve}')(micElement);
 for(const value of [NaN,Infinity,-1])assert.match(mic.level(value),/確認中/);
 for(const value of [0,.00001,.00249])assert.match(mic.level(value),/小さい/);
-for(const value of [.0025,.005,.12])assert.match(mic.level(value),/音に反応/);
+for(const value of [.0025,.005,.12])assert.match(mic.level(value),/マイクの音量：音に反応/);
 for(const [mode,prefix] of [['single','quick'],['interval','quickPair'],['glide','quickPair'],['periodic','quickPeriodic']]){
  micElement('quickMode').value=mode;mic.begin();
  assert.equal(micElement(prefix+'Mic').hidden,false);
