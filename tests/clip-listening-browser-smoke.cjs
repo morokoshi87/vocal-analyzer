@@ -33,10 +33,10 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
      }else if(number>=6&&!window.__quickFixture){const begin=ac.currentTime,factor=number===6?1:2;
        osc.frequency.setValueAtTime(330*factor,begin+1.1);
        gain.gain.setValueAtTime(.12,begin+.8);gain.gain.linearRampToValueAtTime(0,begin+.85);gain.gain.setValueAtTime(0,begin+1.15);gain.gain.linearRampToValueAtTime(.12,begin+1.2);}
-     if(['pair','pairBothOffset','pairSecondHigh'].includes(window.__quickFixture)){
-       const begin=ac.currentTime;osc.frequency.value=220*2**(window.__quickFixture==='pairBothOffset'?-100/1200:0);gain.gain.setValueAtTime(0,begin);
+     if(['pair','pairBothOffset','pairSecondHigh','pairFar'].includes(window.__quickFixture)){
+       const begin=ac.currentTime;osc.frequency.value=220*2**(window.__quickFixture==='pairFar'?1:window.__quickFixture==='pairBothOffset'?-100/1200:0);gain.gain.setValueAtTime(0,begin);
        gain.gain.setValueAtTime(.12,begin+.3);gain.gain.setValueAtTime(0,begin+1.45);
-       osc.frequency.setValueAtTime(329.6275569*2**(window.__quickFixture==='pair'?0:100/1200),begin+1.65);
+       osc.frequency.setValueAtTime(329.6275569*2**(window.__quickFixture==='pairFar'?1:window.__quickFixture==='pair'?0:100/1200),begin+1.65);
        gain.gain.setValueAtTime(.12,begin+2.05);gain.gain.setValueAtTime(0,begin+3.25);
      }else if(['periodicSlow','periodicFast','periodicMultiple'].includes(window.__quickFixture)){
        const begin=ac.currentTime,lfo=ac.createOscillator(),depth=ac.createGain();
@@ -248,6 +248,11 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
    assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));}
   await page.locator('#quickHistorySave').click();
   assert.match(await page.locator('#quickHistoryStatus').innerText(),/保存しました/);
+  assert.match(await page.locator('#quickHistoryStatus').innerText(),/保存した記録を見る/);
+  assert.equal(await page.locator('#quickHistoryOpen').isVisible(),true);
+  const savedSingleLink=await page.locator('#quickHistoryOpen').boundingBox();assert.ok(savedSingleLink.y>=0&&savedSingleLink.y+savedSingleLink.height<=761);
+  assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),false);
+
   assert.equal(await page.locator('#quickHistorySave').isEnabled(),false);
   assert.equal(await page.locator('#historyCondition').inputValue(),advancedCondition);
   assert.equal(await page.evaluate(()=>window.__syntheticCount),beforeSaveMic);
@@ -465,6 +470,11 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   const advancedPairCondition=await page.locator('#intervalHistoryCondition').inputValue();
   await page.locator('#quickPairHistorySave').click();
   assert.match(await page.locator('#quickPairHistoryStatus').innerText(),/保存しました/);
+  assert.match(await page.locator('#quickPairHistoryStatus').innerText(),/保存した記録を見る/);
+  assert.equal(await page.locator('#quickPairHistoryOpen').isVisible(),true);
+  const savedLink=await page.locator('#quickPairHistoryOpen').boundingBox();assert.ok(savedLink.y>=0&&savedLink.y+savedLink.height<=761);
+  assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),false);
+
   assert.equal(await page.locator('#quickPairHistorySave').isEnabled(),false);
   assert.equal(await page.locator('#intervalHistoryCondition').inputValue(),advancedPairCondition);
   const savedPair=await page.evaluate(()=>readIntervalHistory(localStorage));
@@ -524,6 +534,56 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   await page.evaluate(()=>window.__syntheticContext?.close());
   console.log('PASS advanced edits invalidate simple single/pair results, explicit same-recording recovery, and held pair cannot be saved as supported');
+  // The user-facing large-target hold has two detected ranges. Its
+  // existing history schema can record the trial with a visible caution;
+  // not a supported/clean observation or a recording export.
+  await page.evaluate(()=>window.__quickFixture='pairFar');
+  await page.locator('#quickPairStart').click();
+  await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
+  await page.waitForTimeout(3730);await page.locator('#quickPairStop').click();
+  await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
+  await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
+  assert.match(await page.locator('#quickPairOutcome').innerText(),/2つの音の範囲は見つかりました.*比較は保留/);
+  assert.match(await page.locator('#quickPairOutcome').innerText(),/結果を記録する.*比較を保留した記録を残せます/);
+  assert.match(await page.locator('#quickPairResult').innerText(),/測定の誤りかは判断できません/);
+  assert.doesNotMatch(await page.locator('#quickPairResult').innerText(),/2音の関係：|半音/);
+  assert.match(await page.locator('#quickPairScope').innerText(),/実際に2つの音/);
+  assert.match(await page.locator('#quickPairNextText').innerText(),/低くする.*高くする/);
+  assert.doesNotMatch(await page.locator('#quickPairNextText').innerText(),/今回より(高い|低い)/);
+  await playbackToggle('quickPairReviewListen');
+  const farCount=await page.evaluate(()=>window.__syntheticCount);
+  const farBefore=await page.evaluate(()=>{window.__farBlob=recordedBlob;return {session:sessionId,meta:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)}});
+  assert.equal(await page.locator('#quickPairHistory').isVisible(),true);
+  await page.locator('#quickPairHistory > summary').click();
+  assert.match(await page.locator('#quickPairHistoryScope').innerText(),/比較を保留した試行.*数値を表示せず.*注意のない試行の比較には含めません/s);
+  assert.equal(await page.locator('#quickPairHistoryReuse').isVisible(),false);
+  assert.equal(await page.locator('#quickPairHistorySave').isEnabled(),false);
+  assert.equal(await page.evaluate(()=>localStorage.length),0);
+  await page.locator('#quickPairHistoryCondition').fill('あ・各1秒');
+  await page.locator('#quickPairHistorySave').click();
+  assert.match(await page.locator('#quickPairHistoryStatus').innerText(),/保存しました/);
+  assert.equal(await page.locator('#quickPairHistorySave').isEnabled(),false);
+  const farSummary=await page.evaluate(()=>{
+   const rows=readIntervalHistory(localStorage),summary=intervalRepeatSummary(rows);
+   return {count:rows.length,cautions:summary.caution_count,clean:summary.no_caution_paired.count,first:rows[0].first.error_cent,second:rows[0].second.error_cent,origin:rows[0].target_origin};
+  });
+  assert.equal(farSummary.count,1);assert.equal(farSummary.cautions,1);assert.equal(farSummary.clean,0);
+  assert.ok(Math.abs(farSummary.first-1200)<20&&Math.abs(farSummary.second-1200)<20);
+  assert.equal(farSummary.origin,'prospective_matched');
+  await page.locator('#quickPairHistoryOpen').click();
+  assert.match(await page.locator('#quickHistoryViewEntries').innerText(),/大きく違う.*比較・数値表示は保留/);
+  assert.doesNotMatch(await page.locator('#quickHistoryViewEntries').innerText(),/半音/);
+  await page.locator('#quickHistoryViewClose').click();
+  await page.locator('#quickPairRepeat').click();
+  assert.match(await page.locator('#quickPairStatus').innerText(),/低くする・高くする/);
+  assert.equal(await page.locator('#quickPairNote1').inputValue(),'A3');assert.equal(await page.locator('#quickPairNote2').inputValue(),'E4');
+  assert.equal(await page.evaluate(()=>window.__syntheticCount),farCount);
+  assert.equal(await page.evaluate(()=>recordedBlob===window.__farBlob),true);
+  assert.deepEqual(await page.evaluate(()=>({session:sessionId,meta:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)})),farBefore);
+  await page.evaluate(()=>{localStorage.clear();refreshIntervalHistory()});
+  await page.evaluate(()=>window.__syntheticContext?.close());
+  console.log('PASS two-range far-target hold can be explicitly saved as a caution, not clean data, same recording and goals, no numeric simple history');
+
   await page.locator('#quickMode').selectOption('single');
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);
   assert.equal(await page.locator('#quickPairStart').isVisible(),false);

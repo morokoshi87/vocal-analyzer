@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const between=(a,b)=>{const x=html.indexOf(a),y=html.indexOf(b,x+1);assert.ok(x>=0&&y>x);return html.slice(x,y)};
 const {analyzePCM}=require('./reanalyze.cjs'),{measureTargetPractice}=require('./target-practice-probe.cjs'),{measureIntervalPractice}=require('./interval-practice-probe.cjs'),{measureCycles}=require('./periodic-cycle-probe.cjs');
-const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicOptions,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,nextAction,intervalAction,periodicAction,glideAction}=new Function([
+const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,intervalSnap,intervalWindow,periodicSelect,periodicOptions,periodicText,periodicScope,periodicSnap,glideSelect,glideSnap,glideText,glideScope,glideEndpoints,nextAction,intervalAction,intervalFarHold,periodicAction,glideAction}=new Function([
  between('function historyEstimator(','function newHistoryEntry('),between('function octaveOverlap(','function formatOctaveNotice('),
  between('// BEGIN CLIP TARGET SNAPSHOT','// END CLIP TARGET SNAPSHOT'),
  between('// BEGIN QUICK PRACTICE SUPPORT','// END QUICK PRACTICE SUPPORT'),
@@ -20,7 +20,7 @@ const {suggest,reason,snapshot,canRetryHigh,intervalRanges,intervalText,interval
  between('// BEGIN CLIP GLIDE SNAPSHOT','// END CLIP GLIDE SNAPSHOT'),
  between('// BEGIN QUICK GLIDE SUPPORT','// END QUICK GLIDE SUPPORT'),
  between('function quickObservedValue(','function refreshQuickPractice('),
- 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicOptions:quickPeriodicOptions,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,nextAction:quickNextAction,intervalAction:quickIntervalAction,periodicAction:quickPeriodicAction,glideAction:quickGlideAction}'
+ 'return {suggest:quickDetectedRange,reason:quickHeldReason,snapshot:clipTargetSnapshot,canRetryHigh:quickCanRetryHigh,intervalRanges:quickIntervalRanges,intervalText:quickIntervalResultText,intervalSnap:clipIntervalSnapshot,intervalWindow:clipIntervalWindow,periodicSelect:quickPeriodicSelection,periodicOptions:quickPeriodicOptions,periodicText:quickPeriodicResultText,periodicScope:quickPeriodicScope,periodicSnap:clipPeriodicSnapshot,glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideText:quickGlideResultText,glideScope:quickGlideScope,glideEndpoints:quickGlideEndpoints,nextAction:quickNextAction,intervalAction:quickIntervalAction,intervalFarHold:quickIntervalFarHold,periodicAction:quickPeriodicAction,glideAction:quickGlideAction}'
 ].join('\n'))();
 const sr=12000,pcm=(kind)=>Float32Array.from({length:4*sr},(_,i)=>{
  const t=i/sr,amp=kind==='quiet'?.001:kind==='noise'&&(t<.9||t>3.1)?.035: t>=.9&&t<3.1?.12:0;
@@ -126,6 +126,24 @@ assert.equal(intervalRanges({...normal,inputSupport:{...normal.inputSupport,miss
 const octave=pairMeasure(analyzePCM(pairPCM('octave'),sr));
 assert.ok(octave.sel.ranges&&octave.s.common_shift);assert.match(intervalText(octave.s,pairPlan,'selected'),/比較は保留/);
 assert.doesNotMatch(intervalText(octave.s,pairPlan,'selected'),/2音の関係：/);
+assert.equal(intervalFarHold(octave.s),true);assert.equal(intervalAction(octave.s).kind,'listen');
+assert.match(intervalAction(octave.s).outcome,/2つの音の範囲は見つかりました.*比較は保留/);
+assert.match(intervalAction(octave.s).text,/低くする.*高くする.*無理に/);
+assert.match(intervalText(octave.s,pairPlan,'selected'),/測定の誤りかは判断できません/);
+assert.equal(intervalFarHold(pair.s),false);assert.equal(intervalFarHold(null),false);
+for(const offsets of [[700,0],[0,-700],[-900,-900],[1200,1200]]){
+ const a=analyzePCM(pairPCM('normal',offsets),sr),{sel,s}=pairMeasure(a);
+ assert.equal(sel.reason,'selected');assert.equal(intervalFarHold(s),true);
+ assert.equal(intervalAction(s,{analysis:a}).kind,'listen');assert.doesNotMatch(intervalAction(s,{analysis:a}).text,/今回より(高い|低い)/);
+ assert.match(intervalText(s,pairPlan,'selected'),/比較は保留/);assert.doesNotMatch(intervalText(s,pairPlan,'selected'),/2音の関係：/);
+}
+const oneFar={...octave.s,paired:false,second:{...octave.s.second,measured:false,error_cent:null}};
+assert.equal(intervalFarHold(oneFar),true);assert.equal(intervalAction(oneFar).kind,'listen');
+for(const value of [599.999,600,-600,NaN,null]){
+ const q={...pair.s,warning:true,first:{...pair.s.first,error_cent:value}};
+ assert.equal(intervalFarHold(q),Number.isFinite(value)&&Math.abs(value)>=600);
+}
+
 const period=pairMeasure(analyzePCM(pairPCM('periodic'),sr));
 assert.ok(period.sel.ranges&&period.s.paired&&period.s.warning);
 assert.match(intervalText(period.s,pairPlan,'selected'),/参考値.*保留/);
@@ -434,6 +452,10 @@ console.log('PASS quick history: explicit save, current result, busy guard, writ
   assert.match(h.row('interval',{...pair,second:{...pair.second,...change}}),/保留/);
  }
  assert.match(h.row('interval',{...pair,second:{...pair.second,error_cent:null}}),/十分に測れなかった/);
+ for(const e of [{...pair,first:{...pair.first,error_cent:600}},{...pair,first:{...pair.first,error_cent:-1200},second:{...pair.second,error_cent:null}}]){
+  assert.match(h.row('interval',e),/大きく違う.*比較・数値表示は保留/);assert.doesNotMatch(h.row('interval',e),/半音/);
+ }
+
  const p1={observed_complete_cycles:8,support_fraction:.8,rate_median_hz:5,extent_median_cent:112,recovered_cycle_count:0,lower_period_overlap_count:0,width_comparison_cycles:8};
  const per={id:'p1',saved_at:a.saved_at,condition_key:'揺れ',estimator:'config1',cycle_measurement:'cycle',range_measurement:'range',width_policy:{test:true},target:{rate_hz:{min:4,max:6},extent_cent:{min:100,max:150}},target_origin:'prospective_matched',window:{start_s:0,end_s:2,guide_rate_hz:5},crest_to_crest:p1,trough_to_trough:{...p1,rate_median_hz:5.1,extent_median_cent:114}};
  assert.match(h.groups('periodic',[per])[0].label,/4〜6回\/秒.*1〜1.5半音幅/);

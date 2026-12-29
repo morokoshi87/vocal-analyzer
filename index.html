@@ -1,15 +1,15 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vocal Analyzer 0.3.77</title><style>body{background:#111827;color:#eee;font:16px system-ui;margin:16px;max-width:800px}button{padding:13px;border:0;border-radius:9px;margin:5px;background:#2563eb;color:white;font-size:16px}button:disabled{opacity:.4}#quickNextCard button,#quickPairNextCard button,#quickPeriodicNextCard button{max-width:calc(100% - 10px);white-space:normal;overflow-wrap:anywhere}canvas{width:100%;height:300px;background:#1f2937;border-radius:10px}section{background:#1f2937;padding:16px;border-radius:12px;margin:12px 0}#note{font-size:52px;text-align:center}#detail{text-align:center}audio{width:100%}small{color:#aab5c5}.pitch-feedback-hidden #note,.pitch-feedback-hidden #detail,.pitch-feedback-hidden #graph{visibility:hidden}</style><h2>Vocal Analyzer <small>Ver.0.3.77</small></h2><section id="quickPractice" style="border:1px solid #475569"><h3 style="margin-top:0">かんたん音程練習</h3><p><label>練習すること <select id="quickMode" style="font-size:16px;max-width:100%"><option value="single" selected>1つの音を合わせる</option><option value="interval">2つの音の間隔</option><option value="periodic">音の揺れ（ビブラートなど）</option><option value="glide">音をなめらかに移す</option></select></label></p><div id="quickGoalConflictPanel" hidden style="margin:8px 0;padding:10px;border:1px solid #64748b;border-radius:8px"><p id="quickGoalConflictText" style="margin:4px 0"></p><button id="quickGoalDisable">別の目標のチェックを外す</button><br><small>入力した目標値は消しません。この目標を次の録音に使わない設定にします。</small></div><div id="quickSinglePane"><p>まずは1つの音を2〜3秒伸ばしてみましょう。</p><ol style="padding-left:24px">
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vocal Analyzer 0.3.78</title><style>body{background:#111827;color:#eee;font:16px system-ui;margin:16px;max-width:800px}button{padding:13px;border:0;border-radius:9px;margin:5px;background:#2563eb;color:white;font-size:16px}button:disabled{opacity:.4}#quickNextCard button,#quickPairNextCard button,#quickPeriodicNextCard button{max-width:calc(100% - 10px);white-space:normal;overflow-wrap:anywhere}canvas{width:100%;height:300px;background:#1f2937;border-radius:10px}section{background:#1f2937;padding:16px;border-radius:12px;margin:12px 0}#note{font-size:52px;text-align:center}#detail{text-align:center}audio{width:100%}small{color:#aab5c5}.pitch-feedback-hidden #note,.pitch-feedback-hidden #detail,.pitch-feedback-hidden #graph{visibility:hidden}</style><h2>Vocal Analyzer <small>Ver.0.3.78</small></h2><section id="quickPractice" style="border:1px solid #475569"><h3 style="margin-top:0">かんたん音程練習</h3><p><label>練習すること <select id="quickMode" style="font-size:16px;max-width:100%"><option value="single" selected>1つの音を合わせる</option><option value="interval">2つの音の間隔</option><option value="periodic">音の揺れ（ビブラートなど）</option><option value="glide">音をなめらかに移す</option></select></label></p><div id="quickGoalConflictPanel" hidden style="margin:8px 0;padding:10px;border:1px solid #64748b;border-radius:8px"><p id="quickGoalConflictText" style="margin:4px 0"></p><button id="quickGoalDisable">別の目標のチェックを外す</button><br><small>入力した目標値は消しません。この目標を次の録音に使わない設定にします。</small></div><div id="quickSinglePane"><p>まずは1つの音を2〜3秒伸ばしてみましょう。</p><ol style="padding-left:24px">
 <li><label>目標音 <input id="quickNote" value="A3" size="7" autocapitalize="characters" style="font-size:16px"></label><div><button id="quickLower">低くする</button><button id="quickHigher">高くする</button></div><p><small>音の名前が分からなくても大丈夫。見本が出しづらいときは低く・高くを押して調整してください。</small></p><button id="quickTone">見本の音を聞く</button></li>
 <li><label style="display:block;margin:6px 0"><input type="checkbox" id="quickLivePitch"> 録音中に音の高さを見る（任意）</label><small id="quickLivePitchSetting" hidden>詳しい画面で音程を隠す設定が有効です。</small><button id="quickStart">録音する</button><button id="quickStop" disabled>録音を止める</button><div id="quickMic" hidden style="margin:6px 0"><span id="quickMicText">マイクの音量：確認中…</span><br><small>声や周りの音の大きさです。音程の判定ではありません。無理に声を大きくしないでください。</small></div><div id="quickLivePitchPanel" hidden style="white-space:pre-line;overflow-wrap:anywhere;margin:6px 0;border:1px solid #64748b;padding:8px;border-radius:8px"><span id="quickLivePitchText">音の高さ：確認中…</span><br><small>音程がはっきり測れないときは表示を控えます。誤検出もあります。「結果を見る」で詳しく調べます。</small></div><p><small>「録音中」になったら見本に合わせて「あー」と楽に2〜3秒伸ばし、終わったら止めます。</small></p></li>
 <li><button id="quickCheck" disabled>結果を見る</button><button id="quickListen" disabled>録音を聞く</button><p id="quickStatus" role="status" style="white-space:pre-line;overflow-wrap:anywhere">見本の音を聞いてから録音してください。</p></li>
-</ol><div id="quickResultPanel" hidden style="padding:12px;background:#111827;border-radius:10px"><b>今回の結果</b><p id="quickOutcome" style="margin:8px 0"></p><div id="quickNextCard" style="padding:10px 8px;border:1px solid #64748b;border-radius:8px"><b>次にすること</b><p id="quickNextText" style="margin:8px 0;white-space:pre-line;overflow-wrap:anywhere"></p><button id="quickRepeat" hidden>同じ音でもう一度</button><button id="quickReviewListen" style="background:#475569" hidden>録音を聞く</button><button id="quickUseDetected" hidden>音程を測れた区間だけ見る</button><button id="quickRetryHigh" hidden>小さい音も調べる（再録音不要）</button></div><p><label>測った内容 <select id="quickFocus" style="max-width:100%;font-size:16px"><option value="target:center">音の高さ</option><option value="target:width">音の揺れ</option><option value="target:near_time">目標音の近くで測れた時間</option></select></label></p><p id="quickResult" style="white-space:pre-line;overflow-wrap:anywhere"></p><p id="quickSensitivityNote" hidden style="white-space:pre-line;overflow-wrap:anywhere"></p><p id="quickScope" hidden style="white-space:pre-line;overflow-wrap:anywhere"></p><p id="quickPreviousResult" hidden style="white-space:pre-line;overflow-wrap:anywhere"></p><small>1半音はピアノの隣の鍵盤との音の差です。数値は録音からの推定で、歌の上手さの判定ではありません。</small><details id="quickHistory" hidden style="margin-top:12px"><summary style="cursor:pointer;color:#bfdbfe">結果を記録する（任意）</summary><p><small>同じ条件の練習をあとで比べるため、条件に名前を付けます。母音・長さ・録音条件が同じときだけ同じ名前を使い、変えたら別名にしてください。測定値と条件をこの端末に保存します。録音そのものは履歴に含めず、外部へ送信しません。</small></p><p id="quickHistoryScope" hidden style="font-size:0.9em;white-space:pre-line"></p><label>練習の条件 <input id="quickHistoryCondition" maxlength="80" placeholder="例：あ・3秒・同じマイク" style="font-size:16px;width:95%;box-sizing:border-box"></label><br><button id="quickHistoryReuse" hidden style="background:#475569">前回の条件名を使う</button><button id="quickHistorySave" style="background:#475569" disabled>今回の結果を保存</button><p id="quickHistoryStatus" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></p><button id="quickHistoryOpen" hidden style="background:#475569">保存した記録を見る</button></details><p><small>自動保存・外部送信は行いません。詳しい分析・履歴は下から開けます。</small></p></div></div><div id="quickPairPane" hidden>
+</ol><div id="quickResultPanel" hidden style="padding:12px;background:#111827;border-radius:10px"><b>今回の結果</b><p id="quickOutcome" style="margin:8px 0"></p><div id="quickNextCard" style="padding:10px 8px;border:1px solid #64748b;border-radius:8px"><b>次にすること</b><p id="quickNextText" style="margin:8px 0;white-space:pre-line;overflow-wrap:anywhere"></p><button id="quickRepeat" hidden>同じ音でもう一度</button><button id="quickReviewListen" style="background:#475569" hidden>録音を聞く</button><button id="quickUseDetected" hidden>音程を測れた区間だけ見る</button><button id="quickRetryHigh" hidden>小さい音も調べる（再録音不要）</button></div><p><label>測った内容 <select id="quickFocus" style="max-width:100%;font-size:16px"><option value="target:center">音の高さ</option><option value="target:width">音の揺れ</option><option value="target:near_time">目標音の近くで測れた時間</option></select></label></p><p id="quickResult" style="white-space:pre-line;overflow-wrap:anywhere"></p><p id="quickSensitivityNote" hidden style="white-space:pre-line;overflow-wrap:anywhere"></p><p id="quickScope" hidden style="white-space:pre-line;overflow-wrap:anywhere"></p><p id="quickPreviousResult" hidden style="white-space:pre-line;overflow-wrap:anywhere"></p><small>1半音はピアノの隣の鍵盤との音の差です。数値は録音からの推定で、歌の上手さの判定ではありません。</small><details id="quickHistory" hidden style="margin-top:12px"><summary style="cursor:pointer;color:#bfdbfe">結果を記録する（任意）</summary><p><small>同じ条件の練習をあとで比べるため、条件に名前を付けます。母音・長さ・録音条件が同じときだけ同じ名前を使い、変えたら別名にしてください。測定値と条件をこの端末に保存します。録音そのものは履歴に含めず、外部へ送信しません。</small></p><p id="quickHistoryScope" hidden style="font-size:0.9em;white-space:pre-line"></p><label>練習の条件 <input id="quickHistoryCondition" maxlength="80" placeholder="例：あ・3秒・同じマイク" style="font-size:16px;width:95%;box-sizing:border-box"></label><br><button id="quickHistoryReuse" hidden style="background:#475569">前回の条件名を使う</button><button id="quickHistorySave" style="background:#475569" disabled>今回の結果を保存</button><p id="quickHistoryStatus" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></p><button id="quickHistoryOpen" hidden style="background:#2563eb">保存した記録を見る</button></details><p><small>自動保存・外部送信は行いません。詳しい分析・履歴は下から開けます。</small></p></div></div><div id="quickPairPane" hidden>
 <p id="quickPairIntro">見本に合わせて2つの音を順番に出す練習です。</p><ol style="padding-left:24px">
 <li><label>1音目 <input id="quickPairNote1" value="A3" size="7" autocapitalize="characters" style="font-size:16px"></label><button id="quickPairTone1">1音目を聞く</button><br>
 <label>2音目 <input id="quickPairNote2" value="C4" size="7" autocapitalize="characters" style="font-size:16px"></label><button id="quickPairTone2">2音目を聞く</button>
 <p><small>出しづらければ2音をまとめて調整できます。</small></p><button id="quickPairLower">両方低くする</button><button id="quickPairHigher">両方高くする</button></li>
 <li><button id="quickPairStart">録音する</button><button id="quickPairStop" disabled>録音を止める</button><div id="quickPairMic" hidden style="margin:6px 0"><span id="quickPairMicText">マイクの音量：確認中…</span><br><small>声や周りの音の大きさです。音程の判定ではありません。無理に声を大きくしないでください。</small></div><p><small id="quickPairInstruction">1音目を1〜2秒「あー」と伸ばし、0.5秒ほど休んでから2音目を1〜2秒伸ばします。</small></p></li>
 <li><button id="quickPairCheck" disabled>結果を見る</button><button id="quickPairListen" disabled>録音を聞く</button><p id="quickPairStatus" role="status" style="white-space:pre-line;overflow-wrap:anywhere">2つの見本を聞いてから録音してください。</p></li>
-</ol><div id="quickPairResultPanel" hidden style="padding:12px;background:#111827;border-radius:10px"><b>今回の結果</b><p id="quickPairOutcome" style="margin:8px 0"></p><div id="quickPairNextCard" style="padding:10px 8px;border:1px solid #64748b;border-radius:8px"><b>次にすること</b><p id="quickPairNextText" style="margin:8px 0;white-space:pre-line;overflow-wrap:anywhere"></p><button id="quickPairReviewListen" style="background:#475569" hidden>録音を聞く</button><button id="quickPairRepeat" hidden>同じ2音でもう一度</button></div><p id="quickPairResult" style="white-space:pre-line;overflow-wrap:anywhere"></p><p id="quickPairScope" hidden style="white-space:pre-line;overflow-wrap:anywhere"></p><small>1半音はピアノの隣の鍵盤との音の差です。数値は推定で、歌の上手さの判定ではありません。自動保存・外部送信は行いません。</small><details id="quickPairHistory" hidden style="margin-top:12px"><summary style="cursor:pointer;color:#bfdbfe">結果を記録する（任意）</summary><p><small>同じ条件の練習をあとで比べるため、条件に名前を付けます。母音・長さ・録音条件が同じときだけ同じ名前を使い、変えたら別名にしてください。測定値と条件をこの端末に保存します。録音そのものは履歴に含めず、外部へ送信しません。</small></p><p id="quickPairHistoryScope" hidden style="font-size:0.9em;white-space:pre-line"></p><label>練習の条件 <input id="quickPairHistoryCondition" maxlength="80" placeholder="例：あ・3秒・同じマイク" style="font-size:16px;width:95%;box-sizing:border-box"></label><br><button id="quickPairHistoryReuse" hidden style="background:#475569">前回の条件名を使う</button><button id="quickPairHistorySave" style="background:#475569" disabled>今回の結果を保存</button><p id="quickPairHistoryStatus" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></p><button id="quickPairHistoryOpen" hidden style="background:#475569">保存した記録を見る</button></details></div></div><div id="quickPeriodicPane" hidden>
+</ol><div id="quickPairResultPanel" hidden style="padding:12px;background:#111827;border-radius:10px"><b>今回の結果</b><p id="quickPairOutcome" style="margin:8px 0"></p><div id="quickPairNextCard" style="padding:10px 8px;border:1px solid #64748b;border-radius:8px"><b>次にすること</b><p id="quickPairNextText" style="margin:8px 0;white-space:pre-line;overflow-wrap:anywhere"></p><button id="quickPairReviewListen" style="background:#475569" hidden>録音を聞く</button><button id="quickPairRepeat" hidden>同じ2音でもう一度</button></div><p id="quickPairResult" style="white-space:pre-line;overflow-wrap:anywhere"></p><p id="quickPairScope" hidden style="white-space:pre-line;overflow-wrap:anywhere"></p><small>1半音はピアノの隣の鍵盤との音の差です。数値は推定で、歌の上手さの判定ではありません。自動保存・外部送信は行いません。</small><details id="quickPairHistory" hidden style="margin-top:12px"><summary style="cursor:pointer;color:#bfdbfe">結果を記録する（任意）</summary><p><small>同じ条件の練習をあとで比べるため、条件に名前を付けます。母音・長さ・録音条件が同じときだけ同じ名前を使い、変えたら別名にしてください。測定値と条件をこの端末に保存します。録音そのものは履歴に含めず、外部へ送信しません。</small></p><p id="quickPairHistoryScope" hidden style="font-size:0.9em;white-space:pre-line"></p><label>練習の条件 <input id="quickPairHistoryCondition" maxlength="80" placeholder="例：あ・3秒・同じマイク" style="font-size:16px;width:95%;box-sizing:border-box"></label><br><button id="quickPairHistoryReuse" hidden style="background:#475569">前回の条件名を使う</button><button id="quickPairHistorySave" style="background:#475569" disabled>今回の結果を保存</button><p id="quickPairHistoryStatus" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></p><button id="quickPairHistoryOpen" hidden style="background:#2563eb">保存した記録を見る</button></details></div></div><div id="quickPeriodicPane" hidden>
 <p>1つの音で、繰り返す揺れの速さや幅を確認します。</p><ol style="padding-left:24px">
 <li><label>見本の音 <input id="quickPeriodicNote" value="A3" size="7" autocapitalize="characters" style="font-size:16px"></label><div><button id="quickPeriodicLower">低くする</button><button id="quickPeriodicHigher">高くする</button></div><button id="quickPeriodicTone">見本の音を聞く</button><p><small>無理なく出せる音を選びます。見本は揺れない音です。</small></p></li>
 <li><button id="quickPeriodicStart">録音する</button><button id="quickPeriodicStop" disabled>録音を止める</button><div id="quickPeriodicMic" hidden style="margin:6px 0"><span id="quickPeriodicMicText">マイクの音量：確認中…</span><br><small>声や周りの音の大きさです。音程の判定ではありません。無理に声を大きくしないでください。</small></div><p><small>同じ高さを目安に、出しやすい揺れで3〜4秒ほど伸ばします。無理に揺らさず、違和感があれば止めてください。</small></p></li>
@@ -127,9 +127,9 @@ let recordedBlob=null,sessionId='',sessionMeta={},recordStart=0,captureIssue='';
 function setExport(on){$('shareAudio').disabled=!on;$('prepareShare').disabled=!on;$('shareBundle').disabled=true;for(const id of ['csv','json','png','bundle'])$(id).disabled=!on}
 function dataRows(){return points.map(p=>({time_s:p.t,raw_hz:p.rawHz,filtered_hz:p.f||null,note:p.f?name(midi(p.f)):null,cents:p.f?(midi(p.f)-Math.round(midi(p.f)))*100:null,periodicity:p.q,window:p.mode,dbfs:p.db,rms:p.rms,sensitivity:p.sensitivity,decision:p.f?'accepted':p.rawHz?'rejected':'no_candidate'}))}
 function csvText(){let rows=dataRows(),keys=['time_s','raw_hz','filtered_hz','note','cents','periodicity','window','dbfs','rms','sensitivity','decision'];return keys.join(',')+'\n'+rows.map(r=>keys.map(k=>r[k]??'').join(',')).join('\n')}
-function jsonText(){return JSON.stringify({schema:3,offlineAnalysis:offlineResult,markers:markers.map(m=>({...m})),version:'0.3.77',sessionId,memo:$('memo').value,settings:sessionMeta,audioMime:recordedBlob?.type||null,timeReference:'seconds since MediaRecorder.start call; approximate, analysis windows precede frame timestamp',frames:dataRows()},null,2)}
+function jsonText(){return JSON.stringify({schema:3,offlineAnalysis:offlineResult,markers:markers.map(m=>({...m})),version:'0.3.78',sessionId,memo:$('memo').value,settings:sessionMeta,audioMime:recordedBlob?.type||null,timeReference:'seconds since MediaRecorder.start call; approximate, analysis windows precede frame timestamp',frames:dataRows()},null,2)}
 function download(blob,filename){let u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-function fullGraph(){let c=document.createElement('canvas');c.width=1600;c.height=760;let g=c.getContext('2d'),end=Math.max(.1,points.at(-1)?.t||0),vals=points.flatMap(p=>[p.f,p.rawHz].filter(Boolean).map(midi)),lo=vals.length?Math.floor(Math.min(...vals))-1:48,hi=vals.length?Math.ceil(Math.max(...vals))+1:72;if(hi-lo<12)hi=lo+12;let X=t=>70+1490*t/end,Y=m=>70+620*(hi-m)/(hi-lo);g.fillStyle='#111827';g.fillRect(0,0,c.width,c.height);g.font='18px system-ui';g.fillStyle='#eee';g.fillText('Vocal Analyzer 0.3.77 | '+sessionId,30,28);g.fillStyle='#f59e0b';g.fillText('Raw',70,53);g.fillStyle='#4ade80';g.fillText('Filtered',150,53);for(let m=lo;m<=hi;m++){if(hi-lo>30&&m%3)continue;g.strokeStyle='#374151';g.beginPath();g.moveTo(70,Y(m));g.lineTo(1560,Y(m));g.stroke();g.fillStyle='#aab5c5';g.fillText(name(m),8,Y(m)+5)}for(let i=0;i<=10;i++){let t=end*i/10;g.strokeStyle='#374151';g.beginPath();g.moveTo(X(t),70);g.lineTo(X(t),690);g.stroke();g.fillStyle='#aab5c5';g.fillText(t.toFixed(1)+'s',Math.min(1520,X(t)),720)}paintMarkers(g,X,0,end,70,690);for(let [key,color] of [['rawHz','#f59e0b'],['f','#4ade80']]){g.strokeStyle=color;g.fillStyle=color;g.lineWidth=2;let prev=null;for(let p of points){if(!p[key]){prev=null;continue}let x=X(p.t),y=Y(midi(p[key]));if(prev&&p.t-prev.t<.15){g.beginPath();g.moveTo(X(prev.t),Y(midi(prev[key])));g.lineTo(x,y);g.stroke()}else g.fillRect(x-1,y-1,3,3);prev=p}}return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('PNG export failed')),'image/png'))}
+function fullGraph(){let c=document.createElement('canvas');c.width=1600;c.height=760;let g=c.getContext('2d'),end=Math.max(.1,points.at(-1)?.t||0),vals=points.flatMap(p=>[p.f,p.rawHz].filter(Boolean).map(midi)),lo=vals.length?Math.floor(Math.min(...vals))-1:48,hi=vals.length?Math.ceil(Math.max(...vals))+1:72;if(hi-lo<12)hi=lo+12;let X=t=>70+1490*t/end,Y=m=>70+620*(hi-m)/(hi-lo);g.fillStyle='#111827';g.fillRect(0,0,c.width,c.height);g.font='18px system-ui';g.fillStyle='#eee';g.fillText('Vocal Analyzer 0.3.78 | '+sessionId,30,28);g.fillStyle='#f59e0b';g.fillText('Raw',70,53);g.fillStyle='#4ade80';g.fillText('Filtered',150,53);for(let m=lo;m<=hi;m++){if(hi-lo>30&&m%3)continue;g.strokeStyle='#374151';g.beginPath();g.moveTo(70,Y(m));g.lineTo(1560,Y(m));g.stroke();g.fillStyle='#aab5c5';g.fillText(name(m),8,Y(m)+5)}for(let i=0;i<=10;i++){let t=end*i/10;g.strokeStyle='#374151';g.beginPath();g.moveTo(X(t),70);g.lineTo(X(t),690);g.stroke();g.fillStyle='#aab5c5';g.fillText(t.toFixed(1)+'s',Math.min(1520,X(t)),720)}paintMarkers(g,X,0,end,70,690);for(let [key,color] of [['rawHz','#f59e0b'],['f','#4ade80']]){g.strokeStyle=color;g.fillStyle=color;g.lineWidth=2;let prev=null;for(let p of points){if(!p[key]){prev=null;continue}let x=X(p.t),y=Y(midi(p[key]));if(prev&&p.t-prev.t<.15){g.beginPath();g.moveTo(X(prev.t),Y(midi(prev[key])));g.lineTo(x,y);g.stroke()}else g.fillRect(x-1,y-1,3,3);prev=p}}return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('PNG export failed')),'image/png'))}
 const enc=new TextEncoder();
 function crc32(a){let c=0xffffffff;for(let b of a){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0}
 async function zip(files){let parts=[],central=[],offset=0,size=0;for(let [name,blob] of files){let n=enc.encode(name),a=new Uint8Array(await blob.arrayBuffer()),crc=crc32(a),h=new Uint8Array(30+n.length),d=new DataView(h.buffer);d.setUint32(0,0x04034b50,true);d.setUint16(4,20,true);d.setUint16(12,33,true);d.setUint32(14,crc,true);d.setUint32(18,a.length,true);d.setUint32(22,a.length,true);d.setUint16(26,n.length,true);h.set(n,30);let k=new Uint8Array(46+n.length),v=new DataView(k.buffer);v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);v.setUint16(14,33,true);v.setUint32(16,crc,true);v.setUint32(20,a.length,true);v.setUint32(24,a.length,true);v.setUint16(28,n.length,true);v.setUint32(42,offset,true);k.set(n,46);parts.push(h,a);central.push(k);offset+=h.length+a.length;size+=k.length}let e=new Uint8Array(22),d=new DataView(e.buffer);d.setUint32(0,0x06054b50,true);d.setUint16(8,files.length,true);d.setUint16(10,files.length,true);d.setUint32(12,size,true);d.setUint32(16,offset,true);return new Blob([...parts,...central,e],{type:'application/zip'})}
@@ -159,7 +159,7 @@ async function benchmark(){
  let paired=local.map(p=>({...of[Math.round(p.t*100)],expected:p.expected}));let stats=key=>{let es=paired.filter(p=>p.expected&&p[key]).map(p=>Math.abs(1200*Math.log2(p[key]/p.expected))).sort((a,b)=>a-b);return {frames:paired.length,detected:paired.filter(p=>p[key]).length,meanAbsCent:es.length?es.reduce((a,b)=>a+b,0)/es.length:null,within10Cent:es.filter(e=>e<=10).length,octaveErrors:es.filter(e=>Math.abs(e-1200)<=100).length}};
  offlineSummaries.push({case:s.name,baseline:stats('baselineHz'),tracked:stats('f')});offlineRows.push({case:s.name,frames:paired});$('benchOut').textContent=(k+1)+' / '+cases.length+' 完了';await new Promise(resolve=>setTimeout(resolve,0));
  }
- benchResult={version:'0.3.77',sampleRate:sr,fftSize:N,hopSamples:hop,sensitivity:+$('sens').value,reference:'frequency at frame end; dynamic error includes latency',summaries,rows,offlineSummaries,offlineRows};$('benchOut').textContent=summaries.map(s=>s.case+': '+s.detected+'/'+s.frames+' 検出 / '+(s.meanAbsCent===null?'—':s.meanAbsCent.toFixed(1)+' cent')+' / '+s.meanComputeMs.toFixed(1)+' ms').join('\n');$('benchSave').disabled=false;$('shareBench').disabled=false;
+ benchResult={version:'0.3.78',sampleRate:sr,fftSize:N,hopSamples:hop,sensitivity:+$('sens').value,reference:'frequency at frame end; dynamic error includes latency',summaries,rows,offlineSummaries,offlineRows};$('benchOut').textContent=summaries.map(s=>s.case+': '+s.detected+'/'+s.frames+' 検出 / '+(s.meanAbsCent===null?'—':s.meanAbsCent.toFixed(1)+' cent')+' / '+s.meanComputeMs.toFixed(1)+' ms').join('\n');$('benchSave').disabled=false;$('shareBench').disabled=false;
  }catch(e){$('benchOut').textContent='エラー: '+e.message}finally{({points,anchor,pending,rejected}=saved);$('bench').disabled=false;$('start').disabled=false;refreshPracticePlanControls();$('sens').disabled=false}
 }
 $('bench').onclick=benchmark;$('benchSave').onclick=()=>download(txt(JSON.stringify(benchResult,null,2),'application/json'),'vocal-benchmark-034.json');
@@ -3736,7 +3736,7 @@ function intervalHistoryFormat(r){
   const line=(title,s)=>title+'（'+s.count+'件測定）：符号付き平均 '+fmt(s.signed_mean_cent)+' / 絶対偏差平均 '+fmt(s.mean_abs_center_error_cent)+' / 試行間SD '+fmt(s.sample_sd_cent);
   const context=(title,c)=>title+'：検出率中央値 '+pct(c.coverage_pct)+' / 区間長中央値 '+sec(c.selected_duration_s)+' / 中央90%幅中央値 '+fmt(c.spread90_cent);
   return ['試行 '+r.attempt_count+'件 / 両音測定 '+r.paired_count+'件 / 間隔データ不足 '+(r.attempt_count-r.paired_count)+'件 / 注意あり（両音測定） '+r.caution_count+'件 / 周期参考未取得 '+r.unknown_evidence_count+'件',
-    line('1音目',r.first),line('2音目',r.second),line('音程間隔',r.interval),
+    '以下の数値は注意ありの試行も含む推定参考値です。歌唱の成績ではありません。',line('1音目',r.first),line('2音目',r.second),line('音程間隔',r.interval),
     context('1音目',r.first_context),context('2音目',r.second_context),
     '参考：両音測定・周期参考取得済み・注意表示なし '+r.no_caution_paired.count+'件の絶対偏差平均：1音目 '+fmt(r.no_caution_paired.first.mean_abs_center_error_cent)+' / 2音目 '+fmt(r.no_caution_paired.second.mean_abs_center_error_cent)+' / 間隔 '+fmt(r.no_caution_paired.interval.mean_abs_center_error_cent)+'（精度を保証するものではありません）',
     '各音は測定できた全試行、間隔は両音を測定できた試行だけを等重みで集計。SDは2試行以上。間隔が正しくても両音の目標偏差は残り得ます。'].join('\n');
@@ -3758,7 +3758,7 @@ function refreshIntervalHistory(preferred){
     const fmt=x=>x===null?'—':x.toFixed(1)+'c';
     $('intervalHistorySummary').textContent=intervalHistoryFormat(intervalRepeatSummary(group));
     const days=intervalHistoryDays(group);
-    $('intervalHistoryDaily').textContent=days.slice(-30).reverse().map(({day,summary:s})=>day+'：間隔 '+s.paired_count+'/'+s.attempt_count+'件測定 / 絶対偏差平均 1音目 '+fmt(s.first.mean_abs_center_error_cent)+' ('+s.first.count+'件)・2音目 '+fmt(s.second.mean_abs_center_error_cent)+' ('+s.second.count+'件)・間隔 '+fmt(s.interval.mean_abs_center_error_cent)+' / 間隔SD '+fmt(s.interval.sample_sd_cent)+' / 注意 '+s.caution_count+'件').join('\n')+(days.length>30?'\n直近30日分のみ表示。全件はJSON保存可能。':'');
+    $('intervalHistoryDaily').textContent=days.slice(-30).reverse().map(({day,summary:s})=>day+'：間隔 '+s.paired_count+'/'+s.attempt_count+'件測定 / 注意ありを含む参考・絶対偏差平均 1音目 '+fmt(s.first.mean_abs_center_error_cent)+' ('+s.first.count+'件)・2音目 '+fmt(s.second.mean_abs_center_error_cent)+' ('+s.second.count+'件)・間隔 '+fmt(s.interval.mean_abs_center_error_cent)+' / 間隔SD '+fmt(s.interval.sample_sd_cent)+' / 注意 '+s.caution_count+'件').join('\n')+(days.length>30?'\n直近30日分のみ表示。全件はJSON保存可能。':'');
     for(const e of [...group].sort((a,b)=>b.saved_at.localeCompare(a.saved_at))){
       const a=e.first.error_cent,b=e.second.error_cent,delta=a!==null&&b!==null?b-a:null;
       opt('intervalHistoryAttempts',e.id,new Date(e.saved_at).toLocaleString('ja-JP')+' / '+e.first.start_s.toFixed(2)+'–'+e.first.end_s.toFixed(2)+'秒 → '+e.second.start_s.toFixed(2)+'–'+e.second.end_s.toFixed(2)+'秒 / 1音目 '+fmt(a)+' / 2音目 '+fmt(b)+' / 間隔 '+fmt(delta)+(intervalNoteCaution(e.first)||intervalNoteCaution(e.second)?' / 注意':''));
@@ -4854,6 +4854,13 @@ function quickIntervalDirection(snapshot,context={}){
  const i=values.findIndex(x=>Math.abs(x)>=50);
  return i<0?null:{note:(i+1)+'音目',direction:values[i]>0?'低い':'高い'};
 }
+// A far-from-reference result is still an observed two-range trial. Never
+// turn it into an accuracy result or infer the direction of the user's voice.
+// The >=600c warning is already represented by the existing history schema.
+function quickIntervalFarHold(snapshot){
+ return snapshot?.warning===true&&!!snapshot.first&&!!snapshot.second&&
+   [snapshot.first,snapshot.second].some(n=>n.measured&&Number.isFinite(n.error_cent)&&Math.abs(n.error_cent)>=600);
+}
 function quickIntervalAction(snapshot,context={}){
  const x=practiceNextFocus('interval:spacing',null,snapshot);
  if(x?.status==='single'){
@@ -4862,6 +4869,8 @@ function quickIntervalAction(snapshot,context={}){
    '「録音を聞く」で2つの音を確認。次は'+cue.note+'の見本を聞き直し、無理なく今回より'+cue.direction+'音を目指しましょう。':
    '見本を聞き、同じ2音を同じくらいの長さで試しましょう。'};
  }
+ if(quickIntervalFarHold(snapshot))return {kind:'listen',outcome:'2つの音の範囲は見つかりましたが、見本と大きく違う高さが推定されたため、比較は保留します。',
+  text:'「録音を聞く」で2つの音を確認しましょう。見本が出しづらければ「低くする」「高くする」で出しやすい高さに調整できます。無理に合わせたり、何度も録り直したりする必要はありません。'};
  if(x?.observed_b!==null&&Number.isFinite(x?.observed_b))return {kind:'listen',outcome:'2音の高さは参考になります。揺れがあるため前後の比較や良否の判断は保留します。',text:'「録音を聞く」で意図した揺れか確認しましょう。無理に揺れをなくす必要はありません。'};
  return {kind:'listen',outcome:'今回は2つの音を十分に確認できませんでした。歌い方の失敗とは限りません。',text:'まず「録音を聞く」で2つの音が入っているか確認。何度も録り直す必要はありません。'};
 }
@@ -4874,7 +4883,7 @@ function quickIntervalResultText(snapshot,plan,reason){
  const onlyPeriodic=intervalPeriodicObservation({kind:'interval',read:s=>s.interval_error_cent},snapshot)!==null;
  if(snapshot.warning&&!onlyPeriodic){
   const warnings=[snapshot.first.warning,snapshot.second.warning].join('、');
-  const why=snapshot.common_shift||warnings.includes('目標と中心が大きく')?'見本と大きく違う高さが推定されました。':warnings.includes('別周期')?'音の高さを一つに絞れない可能性があります。':warnings.includes('大きな変動')||warnings.includes('急変補正')?'途中で高さが大きく変わったり、十分に追えなかった部分があります。':'音の高さを判断するための情報が足りませんでした。';
+  const why=snapshot.common_shift||warnings.includes('目標と中心が大きく')?'見本と大きく違う高さが推定されました。実際の音のずれか、測定の誤りかは判断できません。':warnings.includes('別周期')?'音の高さを一つに絞れない可能性があります。':warnings.includes('大きな変動')||warnings.includes('急変補正')?'途中で高さが大きく変わったり、十分に追えなかった部分があります。':'音の高さを判断するための情報が足りませんでした。';
   return head+'\n2音の比較は保留します。'+why+' 数値に合わせようと無理に声を出さないでください。';
  }
  const relative=n=>{const d=Math.abs(n/100).toFixed(2);return Number(d)===0?'見本とほぼ同じ高さ':'見本より約 '+d+' 半音'+(n>0?'高い':'低い');};
@@ -5153,6 +5162,7 @@ function quickHistoryRow(kind,e){
  if(kind==='interval'){
   const a=e.first,b=e.second,duration=p=>(p.end_s-p.start_s)*(e.phase==='middle'?.5:1);
   const scope='調べた時間：1音目 '+duration(a).toFixed(1)+'秒 / 2音目 '+duration(b).toFixed(1)+'秒';
+  if([a,b].some(p=>Number.isFinite(p.error_cent)&&Math.abs(p.error_cent)>=600))return '見本と大きく違う高さが推定された記録（比較・数値表示は保留）\n'+scope;
   if(a.error_cent===null||b.error_cent===null)return hold+'\n'+scope;
   if([a,b].some(p=>p.coverage_pct<80||intervalNoteCaution(p)||p.lower_period_reference_count===null||p.periodic_reference_count===null))return caution+'\n'+scope;
   return '1音目：'+quickHistoryRelative(a.error_cent)+'\n2音目：'+quickHistoryRelative(b.error_cent)+'\n'+scope;
@@ -5239,7 +5249,7 @@ function quickHistoryConditionBasis(prefix,state,scope,displayMode){
  const s=state?.snapshot;
  if(!s||!s.prospective||typeof s.estimator!=='string'||!['visible','hidden'].includes(displayMode))return null;
  if(prefix==='quickPair'){
-  if(![s.first?.target_hz,s.second?.target_hz].every(Number.isFinite)||s.phase!=='whole')return null;
+  if(state.heldRecord||![s.first?.target_hz,s.second?.target_hz].every(Number.isFinite)||s.phase!=='whole')return null;
   return JSON.stringify(['interval',s.estimator,s.first.target_hz,s.second.target_hz,s.phase,displayMode]);
  }
  if(!Number.isFinite(s.target_hz)||!['direct','steady'].includes(s.intent)||!['visible','hidden'].includes(state.simpleDisplayMode))return null;
@@ -5250,7 +5260,7 @@ function quickHistoryScopeText(prefix,state,scope,displayMode){
  const range=prefix==='quickPair'?'測れた2音の区間だけ':scope?'音程を測れた区間だけ（録音全体とは別）':'録音全体';
  const display=displayMode==='hidden'?'なし':displayMode==='visible'?'あり':'不明';
  const simple=state.simpleDisplayMode==='visible'?'あり':state.simpleDisplayMode==='hidden'?'なし':'不明';
- return '記録する範囲：'+range+'\n録音中の音程表示：'+display+'（詳しい画面の設定）'+(prefix==='quickPair'?'':'\nかんたん画面の表示：'+simple)+(state.analysis?.sensitivity===.0025?'\n小さい音も拾う設定で測定':'');
+ return (prefix==='quickPair'&&state.heldRecord?'比較を保留した試行の記録です。かんたん履歴では数値を表示せず、注意のない試行の比較には含めません。\n':'')+'記録する範囲：'+range+'\n録音中の音程表示：'+display+'（詳しい画面の設定）'+(prefix==='quickPair'?'':'\nかんたん画面の表示：'+simple)+(state.analysis?.sensitivity===.0025?'\n小さい音も拾う設定で測定':'');
 }
 function refreshQuickHistory(prefix,state,busy,scope=false,displayMode=null){
  const panel=$(prefix+'History'),input=$(prefix+'HistoryCondition'),button=$(prefix+'HistorySave'),status=$(prefix+'HistoryStatus');
@@ -5296,6 +5306,13 @@ function bindQuickHistory(prefix,getState,refresh,save){
   status.textContent=saved?.message||'この結果は保存できません。';
   if(saved?.ok){panel.quickHistorySaved=true;panel.quickHistoryGroup=saved.group||null;panel.quickHistoryLastSaved=panel.quickHistoryBasis?{basis:panel.quickHistoryBasis,name:input.value.trim()}:null;}
   refresh();
+  // Keep the result on screen. Bring the one explicit next action into view
+  // only after a successful save; never automatically open the history.
+  const view=$(prefix+'HistoryOpen');
+  if(saved?.ok&&!view.hidden&&!view.disabled){
+   status.textContent+='\n「保存した記録を見る」を押すと、今の記録を確認できます。';
+   view.scrollIntoView?.({block:'nearest'});
+  }
  };
  $(prefix+'HistoryOpen').onclick=()=>{const panel=$(prefix+'History'),state=getState();if(!$(prefix+'HistoryOpen').disabled&&!guideBusy()&&state&&state===panel.quickHistoryState&&panel.quickHistorySaved&&panel.quickHistoryGroup)openQuickHistoryView(prefix==='quickPair'?'interval':'single',panel.quickHistoryGroup)};
 }
@@ -5605,7 +5622,14 @@ function quickPairValid(){
   (quickGlideMode()?quickPairState.mode==='glide'&&quickPairState.plan===quickGlidePlan():quickPairState.mode==='interval'&&quickPairState.measurement===(offlineResult?.targetIntervalPractice??null));
 }
 function quickPairHistoryState(){
- return !captureIssue&&!quickGlideMode()&&quickPairValid()&&quickPairState.measurement&&quickIntervalAction(quickPairState.snapshot).kind==='repeat'?quickPairState:null;
+ if(captureIssue||quickGlideMode()||!quickPairValid()||!quickPairState.measurement)return null;
+ const q=quickPairState;
+ // Save only the specifically identifiable far-target hold: the existing
+ // history carries this warning in its signed error fields, excludes it
+ // from clean comparisons, and withholds simple numeric display. No other
+ // unsupported condition acquires a new history path.
+ const held=q.heldRecord===true&&q.selection.reason==='selected'&&q.snapshot.prospective&&q.snapshot.phase==='whole'&&quickIntervalFarHold(q.snapshot);
+ return held||quickIntervalAction(q.snapshot).kind==='repeat'?q:null;
 }
 function refreshQuickPair(){
  if(quickPairState&&quickPairState.session!==sessionId)quickPairState=null;
@@ -5616,14 +5640,14 @@ function refreshQuickPair(){
  $('quickMode').disabled=busy;
  for(const id of ['quickPairNote1','quickPairNote2','quickPairTone1','quickPairTone2','quickPairLower','quickPairHigher','quickPairStart','quickPairRepeat'])$(id).disabled=busy;
  $('quickPairStop').disabled=!running;$('quickPairCheck').disabled=busy||!plan;
- const valid=quickPairValid();$('quickPairResultPanel').hidden=!valid;
- refreshQuickHistory('quickPair',quickPairHistoryState(),busy,true,recordedPitchDisplayMode);
+ const valid=quickPairValid(),historyState=quickPairHistoryState();$('quickPairResultPanel').hidden=!valid;
+ refreshQuickHistory('quickPair',historyState,busy,true,recordedPitchDisplayMode);
  $('quickPairListen').hidden=valid;$('quickPairListen').disabled=busy||!hasRecording||valid;
  $('quickPairReviewListen').hidden=!valid;$('quickPairReviewListen').disabled=busy||!hasRecording||!valid;
  $('quickPairRepeat').hidden=!valid;$('quickPairRepeat').disabled=busy||!valid;
  if(valid){
   const q=quickPairState,action=glide?quickGlideAction(q.snapshot,q.endpoints,{analysis:q.analysis,captureIssue,plan:q.plan,recordedPlan:quickGlidePlan(),selection:q.selection}):quickIntervalAction(q.snapshot,{analysis:q.analysis,captureIssue});
-  $('quickPairOutcome').textContent=quickCaptureOutcome(action.outcome);$('quickPairNextText').textContent=action.text;
+  $('quickPairOutcome').textContent=quickCaptureOutcome(action.outcome)+(historyState?.heldRecord?' 下の「結果を記録する（任意）」で、比較を保留した記録を残せます。':'');$('quickPairNextText').textContent=action.text;
   $('quickPairReviewListen').style.background=action.kind==='repeat'?'#475569':'#2563eb';
   $('quickPairRepeat').style.background=action.kind==='repeat'?'#2563eb':'#475569';
   $('quickPairResult').textContent=glide?quickGlideResultText(q.snapshot,q.plan,q.selection.reason,q.endpoints):quickIntervalResultText(q.snapshot,q.plan,q.selection.reason);
@@ -5731,7 +5755,7 @@ $('quickPairCheck').onclick=async()=>{
    snapshot=clipIntervalSnapshot(offlineResult,{...w,duration_s:w.end_s-w.start_s});
    if(!snapshot?.prospective)throw Error('recording goal mismatch');
   }
-  quickPairState={mode:'interval',session:id,analysis:offlineResult,measurement:offlineResult.targetIntervalPractice??null,snapshot,selection,plan};
+  quickPairState={mode:'interval',session:id,analysis:offlineResult,measurement:offlineResult.targetIntervalPractice??null,snapshot,selection,plan,heldRecord:quickIntervalFarHold(snapshot)};
  }catch{quickPairMessage='音程を調べられませんでした。「録音を聞く」で確認してください。'}
  finally{quickPairOperation='';refreshQuickPair()}
 };
@@ -5741,7 +5765,7 @@ $('quickPairRepeat').onclick=()=>{
  const glide=quickGlideMode(),q=quickPairState,cue=glide?
   quickGlideEndpointCue(q.snapshot,q.endpoints,{analysis:q.analysis,captureIssue,plan:q.plan,recordedPlan:quickGlidePlan(),selection:q.selection}):
   quickIntervalDirection(q.snapshot,{analysis:q.analysis,captureIssue});
- quickPairMessage=(glide?'同じ2音を無理なくつないでみましょう。見本を聞いてから録音してください。':'同じ2音を同じくらいの長さで試しましょう。見本を聞いてから録音してください。')+(cue?' '+cue.note+'は無理なく前回より'+cue.direction+'音を目指してみましょう。':'');refreshQuickPair();$('quickPractice').scrollIntoView({block:'start'});
+ quickPairMessage=(glide?'同じ2音を無理なくつないでみましょう。見本を聞いてから録音してください。':quickIntervalFarHold(q.snapshot)?'見本を聞き直し、出しづらければ低くする・高くするで調整しましょう。無理に合わせる必要はありません。':'同じ2音を同じくらいの長さで試しましょう。見本を聞いてから録音してください。')+(cue?' '+cue.note+'は無理なく前回より'+cue.direction+'音を目指してみましょう。':'');refreshQuickPair();$('quickPractice').scrollIntoView({block:'start'});
 };
 bindQuickHistory('quickPair',quickPairHistoryState,refreshQuickPair,saveIntervalHistory);
 bindQuickMeasurementView('quickPairPane',{state:()=>quickPairState?.mode==='interval'?quickPairState:null,
