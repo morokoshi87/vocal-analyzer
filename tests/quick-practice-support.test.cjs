@@ -128,7 +128,7 @@ assert.ok(octave.sel.ranges&&octave.s.common_shift);assert.match(intervalText(oc
 assert.doesNotMatch(intervalText(octave.s,pairPlan,'selected'),/2音の関係：/);
 assert.equal(intervalFarHold(octave.s),true);assert.equal(intervalAction(octave.s).kind,'listen');
 assert.match(intervalAction(octave.s).outcome,/2つの音の範囲は見つかりました.*比較は保留/);
-assert.match(intervalAction(octave.s).text,/低くする.*高くする.*無理に/);
+assert.match(intervalAction(octave.s).text,/「両方低くする」「両方高くする」.*無理に/);
 assert.match(intervalText(octave.s,pairPlan,'selected'),/測定の誤りかは判断できません/);
 assert.equal(intervalFarHold(pair.s),false);assert.equal(intervalFarHold(null),false);
 for(const offsets of [[700,0],[0,-700],[-900,-900],[1200,1200]]){
@@ -646,4 +646,31 @@ console.log('PASS optional quick live pitch: accepted coarse values only, curren
  for(const bad of [{currentSrc:'blob:prior'},{src:'blob:prior'},{readyState:0},{duration:1},{seekable:{length:0}},{seekable:null}])
   assert.equal(canSeek({...audio,...bad},1.2,source),false);
  console.log('PASS selected playback position and native seek support guards');
+}
+
+// Recorded reference notes must be the validated recorded plan, not
+// the edited next-trial input, guessed pitches, or a post-recording goal.
+{
+ const tones=new Function('parseNote',between('// BEGIN QUICK RESULT TONE','// END QUICK RESULT TONE')+'\nreturn quickResultToneChoices;')(n=>{
+  if(n==='A3')return 220;if(n==='A4')return 440;throw Error('unknown note');
+ });
+ const plan={target_note:'A3',target_hz:220,intent:'direct',measurement:'declared-practice-plan-v1',tuning_a4_hz:440,declared_before_recording:true},q={note:'A3',analysis:{practicePlan:{...plan}}};
+ assert.deepEqual(tones('single',q,plan),[{note:'A3',hz:220}]);
+ assert.deepEqual(tones('single',{...q,note:'A4'},plan),[]);
+ for(const p of [{...plan,target_hz:440},{...plan,target_note:'A4',target_hz:440},{...plan,declared_before_recording:false},{...plan,tuning_a4_hz:442},{...plan,intent:'vibrato'}])
+  assert.deepEqual(tones('single',q,p),[]);
+ const periodic={...plan,intent:'vibrato'},pq={note:'A3',analysis:{practicePlan:{...periodic}}};
+ assert.deepEqual(tones('periodic',pq,periodic),[{note:'A3',hz:220}]);
+ assert.deepEqual(tones('single',pq,periodic),[]);
+ const pair={first_note:'A3',first_target_hz:220,second_note:'A4',second_target_hz:440,measurement:'declared-interval-plan-v1',tuning_a4_hz:440,declared_before_recording:true};
+ const iq={mode:'interval',plan:pair,analysis:{intervalPracticePlan:{...pair}}};
+ assert.deepEqual(tones('interval',iq,pair),[{note:'A3',hz:220},{note:'A4',hz:440}]);
+ assert.deepEqual(tones('interval',iq,{...pair}),[]);
+ assert.deepEqual(tones('interval',{...iq,analysis:{intervalPracticePlan:{...pair,second_target_hz:220}}},pair),[]);
+ const glide={first_note:'A3',second_note:'A4'},gq={mode:'glide',plan:glide,analysis:{},prospective:true};
+ assert.deepEqual(tones('glide',gq,glide),[{note:'A3',hz:220},{note:'A4',hz:440}]);
+ assert.deepEqual(tones('glide',{...gq,prospective:false},glide),[]);
+ assert.deepEqual(tones('glide',gq,{...glide}),[]);
+ assert.deepEqual(tones('glide',gq,null),[]);
+ console.log('PASS recorded reference choices: prospective identity, captured plan, finite supported frequencies, no guessed input');
 }

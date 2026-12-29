@@ -43,10 +43,11 @@ const app=new Function([
  },renderQuick(key,note,analysis,snapshot,labels,disclaimer){
  const nodes={},$=id=>nodes[id]??(nodes[id]={style:{},value:''});
  $('quickFocus').value=key;$('quickMode').value='single';
- const sessionId='local-replay',recordedBlob={},offlineResult=analysis,quickOperation='',quickMessage='',quickPrevious=null,running=false,captureIssue='',recordedPitchDisplayMode=null,quickRetainedSession=null,readPracticeFeedbackMode=()=> 'visible';
+ const sessionId='local-replay',recordedBlob={},offlineResult=analysis,sessionMeta={practicePlan:analysis.practicePlan},quickOperation='',quickMessage='',quickPrevious=null,running=false,captureIssue='',recordedPitchDisplayMode=null,quickRetainedSession=null,readPracticeFeedbackMode=()=> 'visible';
  const quickResultState={session:sessionId,analysis,measurement:analysis.targetPractice,snapshot,note,scope:'',displayMode:recordedPitchDisplayMode,simpleDisplayMode:null,proposal:quickDetectedRange(analysis,snapshot)};
  const guideBusy=()=>false,quickPlan=()=>({}),quickResultValid=()=>true;
  ${block('QUICK HISTORY UI')}
+ ${block('QUICK RESULT TONE')}
  ${between('function quickReviewBand(',"for(const prefix of ['quick','quickPair','quickPeriodic'])").trim()}
  ${between('function quickStatusText(','function quickSetNote(').trim()}
  refreshQuickPractice();

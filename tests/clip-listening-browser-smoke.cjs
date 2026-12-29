@@ -22,8 +22,14 @@ const server=http.createServer((req,res)=>{
   await page.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:'+port+'/')?r.continue():r.abort());
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
-   const Native=window.AudioContext;window.__testStarts=[];window.__testStops=0;window.__testPitches=[];window.__syntheticCount=0;
+   const Native=window.AudioContext;window.__testStarts=[];window.__testStops=0;window.__testPitches=[];window.__syntheticCount=0;window.__referenceToneHz=[];window.__referenceToneActive=0;window.__referenceToneMaxActive=0;
    window.AudioContext=class extends Native{
+    createOscillator(){
+     const n=super.createOscillator(),set=n.frequency.setValueAtTime.bind(n.frequency),start=n.start.bind(n);
+     n.frequency.setValueAtTime=(f,t)=>{window.__referenceToneHz.push(f);return set(f,t)};
+     n.start=(...args)=>{window.__referenceToneActive++;window.__referenceToneMaxActive=Math.max(window.__referenceToneMaxActive,window.__referenceToneActive);return start(...args)};
+     n.addEventListener('ended',()=>window.__referenceToneActive--,{once:true});return n;
+    }
     createBufferSource(){const n=super.createBufferSource(),start=n.start.bind(n),stop=n.stop.bind(n);n.start=(...args)=>{window.__testStarts.push(args);const x=n.buffer?.getChannelData(0),sr=n.buffer?.sampleRate;if(x&&sr){let crossings=0;const lo=Math.round(.3*sr),hi=Math.min(x.length,Math.round(.7*sr));for(let i=lo+1;i<hi;i++)if(x[i-1]<=0&&x[i]>0)crossings++;window.__testPitches.push(crossings/((hi-lo)/sr))}return start(...args)};n.stop=(...args)=>{window.__testStops++;return stop(...args)};return n}
    };
    // Only this isolated fixture substitutes an original basic 220Hz signal.
@@ -293,6 +299,54 @@ const server=http.createServer((req,res)=>{
    assert.deepEqual(await snap(),before);
    if(open)await panel.locator('summary').click();
   }
+  async function recordedTones(prefix,notes,{graph=false,fromPlaying=false,compact=false}={}){
+   const box=page.locator('#'+prefix+'RecordedTones'),status=page.locator('#'+prefix+'RecordedToneStatus');
+   assert.equal(await box.isVisible(),true);
+   const snap=()=>page.evaluate(p=>({session:sessionId,analysis:JSON.stringify(offlineResult),meta:JSON.stringify(sessionMeta),count:window.__syntheticCount,storage:JSON.stringify(Object.entries(localStorage)),zoom:detailSpan,start:detailStart,audio:$('audio').src,
+    input:['quickNote','quickPairNote1','quickPairNote2','quickPeriodicNote','planNote','intervalNote1','intervalNote2'].map(k=>$(k).value),
+    graph:{open:$(p+'ReviewGraph').open,position:$(p+'ReviewGraph').quickGraph?.position??null},clip:[$('clipStart').value,$('clipEnd').value]}),prefix);
+   const before=await snap();assert.equal(before.graph.open,graph);
+   if(compact){
+    const prior=page.viewportSize();
+    for(const size of [{width:320,height:640},{width:640,height:360}]){
+     await page.setViewportSize(size);
+     for(const id of [prefix+'RecordedTones',prefix+'RecordedTone1',...(notes.length===2?[prefix+'RecordedTone2']:[])]){
+      const el=page.locator('#'+id),r=await el.boundingBox();assert.ok(r.x>=-1&&r.x+r.width<=size.width+1,id+' clipped '+JSON.stringify(r));
+     }
+    }
+    await page.setViewportSize(prior);
+   }
+   if(fromPlaying){
+    await page.locator('#'+prefix+'ReviewListen').click();await page.waitForFunction(()=>$('audio').paused===false);
+   }
+   for(let i=0;i<notes.length;i++){
+    const [name,hz]=notes[i],button=page.locator('#'+prefix+'RecordedTone'+(i+1)),n=await page.evaluate(()=>window.__referenceToneHz.length);
+    assert.match(await button.innerText(),new RegExp(name+' を聞く'));
+    await button.click();
+    await page.waitForFunction(()=>referenceToneBusy&&window.__referenceToneActive>0);
+    assert.equal(await page.locator('#quickMode').isEnabled(),false);
+    assert.equal(await page.locator('#'+prefix+'Start').isEnabled(),false);
+    assert.equal(await button.isEnabled(),false);
+    // A synthetic direct handler invocation during playback must also be
+    // rejected, even though the physical button is already disabled.
+    await page.evaluate(({p,i})=>$(p+'RecordedTone'+(i+1)).onclick(),{p:prefix,i});
+    assert.equal(await page.locator('#audio').evaluate(a=>a.paused),true);
+    if(notes.length===2)assert.equal(await page.locator('#'+prefix+'RecordedTone'+(2-i)).isEnabled(),false);
+    if(graph){
+     assert.equal(await page.locator('#'+prefix+'ReviewGraph').evaluate(e=>e.open),true);
+     assert.equal(await page.locator('#'+prefix+'ReviewSeek').isEnabled(),false);
+    }
+    await page.waitForFunction(({p,name})=>!referenceToneBusy&&$(p+'RecordedToneStatus').textContent.includes(name+' を再生しました'),{p:prefix,name});
+    assert.equal(await page.evaluate(()=>window.__referenceToneHz.length),n+1);
+    assert.ok(Math.abs(await page.evaluate(()=>window.__referenceToneHz.at(-1))-hz)<.01);
+    assert.equal(await page.evaluate(()=>window.__referenceToneActive),0);
+    assert.equal(await page.evaluate(()=>window.__referenceToneMaxActive),1);
+    assert.equal(await button.isEnabled(),true);
+    assert.match(await status.innerText(),/録音時の見本音/);
+    if(graph)assert.equal(await page.locator('#'+prefix+'ReviewSeek').isEnabled(),true);
+   }
+   assert.deepEqual(await snap(),before);
+  }
   // Checking a result during review stops playback, with no extra capture.
   await page.locator('#quickListen').click();
   await page.waitForFunction(()=>!document.querySelector('#audio').paused);
@@ -308,6 +362,18 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#quickUseDetected').isVisible(),true);
   assert.equal(await page.locator('#quickListen').isVisible(),false);assert.equal(await page.locator('#quickReviewListen').isVisible(),true);
   await playbackToggle('quickReviewListen');await graphSeek('quick',{play:true,open:false});
+  await page.locator('#quickNote').fill('D4');
+  await recordedTones('quick',[['A3',220]],{graph:true,fromPlaying:true,compact:true});
+  const failure=await page.evaluate(async()=>{
+   const old=renderReferenceTone,r=$('quickReviewGraph').quickGraph,session=sessionId,blob=recordedBlob,analysis=offlineResult;
+   try{renderReferenceTone=async()=>{throw Error('fixture output failure')};await $('quickRecordedTone1').onclick();}
+   finally{renderReferenceTone=old;}
+   return {busy:referenceToneBusy,open:$('quickReviewGraph').open,same:r===$('quickReviewGraph').quickGraph&&session===sessionId&&blob===recordedBlob&&analysis===offlineResult};
+  });
+  assert.deepEqual(failure,{busy:false,open:true,same:true});assert.match(await page.locator('#quickRecordedToneStatus').innerText(),/再生できませんでした/);
+  assert.equal(await page.locator('#quickRecordedTone1').isEnabled(),true);assert.equal(await page.locator('#quickReviewSeek').isEnabled(),true);
+  assert.equal(await page.locator('#quickNote').inputValue(),'D4');
+  await page.locator('#quickNote').fill('A3');
   assert.match(await page.locator('#quickNextText').innerText(),/再録音は不要/);
   assert.equal(await page.locator('#quickRepeat').isVisible(),false);
   assert.equal(await page.locator('#quickHistory').isVisible(),false);assert.match(await page.locator('#quickSaveUnavailable').innerText(),/記録できません/);
@@ -339,7 +405,7 @@ const server=http.createServer((req,res)=>{
   const oldSingle=await page.evaluate(()=>{window.__quickOldBlob=recordedBlob;return {session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)}});
   await page.locator('#advancedWorkspace > summary').click();
   await page.locator('#targetStart').fill('0.25');
-  assert.equal(await page.locator('#quickResultPanel').isVisible(),false);assert.equal(await page.locator('#quickReviewGraph').evaluate(el=>el.open),false);
+  assert.equal(await page.locator('#quickResultPanel').isVisible(),false);assert.equal(await page.locator('#quickReviewGraph').evaluate(el=>el.open),false);assert.equal(await page.locator('#quickRecordedTones').isVisible(),false);assert.equal(await page.locator('#quickRecordedTone1').isEnabled(),false);
   assert.equal(await page.locator('#quickHistorySave').isEnabled(),false);
   assert.match(await page.locator('#quickStatus').innerText(),/詳しい画面で測定条件を変更.*結果を見る/);
   assert.deepEqual(await page.evaluate(()=>({session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)})),oldSingle);
@@ -579,6 +645,9 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#quickPairScope').innerText(),/実際に2つの音/);
   assert.match(await page.locator('#quickPairNextText').innerText(),/同じ2音/);assert.equal(await page.locator('#quickPairListen').isVisible(),false);assert.equal(await page.locator('#quickPairReviewListen').isVisible(),true);
   await playbackToggle('quickPairReviewListen');await reviewGraph('quickPair',true,2);await graphSeek('quickPair',{open:false});
+  await page.locator('#quickPairNote1').fill('B3');await page.locator('#quickPairNote2').fill('F4');
+  await recordedTones('quickPair',[['A3',220],['E4',329.6275569]],{graph:true,compact:true});
+  await page.locator('#quickPairNote1').fill('A3');await page.locator('#quickPairNote2').fill('E4');
   assert.equal(await page.locator('#quickPairNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickPairResult').getBoundingClientRect().top),true);
   const oldPair=await page.evaluate(()=>{window.__quickOldBlob=recordedBlob;return {session:sessionId,count:window.__syntheticCount,goal:JSON.stringify(sessionMeta),frames:JSON.stringify(offlineResult.frames)}});
   await page.locator('#advancedWorkspace > summary').click();
@@ -692,7 +761,7 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('#quickPairResult').innerText(),/測定の誤りかは判断できません/);
   assert.doesNotMatch(await page.locator('#quickPairResult').innerText(),/2音の関係：|半音/);
   assert.match(await page.locator('#quickPairScope').innerText(),/実際に2つの音/);
-  assert.match(await page.locator('#quickPairNextText').innerText(),/低くする.*高くする/);
+  assert.match(await page.locator('#quickPairNextText').innerText(),/「両方低くする」「両方高くする」/);
   assert.doesNotMatch(await page.locator('#quickPairNextText').innerText(),/今回より(高い|低い)/);
   await playbackToggle('quickPairReviewListen');
   const farCount=await page.evaluate(()=>window.__syntheticCount);
@@ -730,7 +799,7 @@ const server=http.createServer((req,res)=>{
   assert.doesNotMatch(await page.locator('#quickHistoryViewEntries').innerText(),/半音/);
   await page.locator('#quickHistoryViewClose').click();
   await page.locator('#quickPairRepeat').click();
-  assert.match(await page.locator('#quickPairStatus').innerText(),/低くする・高くする/);
+  assert.match(await page.locator('#quickPairStatus').innerText(),/「両方低くする」「両方高くする」/);
   assert.equal(await page.locator('#quickPairNote1').inputValue(),'A3');assert.equal(await page.locator('#quickPairNote2').inputValue(),'E4');
   assert.equal(await page.evaluate(()=>window.__syntheticCount),farCount);
   assert.equal(await page.evaluate(()=>recordedBlob===window.__farBlob),true);
@@ -775,6 +844,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quickPeriodicFocus').selectOption('width');assert.match(await page.locator('#quickPeriodicResult').innerText(),/半音分/);
   await page.locator('#quickPeriodicHigher').click();assert.notEqual(await page.locator('#quickPeriodicNote').inputValue(),'A3');
   assert.match(await page.locator('#quickPeriodicResult').innerText(),/録音時の見本音：A3/);
+  await recordedTones('quickPeriodic',[['A3',220]],{compact:true});
   const periodicMic=await page.evaluate(()=>window.__syntheticCount);
   await page.locator('#quickPeriodicRepeat').click();assert.equal(await page.locator('#quickPeriodicNote').inputValue(),'A3');
   assert.equal(await page.evaluate(()=>window.__syntheticCount),periodicMic);
@@ -894,6 +964,10 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
   await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
   assert.match(await page.locator('#quickPairResult').innerText(),/録音時の見本音：A3 → C4.*半音上がりました.*中央80%/s);await reviewGraph('quickPair',false,1,2);await graphSeek('quickPair',{play:true});
+  await page.locator('#quickPairNote1').fill('G3');await page.locator('#quickPairNote2').fill('B3');
+  await recordedTones('quickPair',[['A3',220],['C4',261.6255653]]);
+  await page.locator('#quickPairNote1').fill('A3');await page.locator('#quickPairNote2').fill('C4');
+  console.log('PASS all four result reference tones use the recorded notes, stop concurrent playback, retain graph selection and recording, mobile widths');
   assert.match(await page.locator('#quickPairScope').innerText(),/前後の測れなかった部分/);assert.match(await page.locator('#quickPairNextText').innerText(),/録音を聞く.*意図して高さ/s);
   await playbackToggle('quickPairReviewListen');
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#glideRangePlanEnabled').isChecked(),false);
