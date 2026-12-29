@@ -872,6 +872,8 @@ const server=http.createServer((req,res)=>{
   const periodicMic=await page.evaluate(()=>window.__syntheticCount);
   await page.locator('#quickPeriodicRepeat').click();assert.equal(await page.locator('#quickPeriodicNote').inputValue(),'A3');
   assert.equal(await page.evaluate(()=>window.__syntheticCount),periodicMic);
+  assert.equal(await page.locator('#quickPeriodicPreviousResult').isVisible(),false);
+  assert.ok(await page.evaluate(()=>quickObservationRepeatPending?.kind==='periodic'&&quickObservationRepeatPending.snapshot===quickPeriodicState.snapshot&&!('analysis' in quickObservationRepeatPending)&&!('blob' in quickObservationRepeatPending)));
   const observationKey='vocal-analyzer-quick-periodic-observation-v1';
   assert.equal(await page.locator('#quickPeriodicHistory').isVisible(),true);
   await page.locator('#quickPeriodicHistory > summary').click();
@@ -900,11 +902,20 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#periodicContextPanel').evaluate(el=>el.open),true);assert.equal(await page.locator('#periodicPlanEnabled').isChecked(),false);
   await page.locator('#advancedWorkspace > summary').click();
   await page.evaluate(()=>window.__syntheticContext?.close());
+  // Choosing a saved history goal is not a repeat; explicitly link the current
+  // supported result before the new fast (width-held) recording.
+  assert.equal(await page.evaluate(()=>quickObservationRepeatPending),null);
+  await page.locator('#quickPeriodicRepeat').click();assert.ok(await page.evaluate(()=>quickObservationRepeatPending?.kind==='periodic'));
   await quickPeriodicRecord('periodicFast');
   assert.match(await page.locator('#quickPeriodicResult').innerText(),/幅の表示を保留/);
+  assert.match(await page.locator('#quickPeriodicPreviousResult').innerText(),/今回は揺れの幅を十分に測れません/);
+  assert.doesNotMatch(await page.locator('#quickPeriodicPreviousResult').innerText(),/半音分|前回の参考値/);
   assert.equal(await page.locator('#quickPeriodicShowRate').isVisible(),true);assert.match(await page.locator('#quickPeriodicNextText').innerText(),/再録音は不要/);
   const fastCount=await page.evaluate(()=>window.__syntheticCount);await page.locator('#quickPeriodicShowRate').click();
   assert.equal(await page.locator('#quickPeriodicFocus').inputValue(),'rate');assert.match(await page.locator('#quickPeriodicResult').innerText(),/1秒あたり約/);assert.equal(await page.evaluate(()=>window.__syntheticCount),fastCount);
+  assert.match(await page.locator('#quickPeriodicPreviousResult').innerText(),/前回の参考値.*1秒あたり約/s);
+  assert.match(await page.locator('#quickPeriodicPreviousResult').innerText(),/直接比べない|良否や上達は判断しません/);
+  assert.ok(await page.evaluate(()=>quickObservationPrevious?.session===sessionId&&quickObservationPrevious.reference.session!==sessionId&&quickObservationRepeatPending===null));
   assert.equal(await page.locator('#quickPeriodicRangeWrap').isVisible(),false);
   await page.locator('#quickPeriodicHistory > summary').click();
   await page.locator('#quickPeriodicHistoryCondition').fill('あ・3秒');
@@ -920,7 +931,10 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(k=>localStorage.removeItem(k),observationKey);
   console.log('PASS periodic observation save and view, slow width and fast width held, original history untouched');
   await page.evaluate(()=>window.__syntheticContext?.close());
+  await page.locator('#quickPeriodicRepeat').click();assert.ok(await page.evaluate(()=>quickObservationRepeatPending?.kind==='periodic'));
   await quickPeriodicRecord('periodicMultiple');await reviewGraph('quickPeriodic',true,0);
+  assert.match(await page.locator('#quickPeriodicPreviousResult').innerText(),/前回との比較は保留.*複数/);
+  assert.doesNotMatch(await page.locator('#quickPeriodicPreviousResult').innerText(),/1秒あたり約/);
   assert.equal(await page.locator('#quickPeriodicHistory').isVisible(),false);
   assert.equal(await page.locator('#quickPeriodicRangeWrap').isVisible(),true);
   assert.equal(await page.locator('#quickPeriodicRange').inputValue(),'');
@@ -934,6 +948,8 @@ const server=http.createServer((req,res)=>{
    return {count:window.__syntheticCount,session:sessionId,frames:JSON.stringify(offlineResult.frames),meta:JSON.stringify(sessionMeta),history:JSON.stringify(localStorage)};
   });
   await page.locator('#quickPeriodicRange').selectOption('0');
+  assert.equal(await page.locator('#quickPeriodicPreviousResult').isVisible(),false);
+  assert.equal(await page.evaluate(()=>quickObservationPrevious),null);
   assert.equal(await page.locator('#quickPeriodicReviewGraph').evaluate(el=>el.open),false);assert.equal(await page.locator('#quickPeriodicReviewGraphStatus').textContent(),'');
   const firstScope=await page.locator('#quickPeriodicScope').innerText();await reviewGraph('quickPeriodic',false,1);
   const firstBand=await page.evaluate(()=>quickReviewGraphBands('quickPeriodic',$('quickPeriodicReviewGraph').quickGraph.result));
@@ -997,11 +1013,13 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#glideRangePlanEnabled').isChecked(),false);
   await page.locator('#quickPairHigher').click();assert.match(await page.locator('#quickPairResult').innerText(),/A3 → C4/);
   const glideRecordCount=await page.evaluate(()=>window.__syntheticCount);await page.locator('#quickPairRepeat').click();
+  assert.ok(await page.evaluate(()=>quickObservationRepeatPending?.kind==='glide'&&quickObservationRepeatPending.snapshot===quickPairState.snapshot&&!('analysis' in quickObservationRepeatPending)));
+  assert.equal(await page.locator('#quickPairPreviousResult').isVisible(),false);
   assert.equal(await page.locator('#quickPairNote1').inputValue(),'A3');assert.equal(await page.locator('#quickPairNote2').inputValue(),'C4');
   assert.equal(await page.evaluate(()=>window.__syntheticCount),glideRecordCount);
   for(const id of ['quickPairPane','quickPairInstruction','quickPairResultPanel']){
    const r=await page.locator('#'+id).evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right}));assert.ok(r.left>=-1&&r.right<=361,id+' clipped: '+JSON.stringify(r));}
-  await page.locator('#quickMode').selectOption('interval');assert.equal(await page.locator('#quickPairCheck').isEnabled(),false);assert.equal(await page.locator('#quickPairResultPanel').isVisible(),false);
+  await page.locator('#quickMode').selectOption('interval');assert.equal(await page.locator('#quickPairCheck').isEnabled(),false);assert.equal(await page.locator('#quickPairResultPanel').isVisible(),false);assert.equal(await page.evaluate(()=>quickObservationRepeatPending),null);
   await page.locator('#quickMode').selectOption('glide');assert.equal(await page.locator('#quickPairResultPanel').isVisible(),true);
   const glideObsKey='vocal-analyzer-quick-glide-observation-v1';
   assert.equal(await page.locator('#quickGlideHistory').isVisible(),true);assert.equal(await page.locator('#quickGlideSaveUnavailable').isVisible(),false);assert.equal(await page.locator('#quickPairHistory').isVisible(),false);
@@ -1035,6 +1053,9 @@ const server=http.createServer((req,res)=>{
   console.log('PASS local recording play/stop/ended for all four simple tasks and no mic access during playback');
   // A missing section in the middle must never become a measured glide.
   // The exact fully supported beginning/end may still be shown separately.
+  // Restoring a saved goal did not link the previous trial; repeat explicitly.
+  assert.equal(await page.evaluate(()=>quickObservationRepeatPending),null);
+  await page.locator('#quickPairRepeat').click();assert.ok(await page.evaluate(()=>quickObservationRepeatPending?.kind==='glide'));
   await page.evaluate(()=>window.__quickFixture='glideGap');
   await page.locator('#quickPairStart').click();
   await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
@@ -1042,6 +1063,8 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
   await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
   assert.match(await page.locator('#quickPairOutcome').innerText(),/時間は保留.*端の高さ/);
+  assert.match(await page.locator('#quickPairPreviousResult').innerText(),/前回との比較は保留/);
+  assert.doesNotMatch(await page.locator('#quickPairPreviousResult').innerText(),/半音|中央80%/);
   const heldGlide=await page.locator('#quickPairResult').innerText();
   assert.match(heldGlide,/途中で音の高さを追えない.*はじめの0.3秒.*おわりの0.3秒.*前後の測れなかった部分.*途中の移動/s);await reviewGraph('quickPair',false,0,2);
   assert.doesNotMatch(heldGlide,/高さの変化：約|移動の時間：約|測定保留/);
@@ -1060,7 +1083,8 @@ const server=http.createServer((req,res)=>{
   for(const [fixture,which,dir,held] of [
    ['glideBothOffset','1音目','高い',false],['glideSecondHigh','2音目','低い',false],['glideHeldPeriodic','1音目','高い',true]
   ]){
-   await page.locator('#quickPairNote1').fill('A3');await page.locator('#quickPairNote2').fill('C4');
+   if(await page.locator('#quickPairNote1').inputValue()!=='A3')await page.locator('#quickPairNote1').fill('A3');
+   if(await page.locator('#quickPairNote2').inputValue()!=='C4')await page.locator('#quickPairNote2').fill('C4');
    await page.evaluate(v=>window.__quickFixture=v,fixture);
    await page.locator('#quickPairStart').click();
    await page.waitForFunction(()=>document.querySelector('#quickPairStatus').textContent.includes('録音中'));
@@ -1071,6 +1095,13 @@ const server=http.createServer((req,res)=>{
    assert.match(text,new RegExp(which+'.*今回より'+dir+'音'),fixture+' / '+outcome);
    assert.match(text,/録音を聞く/);
    assert.equal(await page.locator('#quickGlideHistory').isVisible(),!held);assert.equal(await page.locator('#quickGlideSaveUnavailable').isVisible(),held);
+   if(fixture==='glideBothOffset')assert.equal(await page.locator('#quickPairPreviousResult').isVisible(),false);
+   else if(fixture==='glideSecondHigh'){
+    const prior=await page.locator('#quickPairPreviousResult').innerText();
+    assert.match(prior,/前回の参考値.*高さの変化.*中央80%/s);
+    assert.match(prior,/直接比べない|良否や上達は判断しません/);
+    assert.ok(await page.evaluate(()=>quickObservationPrevious?.session===sessionId&&quickObservationPrevious.reference.session!==sessionId));
+   }else{assert.match(await page.locator('#quickPairPreviousResult').innerText(),/前回との比較は保留/);assert.doesNotMatch(await page.locator('#quickPairPreviousResult').innerText(),/半音|中央80%/);}
    if(held){assert.match(outcome,/時間は保留/);assert.match(text,/端の高さだけの参考/);assert.doesNotMatch(await page.locator('#quickPairResult').innerText(),/高さの変化：約|移動の時間：約/);}
    else assert.match(outcome,/移動時間を測れました/);
    const count=await page.evaluate(()=>window.__syntheticCount);
@@ -1083,7 +1114,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
    await page.evaluate(()=>window.__syntheticContext?.close());
   }
-  console.log('PASS glide endpoint direction: first/second from recorded goal, periodic path remains held, repeat without new recording/history');
+  console.log('PASS glide endpoint direction and explicit prior observation: supported path only, held suppresses prior values, no previous audio or storage');
 
   await page.locator('#quickMode').selectOption('single');
   // A separate real MediaRecorder fixture distinguishes no response and
