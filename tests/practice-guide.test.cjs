@@ -557,7 +557,7 @@ function checkReviewGraph(prefix,keepOpen=false){
  // A continuous single note cannot be split into the two intended pitches.
  for(let i=0;i<pcm.length;i++)pcm[i]=.16*Math.sin(2*Math.PI*220*i/sr);
  const badpr=e('quickPairStart').onclick();releaseMic();await badpr;await end();await e('quickPairCheck').onclick();
- assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/時間で分けて確認できません/);assert.match(e('quickPairNextText').textContent,/録音を聞く.*何度も録り直す/s);assert.equal(e('quickPairScope').hidden,true);
+ assert.equal(e('quickPairResultPanel').hidden,false);assert.match(e('quickPairResult').textContent,/時間で分けて確認できません/);assert.equal(e('quickPairSaveUnavailable').hidden,false);assert.match(e('quickPairSaveUnavailable').textContent,/記録できません/);assert.equal(e('quickGlideSaveUnavailable').hidden,true);assert.match(e('quickPairNextText').textContent,/録音を聞く.*何度も録り直す/s);assert.equal(e('quickPairScope').hidden,true);
  assert.equal(rig.state().analysis.targetIntervalPractice,undefined);
  e('quickMode').value='single';e('quickMode').change();assert.equal(e('quickPairPane').hidden,true);assert.equal(e('intervalPlanEnabled').checked,false);assert.equal(e('quickResultPanel').hidden,true);
  // Separately declared advanced goal must not be silently removed.
@@ -586,7 +586,7 @@ function checkReviewGraph(prefix,keepOpen=false){
  assert.equal(JSON.stringify(rig.json()).includes('quickPeriodicState'),false);
  // Observation history is independent of the five older goal-history stores.
  const obsKey='vocal-analyzer-quick-periodic-observation-v1',priorObs=JSON.stringify([...storage]);
- assert.equal(e('quickPeriodicHistory').hidden,false);assert.equal(e('quickPeriodicHistorySave').disabled,true);
+ assert.equal(e('quickPeriodicHistory').hidden,false);assert.equal(e('quickPeriodicSaveUnavailable').hidden,true);assert.equal(e('quickPeriodicHistorySave').disabled,true);
  e('quickPeriodicHistory').open=true;e('quickPeriodicHistoryCondition').value='あ・2秒';e('quickPeriodicHistoryCondition').oninput();
  assert.equal(e('quickPeriodicHistorySave').disabled,false);
  const beforeObservationAnalysis=JSON.stringify(rig.state().analysis);
@@ -639,7 +639,7 @@ function checkReviewGraph(prefix,keepOpen=false){
  // No oscillation -> honest hold, never a claim that vibrato was absent.
  for(let i=0;i<pcm.length;i++)pcm[i]=.16*Math.sin(2*Math.PI*220*i/sr);
  const steadyPeriod=e('quickPeriodicStart').onclick();releaseMic();await steadyPeriod;await end();await e('quickPeriodicCheck').onclick();
- assert.match(e('quickPeriodicResult').textContent,/揺れがないとは限りません/);assert.equal(e('quickPeriodicScope').hidden,true);assert.equal(e('quickPeriodicHistory').hidden,true);
+ assert.match(e('quickPeriodicResult').textContent,/揺れがないとは限りません/);assert.equal(e('quickPeriodicSaveUnavailable').hidden,false);assert.match(e('quickPeriodicSaveUnavailable').textContent,/揺れの速さを十分に測れなかった/);assert.equal(e('quickPeriodicScope').hidden,true);assert.equal(e('quickPeriodicHistory').hidden,true);
  e('quickMode').value='single';e('quickMode').change();assert.equal(e('quickPeriodicPane').hidden,true);assert.equal(e('planEnabled').checked,false);assert.equal(e('quickCheck').disabled,true);
  // A separately selected advanced single target cannot be silently cleared
  // or treated as a vibrato goal.
@@ -673,7 +673,7 @@ function checkReviewGraph(prefix,keepOpen=false){
  assert.equal(mic,beforeGlideRepeat);assert.equal(rig.currentBlob(),glideBlob);
  checkReviewGraph('quickPair',true);e('quickMode').value='interval';e('quickMode').change();assert.equal(e('quickPairResultPanel').hidden,true);assert.equal(e('quickPairReviewGraph').hidden,true);assert.equal(e('quickPairReviewGraph').open,false);assert.equal(e('quickPairCheck').disabled,true);
  e('quickMode').value='glide';e('quickMode').change();assert.equal(e('quickPairResultPanel').hidden,false);
- assert.equal(e('quickGlideHistory').hidden,false);assert.equal(e('quickPairHistory').hidden,true);
+ assert.equal(e('quickGlideHistory').hidden,false);assert.equal(e('quickGlideSaveUnavailable').hidden,true);assert.equal(e('quickPairSaveUnavailable').hidden,true);assert.equal(e('quickPairHistory').hidden,true);
  const glideObsKey='vocal-analyzer-quick-glide-observation-v1',beforeGlideObs=JSON.stringify([...storage]);
  storage.set(obsKey,JSON.stringify(obs));
  e('quickGlideHistory').open=true;e('quickGlideHistoryCondition').value='あ・2秒';e('quickGlideHistoryCondition').oninput();
@@ -786,6 +786,7 @@ function checkReviewGraph(prefix,keepOpen=false){
   assert.match(e(prefix+'Outcome').textContent,/残った音声だけを調べました/);
   assert.match(e(prefix+'Status').textContent,/途中で終了/);
   if(prefix==='quickPair')assert.equal(e('quickPairHistory').hidden,true);
+  const msg=e((mode==='glide'?'quickGlide':prefix)+'SaveUnavailable');assert.equal(msg.hidden,false);assert.match(msg.textContent,/録音に問題があった/);
  }
 
  console.log('PASS capture guard: denied preserves prior audio, empty file blocked, unexpected stop safely releases recording');

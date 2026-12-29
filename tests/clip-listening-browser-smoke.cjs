@@ -235,7 +235,7 @@ const server=http.createServer((req,res)=>{
   await playbackToggle('quickReviewListen');
   assert.match(await page.locator('#quickNextText').innerText(),/再録音は不要/);
   assert.equal(await page.locator('#quickRepeat').isVisible(),false);
-  assert.equal(await page.locator('#quickHistory').isVisible(),false);
+  assert.equal(await page.locator('#quickHistory').isVisible(),false);assert.match(await page.locator('#quickSaveUnavailable').innerText(),/記録できません/);
   // Explicit first action precedes measurement details on a narrow screen.
   assert.equal(await page.locator('#quickNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickFocus').getBoundingClientRect().top),true);
   await page.locator('#quickFocus').selectOption('target:near_time');
@@ -824,7 +824,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#quickMode').selectOption('interval');assert.equal(await page.locator('#quickPairCheck').isEnabled(),false);assert.equal(await page.locator('#quickPairResultPanel').isVisible(),false);
   await page.locator('#quickMode').selectOption('glide');assert.equal(await page.locator('#quickPairResultPanel').isVisible(),true);
   const glideObsKey='vocal-analyzer-quick-glide-observation-v1';
-  assert.equal(await page.locator('#quickGlideHistory').isVisible(),true);assert.equal(await page.locator('#quickPairHistory').isVisible(),false);
+  assert.equal(await page.locator('#quickGlideHistory').isVisible(),true);assert.equal(await page.locator('#quickGlideSaveUnavailable').isVisible(),false);assert.equal(await page.locator('#quickPairHistory').isVisible(),false);
   await page.locator('#quickGlideHistory > summary').click();await page.locator('#quickGlideHistoryCondition').fill('あ・3秒');
   const beforeGlideObs=await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),meta:JSON.stringify(sessionMeta)}));
   await page.locator('#quickGlideHistorySave').click();
@@ -867,7 +867,7 @@ const server=http.createServer((req,res)=>{
   assert.doesNotMatch(heldGlide,/高さの変化：約|移動の時間：約|測定保留/);
   assert.equal(await page.locator('#quickPairScope').isVisible(),false);
   assert.equal(await page.locator('#quickPairHistory').isVisible(),false);
-  assert.equal(await page.locator('#quickGlideHistory').isVisible(),false);
+  assert.equal(await page.locator('#quickGlideHistory').isVisible(),false);assert.match(await page.locator('#quickGlideSaveUnavailable').innerText(),/移動の大きさ・時間を十分に測れなかった/);assert.equal(await page.locator('#quickPairSaveUnavailable').isVisible(),false);
   assert.match(await page.locator('#quickPairNextText').innerText(),/録音を聞く.*何度も録り直す必要はありません/s);
   assert.doesNotMatch(await page.locator('#quickPairNextText').innerText(),/今回より[高低]い音/);
   assert.equal(await page.locator('#intervalPlanEnabled').isChecked(),false);assert.equal(await page.locator('#glideRangePlanEnabled').isChecked(),false);
@@ -890,7 +890,7 @@ const server=http.createServer((req,res)=>{
    const outcome=await page.locator('#quickPairOutcome').innerText(),text=await page.locator('#quickPairNextText').innerText();
    assert.match(text,new RegExp(which+'.*今回より'+dir+'音'),fixture+' / '+outcome);
    assert.match(text,/録音を聞く/);
-   assert.equal(await page.locator('#quickGlideHistory').isVisible(),!held);
+   assert.equal(await page.locator('#quickGlideHistory').isVisible(),!held);assert.equal(await page.locator('#quickGlideSaveUnavailable').isVisible(),held);
    if(held){assert.match(outcome,/時間は保留/);assert.match(text,/端の高さだけの参考/);assert.doesNotMatch(await page.locator('#quickPairResult').innerText(),/高さの変化：約|移動の時間：約/);}
    else assert.match(outcome,/移動時間を測れました/);
    const count=await page.evaluate(()=>window.__syntheticCount);
