@@ -147,5 +147,9 @@ def run(rows,core,cm,filters):
 
 
 if __name__=="__main__":
-    if len(sys.argv)!=2:raise ValueError("Pinned local VibratoScope source directory required")
-    print(json.dumps(run(json.load(sys.stdin),*v.import_reference(sys.argv[1])),allow_nan=False))
+    if len(sys.argv) not in (2,3):raise ValueError("Pinned local VibratoScope source directory [version] required")
+    version=sys.argv[2] if len(sys.argv)==3 else "2.1.1"
+    _,commit=v.reference_version(version)
+    result=run(json.load(sys.stdin),*v.import_reference(sys.argv[1],version))
+    result["tool"]=f"VibratoScope v{version} {commit}"
+    print(json.dumps(result,allow_nan=False))

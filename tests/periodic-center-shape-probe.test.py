@@ -122,3 +122,50 @@ try:
 finally:
     paired.v.app_cycles,paired.v.vs_cycles=old_app,old_vs
 print("PASS independent depth cells reuse strict common-cycle denominator")
+
+# A single comparison set must include all three algorithms and both
+# physical observation routes, not separately selected best agreements.
+audit_spec=importlib.util.spec_from_file_location("version_audit",Path(__file__).with_name("paired-periodic-version-audit.py"))
+audit=importlib.util.module_from_spec(audit_spec);audit_spec.loader.exec_module(audit)
+egg={"app":block(100),"vs21":block(98),"vs22":block(101)}
+mic={"app":block(90),"vs21":block(95),"vs22":block(93)}
+o=audit.common_version_summary(egg,{"mic":mic},5)
+assert o["available"]==1 and o["all_endpoints_strict"]==5
+assert o["peak_cycles"]==3 and o["trough_cycles"]==2 and o["basis_windows_ge3"]==1
+assert o["mic:local:source_app"]==[-10]*5
+assert o["mic:local:source_vs21"]==[-3]*5
+assert o["mic:local:source_vs22"]==[-8]*5
+assert o["mic:local:app_minus_vs21_acoustic"]==[-5]*5
+assert o["mic:local:app_minus_vs22_acoustic"]==[-3]*5
+assert o["mic:local:vs22_minus_vs21_egg"]==[3]*5
+assert o["mic:local:vs22_minus_vs21_acoustic"]==[-2]*5
+assert o["mic:local:source_vs22:median_peak"]==[-8]
+assert o["mic:local:source_vs22:median_trough"]==[]
+assert audit.common_version_summary(egg,{"mic":dict(mic,vs22=None)},5)["available"]==0
+assert audit.common_version_summary(egg,{"mic":dict(mic,vs22=[])},5)["all_endpoints_strict"]==0
+# Every endpoint must be close, even if independently close to the anchor.
+out=audit.common_version_summary({"app":[cyc(.28)],"vs21":[cyc(.3)],"vs22":[cyc(.3)]},
+    {"mic":{"app":[cyc(.32)],"vs21":[cyc(.3)],"vs22":[cyc(.3)]}},5)
+assert out["all_anchor_strict"]==1 and out["all_endpoints_strict"]==0
+# Per-source matching must not imply all-source matching; the additional
+# missing stream is distinct from an eligible stream with no cycles.
+assert audit.common_version_summary(egg,{"mic":mic,"unavailable":dict(mic,vs22=None)},5)["available"]==0
+orig_app=audit.v.app_cycles
+try:
+    audit.v.app_cycles=lambda x:x
+    row={"rate":5.5,"extent":50,"guide_rate":5.5,"scope":[0,2],"sources":{
+        "egg_masked":{"app":egg["app"]},"mic":{"app":mic["app"]}}}
+    a={"egg_masked":egg["vs21"],"mic":mic["vs21"]}
+    b={"egg_masked":egg["vs22"],"mic":mic["vs22"]}
+    result=audit.aggregate([row,dict(row,extent=300)],[a,a],[b,b])
+    assert result["groups"]["5.5"]["all_sources"]["all_endpoints_strict"]==10
+    assert result["groups"]["5.5"]["mic"]["mic:local:source_vs22"]["mean"]==-8
+    assert all(x["all_endpoints_strict"]==5 for x in result["width_cells"].values())
+    assert set(result["reference_versions"])=={"2.1.1","2.2.0"}
+    try:
+        audit.aggregate([row],[],[b])
+        raise AssertionError("unequal rows accepted")
+    except ValueError:pass
+finally:
+    audit.v.app_cycles=orig_app
+print("PASS dual-reference common cycles: same 3 methods and 2 physical routes, missing vs zero, per-anchor median, signed differences, fixed groups")

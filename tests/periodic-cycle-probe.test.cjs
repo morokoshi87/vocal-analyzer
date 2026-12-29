@@ -103,3 +103,12 @@ assert.ok(pairedInput.frames.every(p=>p.t>=.2-1e-8&&p.t<=1.4+1e-8));
 assert.ok(pairedInput.frames.length>=120);
 assert.deepEqual(pairedInput.app,measureCycles(base.filter(p=>p.t>=.2-1e-8&&p.t<=1.4+1e-8),event(5,160)));
 console.log('PASS paired fixed grid and unchanged cycle function with exact shared input window');
+
+// Paired reference CLI versions and dual-reference mode are explicit.
+// Default/serial retain the original v2.1.1 and conflicting flags fail.
+assert.deepEqual(pairedRef.parseArgs(['warp','mic','ref']),['warp','mic','ref',{serial:false,version:'2.1.1',compare22:null}]);
+assert.deepEqual(pairedRef.parseArgs(['warp','mic','ref','--serial','--reference-2.2']),['warp','mic','ref',{serial:true,version:'2.2.0',compare22:null}]);
+assert.deepEqual(pairedRef.parseArgs(['warp','mic','ref','--compare-reference-2.2','ref22','--serial']),['warp','mic','ref',{serial:true,version:'2.1.1',compare22:'ref22'}]);
+for(const flags of [['--reference-2.2','--reference-2.2'],['--compare-reference-2.2'],['--compare-reference-2.2','--serial'],['--compare-reference-2.2','ref22','--reference-2.2'],['--unknown']])
+ assert.throws(()=>pairedRef.parseArgs(['warp','mic','ref',...flags]),/Usage/);
+console.log('PASS paired reference CLI: original default, explicit separate versions, duplicate/conflicting/unknown flags rejected');
