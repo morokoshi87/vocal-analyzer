@@ -437,22 +437,25 @@ console.log('PASS mic response only: 300 ms peak, nonfinite, low input, all mode
 // Shared optional quick history controls never write until click, never
 // accept a stale result, and reuse the advanced storage handler's outcome.
 {
- const elements=Object.fromEntries(['History','HistoryCondition','HistorySave','HistoryStatus','HistoryScope','HistoryOpen','HistoryReuse'].map(k=>['q'+k,{value:'',open:false,hidden:false,disabled:false,textContent:''}]));
+ const elements=Object.fromEntries(['History','HistoryCondition','HistorySave','HistoryStatus','HistoryScope','HistoryOpen','HistoryReuse','RecordAction'].map(k=>['q'+k,{value:'',open:false,hidden:false,disabled:false,textContent:''}]));
  const el=k=>elements['q'+k];let state=null,busy=false,calls=[],fail=false,opened=[],scope=true,display='visible',scrolls=0;
  el('HistoryOpen').scrollIntoView=options=>{assert.deepEqual(options,{block:'nearest'});scrolls++};
  const api=new Function('$','guideBusy','openQuickHistoryView',between('// BEGIN QUICK HISTORY UI','// END QUICK HISTORY UI')+'\nreturn {refreshQuickHistory,bindQuickHistory,quickHistoryConditionBasis,quickHistoryScopeText}')(k=>elements[k],()=>busy,(kind,key)=>opened.push([kind,key]));
  const refresh=()=>api.refreshQuickHistory('q',state,busy,scope,display);
  api.bindQuickHistory('q',()=>state,refresh,condition=>{calls.push(condition);return {ok:!fail,message:fail?'容量不足':'保存しました',group:'same-group'}});
- refresh();assert.equal(el('History').hidden,true);assert.equal(el('HistorySave').disabled,true);
+ refresh();assert.equal(el('History').hidden,true);assert.equal(el('HistorySave').disabled,true);assert.equal(el('RecordAction').hidden,true);el('RecordAction').onclick();assert.equal(el('History').open,false);
  const first={simpleDisplayMode:'hidden',snapshot:{prospective:true,estimator:'standard',target_hz:220,intent:'direct'}};state=first;refresh();assert.equal(el('History').hidden,false);assert.equal(el('History').open,false);
+ assert.equal(el('RecordAction').hidden,false);assert.equal(el('RecordAction').disabled,false);
+ el('RecordAction').onclick();assert.equal(el('History').open,true);assert.equal(calls.length,0);
+ el('History').open=false;busy=true;refresh();el('RecordAction').onclick();assert.equal(el('History').open,false);busy=false;refresh();
  el('HistoryCondition').value=' あ・3秒 ';el('HistoryCondition').oninput();assert.equal(calls.length,0);
  busy=true;el('HistorySave').onclick();assert.equal(calls.length,0);busy=false;
  state={};el('HistorySave').onclick();assert.equal(calls.length,0);state=first;
  fail=true;el('HistorySave').onclick();assert.deepEqual(calls,[' あ・3秒 ']);assert.equal(el('HistoryStatus').textContent,'容量不足');assert.equal(el('HistorySave').disabled,false);assert.equal(scrolls,0);
  fail=false;el('HistorySave').onclick();assert.equal(el('HistoryStatus').textContent,'保存しました\n「保存した記録を見る」を押すと、今の記録を確認できます。');assert.equal(el('HistorySave').disabled,true);assert.equal(scrolls,1);assert.equal(opened.length,0);
- assert.equal(el('HistoryOpen').hidden,false);el('HistoryOpen').onclick();assert.deepEqual(opened,[['single','same-group']]);
+ assert.equal(el('HistoryOpen').hidden,false);el('RecordAction').onclick();assert.deepEqual(opened,[['single','same-group']]);assert.equal(el('RecordAction').textContent,'保存した記録を見る');
  el('HistorySave').onclick();assert.equal(calls.length,2);
- state={...first};el('HistoryOpen').onclick();assert.equal(opened.length,1);refresh();
+ state={...first};el('RecordAction').onclick();assert.equal(opened.length,1);refresh();assert.equal(el('RecordAction').textContent,'記録欄を開く（任意）');
  assert.equal(el('HistorySave').disabled,true);assert.equal(el('HistoryCondition').value,'');
  assert.equal(el('HistoryReuse').hidden,false);assert.equal(el('HistoryOpen').hidden,true);assert.equal(el('HistoryStatus').textContent,'');
  el('HistoryReuse').onclick();assert.equal(el('HistoryCondition').value,'あ・3秒');assert.equal(calls.length,2);
