@@ -49,10 +49,10 @@ try{
  assert.match(present('quick-a').focus_card,/1回の結果だけでは/);
  assert.equal(got['quick-a'],'single');assert.equal(got['quick-b'],'held');assert.equal(got['quick-c'],'held');
  assert.match(present('quick-b').focus_card,/十分に測れません.*録音時の目標音：A3/s);
- assert.match(present('quick-b').focus_card,/次にすること.*「録音を聞く」で、自分の声が聞こえ、周りの音が重なっていないか確認.*小さい音も調べる（再録音不要）.*測った内容/s);
- assert.match(present('quick-c').focus_card,/次にすること.*「録音を聞く」で1つの声.*音程を測れた区間だけ見る.*測った内容/s);
+ assert.match(present('quick-b').focus_card,/続ける場合のヒント（任意）.*「録音を聞く」で、自分の声が聞こえ、周りの音が重なっていないか確認.*小さい音も調べる（再録音不要）.*測った内容/s);
+ assert.match(present('quick-c').focus_card,/続ける場合のヒント（任意）.*「録音を聞く」で1つの声.*音程を測れた区間だけ見る.*測った内容/s);
  assert.doesNotMatch(present('quick-a').focus_card,/同じ音でもう一度|小さい音も調べる|区間だけ見る/); // nonprospective study, no fake recording plan
- assert.match(present('quick-a').focus_card,/次にすること.*録音を聞く.*測った内容/s);assert.match(present('quick-a').guide_hint,/判定ではありません/);
+ assert.match(present('quick-a').focus_card,/続ける場合のヒント（任意）.*録音を聞く.*測った内容/s);assert.match(present('quick-a').guide_hint,/判定ではありません/);
  assert.deepEqual(present('quick-b'),present('quick-r'));
  assert.ok(!fs.existsSync(path.join(out,'blind','quick-b','A.wav')));
 
@@ -105,7 +105,7 @@ try{
  const iqReport=prepare(iqSpec,src,iq);assert.equal(iqReport.primary,3);assert.equal(verifyPackage(iq).verified,4);
  const iqpres=id=>read(path.join(iq,'cue',id,'presentation.json'));
  assert.equal(iqpres('iq-a').surface,'quickInterval');assert.equal(iqpres('iq-a').app_status,'single');
- assert.match(iqpres('iq-a').focus_card,/次にすること.*同じ2音.*測った内容.*録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
+ assert.match(iqpres('iq-a').focus_card,/続ける場合のヒント（任意）.*同じ2音.*測った内容.*録音時の目標音：A3 → E4.*1音目：.*2音目：/s);
  assert.match(iqpres('iq-a').guide_hint,/前後や間の部分は含みません/);assert.equal(iqpres('iq-a').detected_ranges.length,2);
  assert.ok(iqpres('iq-a').detected_ranges[0].end_s<iqpres('iq-a').detected_ranges[1].start_s);
  assert.equal(iqpres('iq-b').app_status,'held');assert.equal(iqpres('iq-b').current_measurement_range,null);assert.equal(iqpres('iq-b').detected_ranges,null);
@@ -146,7 +146,7 @@ try{
  const pqpres=id=>read(path.join(pq,'cue',id,'presentation.json'));
  assert.equal(pqpres('pq-a').surface,'quickPeriodic');assert.equal(pqpres('pq-a').app_status,'single');
  assert.match(pqpres('pq-a').focus_card,/録音時の見本音：A3.*1秒あたり約/s);assert.match(pqpres('pq-a').guide_hint,/録音全体の判定ではありません/);
- assert.equal(pqpres('pq-b').app_status,'held');assert.match(pqpres('pq-b').focus_card,/次にすること.*揺れの速さを見る（再録音不要）.*幅の表示を保留/s);
+ assert.equal(pqpres('pq-b').app_status,'held');assert.match(pqpres('pq-b').focus_card,/続ける場合のヒント（任意）.*揺れの速さを見る（再録音不要）.*幅の表示を保留/s);
  assert.equal(pqpres('pq-c').app_status,'held');assert.equal(pqpres('pq-c').current_measurement_range,null);
  assert.match(pqpres('pq-c').focus_card,/指定した見本音なし.*揺れがないとは限りません/s);assert.deepEqual(pqpres('pq-b'),pqpres('pq-r'));
  const pqTask=read(path.join(pq,'blind','pq-a','task.json'));assert.equal(pqTask.reference_note,'A3');assert.equal(pqTask.target_note,null);
@@ -162,7 +162,7 @@ try{
  assert.equal(prepare(gqSpec,src,gq).primary,4);assert.equal(verifyPackage(gq).verified,5);
  const gqpres=id=>read(path.join(gq,'cue',id,'presentation.json'));
  assert.equal(gqpres('gq-a').surface,'quickGlide');assert.equal(gqpres('gq-a').app_status,'single');
- assert.match(gqpres('gq-a').focus_card,/次にすること.*録音を聞く.*測った内容.*録音時の見本音：A3 → B3.*中央80%.*端の高さ/s);
+ assert.match(gqpres('gq-a').focus_card,/続ける場合のヒント（任意）.*録音を聞く.*測った内容.*録音時の見本音：A3 → B3.*中央80%.*端の高さ/s);
  assert.equal(gqpres('gq-b').app_status,'held');assert.match(gqpres('gq-b').focus_card,/見本音の指定なし/);assert.doesNotMatch(gqpres('gq-b').focus_card,/端の高さ（参考）|同じ2音でもう一度/);
  assert.equal(gqpres('gq-gap').current_measurement_range,null);assert.equal(gqpres('gq-gap').app_status,'held');
  assert.match(gqpres('gq-gap').focus_card,/途中で音の高さを追えない.*端の高さ（参考）.*はじめの0.3秒.*おわりの0.3秒.*前後の測れなかった部分/s);

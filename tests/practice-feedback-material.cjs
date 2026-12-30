@@ -24,15 +24,15 @@ const app=new Function([
  const focus=key.endsWith('_width')?'width':'rate';
  const choosing=selection.reason==='multiple'&&quickPeriodicOptions(analysis).length>0,action=quickPeriodicAction(snapshot,focus,note,choosing?'multiple':null),state=quickPeriodicSupported(snapshot,focus)?'single':'held';
  const controls=[action.kind==='rate'?labels.rate:'',labels.listen,!['rate','choose'].includes(action.kind)&&note?labels.repeat:''];
- return {status:state,text:[action.outcome,'次にすること',action.text,...controls,choosing?'調べる区間を選ぶ':'測った内容',quickPeriodicResultText(snapshot,focus,note,selection.reason)].filter(Boolean).join('\\n'),guide_hint:[quickPeriodicScope(selection),labels.details,disclaimer].filter(Boolean).join('\\n')};
+ return {status:state,text:[action.outcome,'ここで今回の練習を終えて大丈夫です。','続ける場合のヒント（任意）',action.text,...controls,choosing?'調べる区間を選ぶ':'測った内容',quickPeriodicResultText(snapshot,focus,note,selection.reason)].filter(Boolean).join('\\n'),guide_hint:[quickPeriodicScope(selection),labels.details,disclaimer].filter(Boolean).join('\\n')};
  },intervalRanges:quickIntervalRanges,renderQuickInterval(plan,selection,snapshot,labels,disclaimer){
  const action=quickIntervalAction(snapshot),state=practiceNextFocus('interval:spacing',null,snapshot).status;
- return {status:state,text:[action.outcome,'次にすること',action.text,...labels,'測った内容',quickIntervalResultText(snapshot,plan,selection.reason)].filter(Boolean).join('\\n'),guide_hint:[quickIntervalScope(selection),disclaimer].filter(Boolean).join('\\n')};
+ return {status:state,text:[action.outcome,'ここで今回の練習を終えて大丈夫です。','続ける場合のヒント（任意）',action.text,...labels,'測った内容',quickIntervalResultText(snapshot,plan,selection.reason)].filter(Boolean).join('\\n'),guide_hint:[quickIntervalScope(selection),disclaimer].filter(Boolean).join('\\n')};
  },glideSelect:quickGlideSelection,glideSnap:quickGlideSnapshot,glideEnds:quickGlideEndpoints,glideWindows:quickGlideEndpointWindows,glideCue:quickGlideEndpointCue,glideAction:quickGlideAction,
  renderQuickGlide(plan,selection,snapshot,endpoints,labels,disclaimer){
  const action=quickGlideAction(snapshot,endpoints);
  const state=['glide:width','glide:time'].every(k=>practiceNextFocus(k,null,snapshot)?.status==='single')?'single':'held';
- return {status:state,text:[action.outcome,'次にすること',action.text,...(plan?labels:labels.slice(0,1)),'測った内容',quickGlideResultText(snapshot,plan,selection.reason,endpoints)].filter(Boolean).join('\\n'),guide_hint:[quickGlideScope(selection),disclaimer].filter(Boolean).join('\\n')};
+ return {status:state,text:[action.outcome,'ここで今回の練習を終えて大丈夫です。','続ける場合のヒント（任意）',action.text,...(plan?labels:labels.slice(0,1)),'測った内容',quickGlideResultText(snapshot,plan,selection.reason,endpoints)].filter(Boolean).join('\\n'),guide_hint:[quickGlideScope(selection),disclaimer].filter(Boolean).join('\\n')};
  },render(key,a,b,sameRecording){
  const nodes={clipFocusSelect:{value:key},clipFocusStatus:{},guideFocusHint:{}},$=id=>nodes[id];
  const recordedBlob={},clipReference=a?{measurement:a,blob:sameRecording?recordedBlob:{}}:null,clipState=null,captureIssue='',guideBusy=()=>false;
@@ -53,7 +53,7 @@ const app=new Function([
  refreshQuickPractice();
  const controls=['quickRepeat','quickReviewListen','quickUseDetected','quickRetryHigh'].filter(id=>!$(id).hidden&&!$(id).disabled).map(id=>labels[id]);
  const state=practiceNextFocus(key,null,snapshot).status;
- return {status:state,text:[$('quickOutcome').textContent,'次にすること',$('quickNextText').textContent,...controls,'測った内容',$('quickResult').textContent].filter(Boolean).join('\\n'),guide_hint:[
+ return {status:state,text:[$('quickOutcome').textContent,'ここで今回の練習を終えて大丈夫です。','続ける場合のヒント（任意）',$('quickNextText').textContent,...controls,'測った内容',$('quickResult').textContent].filter(Boolean).join('\\n'),guide_hint:[
   !$('quickSensitivityNote').hidden?$('quickSensitivityNote').textContent:'',disclaimer].filter(Boolean).join('\\n')};
  }}`
 ].join('\n'))();

@@ -602,7 +602,7 @@ async function driveIdentitySmoke(browser,port){
   await page.locator('#quickNote').fill('A3');
   assert.match(await page.locator('#quickNextText').innerText(),/再録音は不要/);
   assert.equal(await page.locator('#quickRepeat').isVisible(),false);
-  assert.equal(await page.locator('#quickHistory').isVisible(),false);assert.match(await page.locator('#quickSaveUnavailable').innerText(),/記録できません/);
+  assert.equal(await page.locator('#quickHistory').isVisible(),false);assert.equal(await page.locator('#quickRecordAction').isVisible(),false);assert.match(await page.locator('#quickNextCard').innerText(),/ここで今回の練習を終えて大丈夫/);assert.match(await page.locator('#quickSaveUnavailable').innerText(),/記録できません/);
   // Explicit first action precedes measurement details on a narrow screen.
   assert.equal(await page.locator('#quickNextCard').evaluate(el=>el.getBoundingClientRect().bottom<document.querySelector('#quickFocus').getBoundingClientRect().top),true);
   await page.locator('#quickFocus').selectOption('target:near_time');
@@ -660,7 +660,13 @@ async function driveIdentitySmoke(browser,port){
   assert.equal(await page.evaluate(()=>localStorage.length),0);assert.deepEqual(errors,[]);
   // Optional save reuses the existing schema and recorded goal, not the
   // edited target, and does not save audio or alter the advanced condition.
-  await page.locator('#quickHistory > summary').click();
+  assert.match(await page.locator('#quickNextCard').innerText(),/ここで今回の練習を終えて大丈夫/);
+  assert.equal(await page.locator('#quickRecordAction').isVisible(),true);
+  assert.equal(await page.locator('#quickResultHeading').innerText(),'今回の結果：1つの音を合わせる');
+  const beforequickDirectSave=await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),stored:JSON.stringify(Object.entries(localStorage)),mic:window.__syntheticCount}));
+  await page.locator('#quickRecordAction').click();
+  assert.equal(await page.locator('#quickHistory').evaluate(el=>el.open),true);
+  assert.deepEqual(await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),stored:JSON.stringify(Object.entries(localStorage)),mic:window.__syntheticCount})),beforequickDirectSave);
   assert.equal(await page.locator('#quickHistoryScope').isVisible(),true);
   assert.match(await page.locator('#quickHistoryScope').innerText(),/測れた区間だけ.*音程表示：あり/s);
   assert.match(await page.locator('#quickHistoryScope').innerText(),/かんたん画面の表示：あり/);
@@ -690,7 +696,7 @@ async function driveIdentitySmoke(browser,port){
   assert.deepEqual(Object.keys(savedSingle[0]).sort(),['condition_key','estimator','id','measurement','plan_matched','saved_at','session_id'].sort());
   assert.equal(await page.locator('#advancedWorkspace').evaluate(el=>el.open),false);
   const savedSingleRaw=await page.evaluate(()=>localStorage.getItem('vocal-analyzer-practice-history-v1'));
-  await page.locator('#quickHistoryOpen').click();
+  assert.equal(await page.locator('#quickRecordAction').innerText(),'保存した記録を見る');await page.locator('#quickRecordAction').click();
   assert.equal(await page.locator('#quickHistoryView').evaluate(el=>el.open),true);
   assert.equal(await page.locator('#quickHistoryKind').inputValue(),'single');
   assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/あ・3秒・検出区間.*A3/);
@@ -1027,7 +1033,13 @@ async function driveIdentitySmoke(browser,port){
   });
   assert.deepEqual(denial,{same:true,pending:null,previous:null,running:false});assert.equal(await page.locator('#quickPairPreviousResult').isVisible(),false);
   await page.locator('#quickPairRepeat').click();assert.ok(await page.evaluate(()=>!!quickPairRepeatPending));
-  await page.locator('#quickPairHistory > summary').click();
+  assert.match(await page.locator('#quickPairNextCard').innerText(),/ここで今回の練習を終えて大丈夫/);
+  assert.equal(await page.locator('#quickPairRecordAction').isVisible(),true);
+  assert.equal(await page.locator('#quickPairResultHeading').innerText(),'今回の結果：2つの音の間隔');
+  const beforequickPairDirectSave=await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),stored:JSON.stringify(Object.entries(localStorage)),mic:window.__syntheticCount}));
+  await page.locator('#quickPairRecordAction').click();
+  assert.equal(await page.locator('#quickPairHistory').evaluate(el=>el.open),true);
+  assert.deepEqual(await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),stored:JSON.stringify(Object.entries(localStorage)),mic:window.__syntheticCount})),beforequickPairDirectSave);
   assert.match(await page.locator('#quickPairHistoryScope').innerText(),/測れた2音の区間だけ/);
   assert.match(await page.locator('#quickPairHistoryScope').innerText(),/かんたん画面の表示：あり.*グラフを見る条件が違う場合は別の条件名/);
   assert.equal(await page.locator('#quickPairHistoryReuse').isVisible(),false);
@@ -1047,7 +1059,7 @@ async function driveIdentitySmoke(browser,port){
   assert.equal(savedPair.length,1);assert.equal(savedPair[0].condition_key,'あ・各1秒');assert.equal(savedPair[0].target_origin,'prospective_matched');
   assert.equal(await page.evaluate(()=>window.__syntheticCount),pairMic);
   const savedPairRaw=await page.evaluate(()=>localStorage.getItem('vocal-analyzer-interval-practice-history-v1'));
-  await page.locator('#quickPairHistoryOpen').click();
+  assert.equal(await page.locator('#quickPairRecordAction').innerText(),'保存した記録を見る');await page.locator('#quickPairRecordAction').click();
   assert.equal(await page.locator('#quickHistoryKind').inputValue(),'interval');
   assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/あ・各1秒.*A3 → E4/);
   assert.match(await page.locator('#quickHistoryViewEntries').innerText(),/1音目.*2音目.*調べた時間/s);
@@ -1117,7 +1129,7 @@ async function driveIdentitySmoke(browser,port){
   await page.waitForFunction(()=>!document.querySelector('#quickPairCheck').disabled);
   await page.locator('#quickPairCheck').click();await page.waitForFunction(()=>!document.querySelector('#quickPairResultPanel').hidden,{},{timeout:20000});
   assert.match(await page.locator('#quickPairOutcome').innerText(),/2つの音の範囲は見つかりました.*比較は保留/);
-  assert.match(await page.locator('#quickPairOutcome').innerText(),/結果を記録する.*比較を保留した記録を残せます/);
+  assert.match(await page.locator('#quickPairOutcome').innerText(),/記録欄を開く.*比較を保留した記録を残せます/);
   assert.match(await page.locator('#quickPairResult').innerText(),/測定の誤りかは判断できません/);
   assert.doesNotMatch(await page.locator('#quickPairResult').innerText(),/2音の関係：|半音/);
   assert.equal(await page.locator('#quickPairPreviousResult').isVisible(),false);
@@ -1213,7 +1225,13 @@ async function driveIdentitySmoke(browser,port){
   assert.ok(await page.evaluate(()=>quickObservationRepeatPending?.kind==='periodic'&&quickObservationRepeatPending.snapshot===quickPeriodicState.snapshot&&!('analysis' in quickObservationRepeatPending)&&!('blob' in quickObservationRepeatPending)));
   const observationKey='vocal-analyzer-quick-periodic-observation-v1';
   assert.equal(await page.locator('#quickPeriodicHistory').isVisible(),true);
-  await page.locator('#quickPeriodicHistory > summary').click();
+  assert.match(await page.locator('#quickPeriodicNextCard').innerText(),/ここで今回の練習を終えて大丈夫/);
+  assert.equal(await page.locator('#quickPeriodicRecordAction').isVisible(),true);
+  assert.equal(await page.locator('#quickPeriodicResultHeading').innerText(),'今回の結果：音の揺れ（ビブラートなど）');
+  const beforequickPeriodicDirectSave=await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),stored:JSON.stringify(Object.entries(localStorage)),mic:window.__syntheticCount}));
+  await page.locator('#quickPeriodicRecordAction').click();
+  assert.equal(await page.locator('#quickPeriodicHistory').evaluate(el=>el.open),true);
+  assert.deepEqual(await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),stored:JSON.stringify(Object.entries(localStorage)),mic:window.__syntheticCount})),beforequickPeriodicDirectSave);
   await page.locator('#quickPeriodicHistoryCondition').fill('あ・3秒');
   await page.locator('#quickPeriodicHistorySave').click();
   assert.equal(await page.locator('#quickPeriodicHistorySave').isEnabled(),false);
@@ -1222,7 +1240,7 @@ async function driveIdentitySmoke(browser,port){
   assert.equal(firstObservation.entries.length,1);assert.equal(firstObservation.entries[0].note,'A3');
   assert.ok(firstObservation.entries[0].crest.width_cent>0);
   assert.equal(await page.evaluate(()=>localStorage.length),1);
-  await page.locator('#quickPeriodicHistoryOpen').click();
+  assert.equal(await page.locator('#quickPeriodicRecordAction').innerText(),'保存した記録を見る');await page.locator('#quickPeriodicRecordAction').click();
   assert.equal(await page.locator('#quickHistoryKind').inputValue(),'periodic');
   assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/観察記録（目標との比較なし）/);
   assert.match(await page.locator('#quickHistoryViewEntries').innerText(),/揺れの速さ.*揺れの幅.*選んだ揺れのみ/s);
@@ -1379,7 +1397,13 @@ async function driveIdentitySmoke(browser,port){
   const glideObsKey='vocal-analyzer-quick-glide-observation-v1';
   assert.equal(await page.locator('#quickGlideHistory').isVisible(),true);assert.equal(await page.locator('#quickGlideSaveUnavailable').isVisible(),false);assert.equal(await page.locator('#quickPairHistory').isVisible(),false);
   assert.equal(await page.locator('#quickGlideManualHelp').isVisible(),false);assert.equal(await page.locator('#glideQuickReviewGuide').isVisible(),false);
-  await page.locator('#quickGlideHistory > summary').click();await page.locator('#quickGlideHistoryCondition').fill('あ・3秒');
+  assert.match(await page.locator('#quickPairNextCard').innerText(),/ここで今回の練習を終えて大丈夫/);
+  assert.equal(await page.locator('#quickGlideRecordAction').isVisible(),true);
+  assert.equal(await page.locator('#quickPairResultHeading').innerText(),'今回の結果：音をなめらかに移す');
+  const beforequickGlideDirectSave=await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),stored:JSON.stringify(Object.entries(localStorage)),mic:window.__syntheticCount}));
+  await page.locator('#quickGlideRecordAction').click();
+  assert.equal(await page.locator('#quickGlideHistory').evaluate(el=>el.open),true);
+  assert.deepEqual(await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),stored:JSON.stringify(Object.entries(localStorage)),mic:window.__syntheticCount})),beforequickGlideDirectSave);await page.locator('#quickGlideHistoryCondition').fill('あ・3秒');
   const beforeGlideObs=await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),meta:JSON.stringify(sessionMeta)}));
   await page.locator('#quickGlideHistorySave').click();
   assert.equal(await page.locator('#quickGlideHistoryOpen').isVisible(),true);assert.equal(await page.locator('#quickGlideHistorySave').isEnabled(),false);
@@ -1388,7 +1412,7 @@ async function driveIdentitySmoke(browser,port){
   assert.ok(glideObs.entries[0].change_cent>280&&glideObs.entries[0].change_cent<320);assert.ok(glideObs.entries[0].duration_ms>0);
   assert.deepEqual(await page.evaluate(()=>({session:sessionId,analysis:JSON.stringify(offlineResult),meta:JSON.stringify(sessionMeta)})),beforeGlideObs);
   assert.equal(await page.evaluate(()=>localStorage.length),1);
-  await page.locator('#quickGlideHistoryOpen').click();
+  assert.equal(await page.locator('#quickGlideRecordAction').innerText(),'保存した記録を見る');await page.locator('#quickGlideRecordAction').click();
   assert.equal(await page.locator('#quickHistoryKind').inputValue(),'glide');assert.match(await page.locator('#quickHistoryGroup option:checked').innerText(),/観察記録.*A3 → C4/);
   assert.match(await page.locator('#quickHistoryViewEntries').innerText(),/高さの変化.*中央80%.*目標に合ったかは判定しません/s);
   await independentHistoryStores('glide',glideObsKey,historyBefore);
