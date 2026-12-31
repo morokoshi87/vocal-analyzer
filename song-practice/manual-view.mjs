@@ -1,3 +1,4 @@
+import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs';
 import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs';
 const $=id=>document.getElementById(id);
 const svgNs='http://www.w3.org/2000/svg',svg=(name,attrs={})=>{
@@ -6,7 +7,7 @@ const svgNs='http://www.w3.org/2000/svg',svg=(name,attrs={})=>{
 const sec=ms=>(ms/1000).toString();
 const setText=(el,text)=>{if(el.textContent!==text)el.textContent=text};
 export function createManualView(){
- let model=null,cursor=null,trace=[],scope=null,plot=null;
+ let model=null,cursor=null,trace=[],scope=null,plot=null,midiData=null,midiToken=0;
  const options=$('notePitch');
  for(let n=0;n<=127;n++){const o=document.createElement('option');o.value=String(n);o.textContent=noteName(n);options.append(o)}
  options.value='69';
@@ -73,8 +74,9 @@ export function createManualView(){
   setText($('currentTarget'),MANUAL_PARTS.find(p=>p.id===model.selected).label+'：'+(target.status==='note'?noteName(target.event.midi):target.status==='rest'?'休符':'見本なし・不明'));
  }
  function refresh(){trace=[];scope=null;draw();rows();position(lastMs)}
- function reset(durationMs,populate=null){
+ function reset(durationMs,populate=null,midiOffsetMs=0){
   trace=[];scope=null;plot=null;model=durationMs?createManualTimeline(durationMs):null;$('referenceSection').hidden=!model;lastMs=null;
+  midiToken++;midiData=null;$('midiFile').value='';$('midiLane').replaceChildren();$('midiLane').disabled=$('applyMidi').disabled=true;$('midiStatus').textContent='';$('midiOffset').value=sec(midiOffsetMs);$('midiPart').value='lead';
   $('targetPart').value=$('editPart').value='lead';$('manualStatus').textContent='';
   $('referenceEditor').open=false;$('eventKind').value='note';$('pitchLabel').hidden=false;options.value='69';
   for(const id of ['noteStart','noteEnd','phraseStart','phraseEnd','phraseText'])$(id).value='';
@@ -85,6 +87,38 @@ export function createManualView(){
   if(!model)return;
   try{fn();refresh();$('manualStatus').textContent='登録しました。'}catch(e){$('manualStatus').textContent=e.message}
  }
+ function clearMidi(){midiToken++;midiData=null;$('midiLane').replaceChildren();$('midiLane').disabled=$('applyMidi').disabled=true}
+ $('midiFile').onchange=()=>{clearMidi();$('midiStatus').textContent='選んだファイルを確認できます。'};
+ $('readMidi').onclick=async()=>{
+  if(!model)return;
+  clearMidi();
+  const token=midiToken,file=$('midiFile').files[0];
+  if(!file||file.size<1||file.size>MIDI_REFERENCE_LIMITS.fileBytes){$('midiStatus').textContent='1MiB以内のMIDIを選んでください。';return}
+  $('midiStatus').textContent='MIDIを確認しています。';
+  try{
+   const bytes=await file.arrayBuffer();if(token!==midiToken)return;
+   if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==file.size)throw TypeError('ファイルの読み込みに失敗しました。');
+   const data=readMidiReference(bytes);if(token!==midiToken)return;
+   midiData=data;const list=$('midiLane'),placeholder=document.createElement('option');
+   placeholder.value='';placeholder.textContent='トラックを選ぶ';list.append(placeholder);
+   for(const l of data.lanes){
+    const o=document.createElement('option');o.value=l.id;o.textContent='トラック'+(l.track+1)+'・CH'+(l.channel+1)+'（'+(l.status==='monophonic'?l.notes.length+'音':l.status==='polyphonic'?'複数音・対象外':'不明/打楽器・対象外')+'）';
+    o.disabled=l.status!=='monophonic';list.append(o)
+   }
+   list.disabled=false;$('midiStatus').textContent=data.lanes.some(l=>l.status==='monophonic')?'取り込むトラックを選んでください。':'単音のトラックが見つかりませんでした。';
+  }catch(e){if(token===midiToken)$('midiStatus').textContent=e instanceof TypeError?e.message:'MIDIを読み込めませんでした。'}
+ };
+ $('midiLane').onchange=()=>{$('applyMidi').disabled=!midiData||!$('midiLane').value};
+ $('applyMidi').onclick=()=>{
+  if(!model||!midiData)return;
+  try{
+   const raw=$('midiOffset').value.trim();
+   if(!/^(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/.test(raw))throw TypeError('開始秒は小数第3位まで入力してください。');
+   const events=clipMidiLane(midiData,$('midiLane').value,Math.round(Number(raw)*1000),model.timeline.durationMs),part=$('midiPart').value;
+   if(model.timeline.parts.find(p=>p.id===part)?.events.length&&!window.confirm('このパートの登録済みの音符を置き換えますか？'))return;
+   model.replacePartEvents(part,events);refresh();$('midiStatus').textContent=events.length+'音を登録しました。曲の位置・音の高さを確認してください。';
+  }catch(e){$('midiStatus').textContent=e.message}
+ };
  $('targetPart').onchange=()=>{if(model){model.select($('targetPart').value);setTrace();}};
  $('eventKind').onchange=()=>{$('pitchLabel').hidden=$('eventKind').value!=='note'};
  $('addNote').onclick=()=>edit(()=>model.addEvent({partId:$('editPart').value,start:$('noteStart').value,end:$('noteEnd').value,kind:$('eventKind').value,midi:options.value}));

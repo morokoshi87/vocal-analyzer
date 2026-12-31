@@ -74,7 +74,17 @@
 <button id="listenTake" class="secondary" disabled>録音を聞く</button><button id="stopTake" class="secondary" disabled>聴取を止める</button>
 <p id="takeStatus" role="status"></p>
 </section>
-<details id="referenceEditor"><summary>音符・フレーズを追加する</summary>
+<details id="referenceEditor"><summary>見本を追加・編集する</summary>
+<details><summary>自分のMIDIファイルから音符を取り込む（任意）</summary>
+<p class="muted">利用可能なMIDIファイルを自分で選択します。曲の取得や自動採譜ではありません。単音ずつのトラックを1パートに取り込みます。音源との時刻合わせ・正確性は自分で確認してください。</p>
+<label>MIDIファイル<input id="midiFile" type="file" accept=".mid,.midi,audio/midi,audio/x-midi"></label>
+<button id="readMidi">MIDIを確認する</button>
+<label>トラック<select id="midiLane" disabled></select></label>
+<label>MIDIでの開始位置（秒）<input id="midiOffset" type="number" min="0" step=".001" inputmode="decimal" value="0"></label>
+<label>取り込むパート<select id="midiPart"><option value="lead">主旋律</option><option value="upper">上ハモ</option><option value="lower">下ハモ</option></select></label>
+<button id="applyMidi" disabled>このパートに音符を取り込む</button>
+<p id="midiStatus" role="status"></p>
+</details>
 <label>登録するパート<select id="editPart"><option value="lead">主旋律</option><option value="upper">上ハモ</option><option value="lower">下ハモ</option></select></label>
 <label>開始（秒）<input id="noteStart" type="number" min="0" step=".001" inputmode="decimal"></label>
 <label>終了（秒）<input id="noteEnd" type="number" min="0" step=".001" inputmode="decimal"></label>

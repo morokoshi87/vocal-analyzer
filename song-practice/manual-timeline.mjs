@@ -36,6 +36,13 @@ export function createManualTimeline(durationMs){
   if(part.events.some(e=>event.startMs<e.endMs&&event.endMs>e.startMs))throw TypeError('同じパートの区間が重なっています。');
   timeline=createSongTimeline({...timeline,parts:timeline.parts.map(p=>p.id===partId?{...p,events:[...p.events,event]}:p)});
  }
+ function replacePartEvents(partId,events){
+  if(!MANUAL_PARTS.some(p=>p.id===partId)||!Array.isArray(events)||!events.length||
+    events.some(e=>e.kind!=='note'||!Number.isSafeInteger(e.startMs)||!Number.isSafeInteger(e.endMs)||!Number.isInteger(e.midi)))throw TypeError('取り込む音符を確認してください。');
+  if(timeline.parts.filter(p=>p.id!==partId).reduce((n,p)=>n+p.events.length,0)+events.length>600)throw TypeError('試作版は音符・休符など600個までです。');
+  const updated=createSongTimeline({...timeline,parts:timeline.parts.map(p=>p.id===partId?{...p,events}:p)});
+  timeline=updated;
+ }
  function removeEvent(partId,startMs,endMs){
   const part=timeline.parts.find(p=>p.id===partId);
   if(!part?.events.some(e=>e.startMs===startMs&&e.endMs===endMs))return false;
@@ -52,7 +59,7 @@ export function createManualTimeline(durationMs){
   if(!timeline.phrases.some(p=>p.id===id))return false;
   timeline=createSongTimeline({...timeline,phrases:timeline.phrases.filter(p=>p.id!==id)});return true;
  }
- return Object.freeze({select,addEvent,removeEvent,addPhrase,removePhrase,get timeline(){return timeline},get selected(){return selected},
+ return Object.freeze({select,addEvent,replacePartEvents,removeEvent,addPhrase,removePhrase,get timeline(){return timeline},get selected(){return selected},
   get hasEntries(){return timeline.phrases.length>0||timeline.parts.some(p=>p.events.length>0)},
   at(ms){return {phrase:phraseAt(timeline,ms),target:selectedTarget(timeline,selected,ms)}}});
 }
