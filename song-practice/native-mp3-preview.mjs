@@ -1,7 +1,7 @@
 // Experimental single-file local native media playback. Its media-element
 // clock is only a listening-position hint, never a sample or microphone clock.
 // No URL import, whole-file JS read/decode, recording, analysis or persistence.
-import {acquireAudioLease} from './audio-lease.mjs?v=20270101-0300-a';
+import {acquireAudioLease} from './audio-lease.mjs?v=20270101-0330-a';
 export const NATIVE_MP3_LIMITS=Object.freeze({bytes:64*1024*1024,seconds:3600,clipSeconds:15});
 const error=message=>new Error(message);
 function validFile(file){
@@ -30,7 +30,7 @@ function bounded(p,signal,timeout=4000){
   signal.addEventListener('abort',abort,{once:true});Promise.resolve(p).then(v=>finish(null,v),e=>finish(e));
  });
 }
-export function createNativeMp3Preview({locks=globalThis.navigator?.locks,createAudio=()=>new Audio(),urls=URL,onState=()=>{},doc=globalThis.document}={}){
+export function createNativeMp3Preview({locks=globalThis.navigator?.locks,createAudio=()=>new Audio(),urls=URL,onState=()=>{},onPosition=()=>{},doc=globalThis.document}={}){
  let current=null,candidate=null,operation=null,playing=false,release=null,monitor=null,watchdog=null,closed=false;
  let busy=false,clip=null;
  const notify=(state,detail={})=>onState(state,detail);
@@ -77,7 +77,10 @@ export function createNativeMp3Preview({locks=globalThis.navigator?.locks,create
    await bounded(playback,ctrl.signal);
    if(ctrl.signal.aborted||closed)throw error('中止しました。');
    playing=true;notify('playing',{position:seekPosition,clip});
-   const check=()=>{if(el.error||el.ended||el.paused||el.currentTime>=b)stop(el.error?'error':'ended')};
+   let lastPosition=-Infinity;
+   const check=()=>{if(el.error||el.ended||el.paused||el.currentTime>=b){stop(el.error?'error':'ended');return}
+    const position=el.currentTime;if(position-lastPosition>=.075){lastPosition=position;onPosition(position)}
+   };
    monitor=setInterval(check,25);watchdog=setTimeout(()=>stop('timeout'),(b-a+5)*1000);check();
    return {position:seekPosition};
   }catch(e){stop('error');throw e}
