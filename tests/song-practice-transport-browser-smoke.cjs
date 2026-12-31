@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
 const {chromium}=require('playwright-core');
 const {inflateSync}=require('node:zlib'),crypto=require('node:crypto'),longMp3=require('./fixtures/song-long-mp3-math.json');
 const root=path.resolve(__dirname,'..');
-const modules=new Set(['/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/guide-recorder.mjs','/song-practice/audio-lease.mjs','/song-practice/capture-level.mjs','/song-practice/native-mp3-preview.mjs']);
+const modules=new Set(['/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/guide-recorder.mjs','/song-practice/audio-lease.mjs','/song-practice/capture-level.mjs','/song-practice/native-mp3-preview.mjs','/song-practice/native-guide-capture.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(p==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>Song transport math fixture</title>')}
@@ -294,6 +294,81 @@ const server=http.createServer((req,res)=>{
    await waitFree();return {results,created:created.length,revoked:revoked.length};
   },mp3s);
   console.log('PASS long native MP3 local-file listening probe (media positions only) '+JSON.stringify(nativeReport));
+
+  // Unlinked native-media capture pilot. The independent synthetic input
+  // must survive compression without taking the local MP3 into the recording.
+  const nativeCapture=await page.evaluate(async fixtures=>{
+   const {createNativeGuideCapture,NATIVE_GUIDE_METHOD}=await import('/song-practice/native-guide-capture.mjs');
+   const {estimateLivePitch}=await import('/song-practice/live-pitch.mjs');
+   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+   const wait=async(check,ms=6000)=>{const end=performance.now()+ms;while(!check()){if(performance.now()>end)throw Error('timeout '+state);await sleep(20)}};
+   const doc=new EventTarget();doc.hidden=false;
+   const created=[],revoked=[],elements=[],streams=[],contexts=[],runs=[];
+   let state='',permission='',grant=null,playMode='',lastResult=null;
+   const urls={createObjectURL(f){const url=URL.createObjectURL(f);created.push(url);return url},revokeObjectURL(url){revoked.push(url);URL.revokeObjectURL(url)}};
+   async function makeStream(){
+    const ctx=new AudioContext({sampleRate:44100}),osc=ctx.createOscillator(),gain=ctx.createGain(),dst=ctx.createMediaStreamDestination();
+    contexts.push(ctx);osc.frequency.value=261.625565;gain.gain.value=.12;osc.connect(gain);gain.connect(dst);osc.start();await ctx.resume();
+    streams.push(dst.stream);return dst.stream;
+   }
+   const capture=createNativeGuideCapture({doc,urls,getStream(){
+    if(permission==='denied')throw new DOMException('denied','NotAllowedError');
+    if(permission==='late')return new Promise(resolve=>{grant=async()=>resolve(await makeStream())});
+    return makeStream();
+   },createAudio(){
+    const el=new Audio();elements.push(el);
+    if(playMode==='denied')el.play=()=>Promise.reject(new DOMException('not allowed','NotAllowedError'));
+    return el;
+   },createDecodeContext(){const ctx=new AudioContext({sampleRate:48000});contexts.push(ctx);return ctx},onState:s=>{state=s}});
+   const free=()=>navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l);
+   async function clean(){
+    if(capture.busy||elements.some(el=>!el.paused)||streams.some(s=>s.getTracks().some(t=>t.readyState!=='ended'))||!await free())
+     throw Error('native capture leaked resources');
+    for(const ctx of contexts)if(ctx.state!=='closed')await ctx.close();
+    if(created.length!==revoked.length||new Set(revoked).size!==created.length)throw Error('native capture URL leak');
+   }
+   function file(f){const source=new File([Uint8Array.from(f.bytes)],f.name,{type:'audio/mpeg'});Object.defineProperty(source,'arrayBuffer',{value(){throw Error('whole-file JS read')}});return source}
+   const attempt=(source,a=61,b=62)=>capture.start(source,a,b).then(r=>{lastResult=r;return {ok:true,r}},e=>({ok:false,error:e.message}));
+   try{
+    for(const f of fixtures){
+     const pending=attempt(file(f));await wait(()=>state==='recording'||!capture.busy);
+     if(!capture.busy||await free())throw Error('capture lease missing');
+     const {ok,r,error}=await pending;if(!ok)throw Error('native capture failed '+error);
+     const raw=r.buffer.getChannelData(0),offset=Math.max(0,Math.floor((raw.length-8192)/2)),pitch=estimateLivePitch(raw.slice(offset,offset+8192),r.buffer.sampleRate);
+     if(r.method!==NATIVE_GUIDE_METHOD||'referenceLeadMs' in r||!r.blob.size||Math.abs(r.seekPosition-61)>.2||Math.abs(r.mediaEndPosition-62)>.2||
+       !pitch||pitch.q<.95||Math.abs(pitch.f-261.625565)>2)throw Error('native capture observation mismatch');
+     runs.push({file:f.name,start:r.seekPosition,end:r.mediaEndPosition,eventDelayMs:r.mediaPlayingEventDelayMs,duration:r.buffer.duration,hz:pitch.f,bytes:r.blob.size});
+     await clean();
+    }
+    const before=lastResult,source=file(fixtures[0]);
+    async function mustFail(p,label){
+     const r=await p;if(r.ok||lastResult!==before)throw Error(label+' replaced prior result');
+     await clean();return r.error;
+    }
+    const failures={};
+    await navigator.locks.request('vocal-analyzer-audio-v1',async()=>{const r=await attempt(source);if(r.ok||lastResult!==before)throw Error('busy allowed');failures.busy=r.error});
+    await clean();
+    permission='denied';failures.permission=await mustFail(attempt(source),'permission');permission='';
+    playMode='denied';failures.play=await mustFail(attempt(source),'play');playMode='';
+    permission='late';state='';const delayed=attempt(source);await wait(()=>!!grant);capture.cancel();
+    const cancelled=await delayed;if(cancelled.ok||lastResult!==before)throw Error('late permission retained');
+    await grant();await wait(()=>streams.at(-1)?.getTracks().every(t=>t.readyState==='ended'));
+    await clean();permission='';failures.late=cancelled.error;
+    for(const mode of ['cancel','pause','hidden']){
+     state='';const pending=attempt(source,61,63);await wait(()=>state==='recording'||!capture.busy);
+     if(!capture.busy)throw Error('capture failed before '+mode);
+     if(mode==='cancel')capture.cancel();
+     else if(mode==='pause')elements.at(-1).pause();
+     else{doc.hidden=true;doc.dispatchEvent(new Event('visibilitychange'))}
+     failures[mode]=await mustFail(pending,mode);doc.hidden=false;
+    }
+    failures.invalid=await mustFail(attempt(new File([new Uint8Array(10)],'broken.mp3')),'header');
+    state='';const retry=await attempt(source);if(!retry.ok||lastResult===before)throw Error('valid retry failed '+retry.error);
+    await clean();return {runs,failures,retry:true,urls:created.length};
+   }finally{capture.cancel();for(const ctx of contexts)if(ctx.state!=='closed')await ctx.close()}
+  },mp3s);
+  assert.equal(nativeCapture.runs.length,2);assert.equal(Object.keys(nativeCapture.failures).length,8);
+  console.log('PASS native MP3 independent capture pilot (event/position hints only) '+JSON.stringify(nativeCapture));
 
   assert.equal(report.cases.length,18);
   assert.ok(report.cases.every(x=>x.checked>250));assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
