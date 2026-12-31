@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20261231-1930-a">
+<html lang="ja" data-preview-schema="20261231-2000-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 <style>
 [hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#phrasePicker{width:100%}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20261231-1930-a"></script>
+<script type="module" src="prep.mjs?v=20261231-2000-a"></script>
 </head>
 <body>
 <header><h1>楽曲練習（試作版）</h1><nav aria-label="練習モード"><a id="openBasicPractice" href="../index.html" target="_blank" rel="noopener noreferrer">基礎練習を開く（別タブ）</a><p id="openBasicPracticeStatus" role="status"></p></nav><p>1. 音源または曲の区間を用意<br>2. 練習する範囲・パートを選ぶ<br>3. 録音して、聞き直す</p><p class="muted">見本の登録は任意です。録音は端末内に保存できます。精密比較・採点はまだできません。</p></header>
@@ -80,6 +80,7 @@
 <p id="partLegend" class="muted">青：主旋律／桃：上ハモ／緑：下ハモ。選んだパートは太い線です。重なる音は一覧で確認できます。</p>
 <label><input id="onlySelectedPart" type="checkbox"> 選んだパートの音程バーだけ表示する</label>
 <p id="currentTarget" class="muted"></p>
+<p id="resumeReflectionNotice" class="muted" hidden></p>
 <section id="captureControls" aria-label="録音練習">
 <h3>声を録音して音程を見る</h3>
 <details id="expressionGoalPanel"><summary>自分の表現目標を決める（任意）</summary>
@@ -121,6 +122,13 @@
 <label>録音の終了位置（秒）<input id="recordedClipEnd" type="number" min="0" step="0.001" inputmode="decimal"></label>
 <button id="listenRecordedClip" class="secondary" disabled>選んだ部分を聞く</button><button id="stopRecordedClip" class="secondary" disabled>部分の聴取を止める</button>
 <p id="recordedClipStatus" role="status"></p>
+</details>
+<details id="currentReflectionPanel" hidden><summary>今回の振り返り（任意）</summary>
+<p class="muted">録音を聞いて、自分でよかったところ・次に試したいことを書きます。採点ではありません。</p>
+<label>よかったところ<input id="currentReflectionGood" type="text" maxlength="160" style="width:100%" placeholder="例：出だしを優しく歌えた"></label>
+<label>次に試すこと<input id="currentReflectionNext" type="text" maxlength="160" style="width:100%" placeholder="例：最後の音を急がずに伸ばす"></label>
+<p id="currentReflectionStatus" role="status"></p>
+<button id="editSavedCurrentReflection" class="secondary" hidden>保存した録音の振り返りを編集</button>
 </details>
 <div id="finishTakePanel" hidden>
 <p>ここで今回の練習を終えて大丈夫です。続ける場合は同じ区間をもう一度録音できます。</p>
@@ -196,16 +204,24 @@
 </section>
 <section aria-labelledby="archiveHeading">
 <h2 id="archiveHeading">保存した録音</h2>
-<p class="muted">録音とその時の見本・区間・任意の表現目標をこのブラウザだけに保存します（12件まで）。削除するまでは残りますが、ブラウザのデータ消去や容量整理で消えることがあります。大事な録音はWAV・WebMやバックアップでも保存してください。外部プレイヤーの練習は、保存した区間と見本を再開できます。端末内音源は同じ音源を先に用意してください。</p>
+<p class="muted">録音とその時の見本・区間・任意の表現目標・振り返りをこのブラウザだけに保存します（12件まで）。削除するまでは残りますが、ブラウザのデータ消去や容量整理で消えることがあります。大事な録音はWAV・WebMやバックアップでも保存してください。外部プレイヤーの練習は、保存した区間と見本を再開できます。端末内音源は同じ音源を先に用意してください。</p>
 <button id="openArchive">保存した録音を見る</button>
 <details id="takeBackupPanel"><summary>別の端末へ録音を移す（任意）</summary>
-<p class="muted">録音の履歴の「バックアップ保存」で、録音とその時の見本・区間・任意の表現目標を1件のファイルにします。同じアプリを開いた別端末でそのファイルを選び読み込めます。練習に使った元の音源ファイルは含みません。同時再生試用の録音は時刻が目安のままです。録音に曲や周囲の音が入る場合もあるので、個人用に管理し、アプリから外部へ送信は行いません。同じ記録を上書きせず、12件の上限も維持します。</p>
+<p class="muted">録音の履歴の「バックアップ保存」で、録音とその時の見本・区間・任意の表現目標・振り返りを1件のファイルにします。同じアプリを開いた別端末でそのファイルを選び読み込めます。練習に使った元の音源ファイルは含みません。同時再生試用の録音は時刻が目安のままです。録音に曲や周囲の音が入る場合もあるので、個人用に管理し、アプリから外部へ送信は行いません。同じ記録を上書きせず、12件の上限も維持します。</p>
 <label>録音バックアップ<input id="takeBackupFile" type="file" accept=".vatake,application/octet-stream"></label>
 <button id="restoreTakeBackup" class="secondary" disabled>選んだ録音を履歴に読み込む</button>
 <p id="takeBackupStatus" role="status"></p></details>
 <label><input id="favoriteOnly" type="checkbox" disabled> 自分で選んだベスト候補だけ表示する</label>
 <p class="muted">ベスト候補は自分で残したい録音に付ける印です。アプリが上手さを採点した結果ではありません。</p>
-<p id="archiveListStatus" role="status"></p><div id="archiveRows"></div>
+<p id="archiveListStatus" role="status"></p>
+<section id="historyReflectionEditor" hidden aria-labelledby="historyReflectionHeading">
+<h3 id="historyReflectionHeading">保存した録音の振り返り</h3><p id="historyReflectionName"></p><p id="historyReflectionGoal" class="muted"></p>
+<label>よかったところ<input id="historyReflectionGood" type="text" maxlength="160" style="width:100%"></label>
+<label>次に試すこと<input id="historyReflectionNext" type="text" maxlength="160" style="width:100%"></label>
+<p class="muted">両方を空欄にして保存すると、この録音の振り返りだけを削除します。音声や録音時の目標は変わりません。</p>
+<button id="saveHistoryReflection" disabled>振り返りを保存</button><button id="cancelHistoryReflection" class="secondary">閉じる</button>
+<p id="historyReflectionStatus" role="status"></p>
+</section><div id="archiveRows"></div>
 <button id="stopArchive" class="secondary" disabled>保存した録音の聴取を止める</button>
 <section id="archivePitchPanel" hidden aria-labelledby="archivePitchHeading">
 <h3 id="archivePitchHeading">保存した録音の音程</h3><p id="archivePitchName"></p>

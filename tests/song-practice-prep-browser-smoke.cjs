@@ -11,7 +11,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -637,6 +637,9 @@ function wav(name,seconds,hz){
   assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
   assert.match(await $('takeStatus').textContent(),/開始前の余白/);assert.match(await $('takeExpressionGoal').textContent(),/数学用の表現目標/);
   await $('expressionGoalDraft').fill('次の別目標');assert.match(await $('takeExpressionGoal').textContent(),/数学用の表現目標/);assert.equal(await $('archiveCurrent').isDisabled(),false);
+  await $('currentReflectionPanel').locator(':scope > summary').click();await $('currentReflectionGood').fill('数学の観察');await $('currentReflectionNext').fill('数学の次の試行');
+  assert.match(await $('currentReflectionStatus').textContent(),/履歴へ保存/);
+
   assert.equal(await $('archivePrevious').isDisabled(),false);assert.equal(await $('compareTake').isDisabled(),true);
   assert.equal(await $('traceOffsetPanel').isVisible(),false);
   assert.ok(await page.locator('#pitchChart [data-input-hz]').count()>0);
@@ -655,6 +658,10 @@ function wav(name,seconds,hz){
   // channels, actual duration separate from nominal guide range.
   await $('openSaveTake').click();await $('archiveLabel').fill('試用同時再生');await $('archiveCurrent').click();
   await page.waitForFunction(()=>document.querySelector('#archiveStatus').textContent.includes('練習履歴に保存'));
+  assert.equal(await $('currentReflectionGood').isDisabled(),true);assert.equal(await $('editSavedCurrentReflection').isVisible(),true);
+  await $('editSavedCurrentReflection').click();await page.waitForFunction(()=>document.querySelector('#historyReflectionName').textContent.includes('試用同時再生'));
+  assert.equal(await $('historyReflectionGood').inputValue(),'数学の観察');assert.equal(await $('historyReflectionNext').inputValue(),'数学の次の試行');
+  await $('cancelHistoryReflection').click();assert.equal(await $('historyReflectionEditor').isVisible(),false);
   const guidedSaved=await page.evaluate(async()=>{
    const {createTakeStore,GUIDE_TAKE_SCHEMA}=await import('/song-practice/take-store.mjs');const store=createTakeStore(),meta=(await store.list()).find(x=>x.label==='試用同時再生');
    const saved=await store.read(meta.id);return {schema:meta.schema,guideSchema:GUIDE_TAKE_SCHEMA,duration:meta.frames/meta.sampleRate,nominal:(meta.endMs-meta.startMs)/1000,channels:saved.channels.length,bytes:saved.blob.size,volumes:meta.playbackVolumes};
@@ -692,7 +699,7 @@ function wav(name,seconds,hz){
   await guideDest.locator('#takeBackupFile').setInputFiles(guideInput);await guideDest.locator('#restoreTakeBackup').click();
   await guideDest.waitForFunction(()=>document.querySelector('#takeBackupStatus').textContent.includes('読み込みました')&&document.querySelectorAll('[data-archive-id]').length===1);
   const movedGuide=guideDest.locator('[data-archive-id]').filter({hasText:'試用同時再生'});
-  assert.equal(await movedGuide.getAttribute('data-favorite'),'true');assert.match(await movedGuide.locator('[data-archive-goal]').textContent(),/数学用の表現目標/);
+  assert.equal(await movedGuide.getAttribute('data-favorite'),'true');assert.match(await movedGuide.locator('[data-archive-goal]').textContent(),/数学用の表現目標/);assert.match(await movedGuide.locator('[data-archive-reflection]').textContent(),/数学の次の試行/);
   const movedBlob=guideDest.waitForEvent('download');await movedGuide.locator('[data-archive-action="download"]').click();
   assert.deepEqual(fs.readFileSync(await (await movedBlob).path()),rawBytes);
   const movedBackup=guideDest.waitForEvent('download');await movedGuide.locator('[data-archive-action="backup"]').click();
@@ -708,6 +715,38 @@ function wav(name,seconds,hz){
   await guideDest.locator('#takeBackupFile').setInputFiles({...guideInput,buffer:guidePortable.subarray(0,-1)});
   await guideDest.locator('#restoreTakeBackup').click();await guideDest.waitForFunction(()=>document.querySelector('#takeBackupStatus').textContent.includes('処理できません'));
   assert.equal(await guideDest.locator('[data-archive-id]').count(),1);
+  // Explicit edits are per take and compare-and-set: another writer's
+  // newer note must not be overwritten by the stale editor.
+  await movedGuide.locator('[data-archive-action="reflection"]').click();
+  await guideDest.locator('#historyReflectionNext').fill('数学の競合編集');
+  const movedId=await movedGuide.getAttribute('data-archive-id');
+  const concurrent=await guideDest.evaluate(async id=>{
+   const {createTakeStore}=await import('/song-practice/take-store.mjs'),store=createTakeStore();
+   const old=(await store.list()).find(x=>x.id===id);
+   return store.setReflection(id,old.reflection,{...old.reflection,next:'数学の別画面更新',updatedAt:old.reflection.updatedAt+1});
+  },movedId);
+  await guideDest.locator('#saveHistoryReflection').click();await guideDest.waitForFunction(()=>document.querySelector('#historyReflectionStatus').textContent.includes('別の画面で'));
+  assert.equal(await guideDest.locator('#historyReflectionEditor').isVisible(),true);
+  assert.equal(await guideDest.locator('#historyReflectionNext').inputValue(),'数学の競合編集');
+  guideDest.once('dialog',d=>d.accept());await guideDest.locator('#cancelHistoryReflection').click();await guideDest.locator('#openArchive').click();
+  await guideDest.waitForFunction(()=>document.querySelector('#archiveRows').textContent.includes('数学の別画面更新'));
+  await movedGuide.locator('[data-archive-action="reflection"]').click();
+  await guideDest.locator('#historyReflectionNext').fill('数学の見直し後');
+  await guideDest.locator('#saveHistoryReflection').click();await guideDest.waitForFunction(()=>document.querySelector('#archiveRows').textContent.includes('数学の見直し後'));
+  assert.equal(await movedGuide.getAttribute('data-favorite'),'true');assert.match(await movedGuide.locator('[data-archive-goal]').textContent(),/数学用の表現目標/);
+  const afterEditedBlob=guideDest.waitForEvent('download');await movedGuide.locator('[data-archive-action="download"]').click();assert.deepEqual(fs.readFileSync(await (await afterEditedBlob).path()),rawBytes);
+  const afterEditedPack=guideDest.waitForEvent('download');await movedGuide.locator('[data-archive-action="backup"]').click();
+  const editedPack=fs.readFileSync(await (await afterEditedPack).path());
+  const unpackMeta=b=>JSON.parse(b.subarray(12,12+b.readUInt32LE(8)).toString('utf8'));
+  const originalMeta=unpackMeta(guidePortable),editedMeta=unpackMeta(editedPack);
+  assert.equal(editedMeta.metadata.reflection.next,'数学の見直し後');delete originalMeta.metadata.reflection;delete editedMeta.metadata.reflection;assert.deepEqual(editedMeta,originalMeta);
+  assert.deepEqual(editedPack.subarray(12+editedPack.readUInt32LE(8)),guidePortable.subarray(12+guidePortable.readUInt32LE(8)));
+  await movedGuide.locator('[data-archive-action="reflection"]').click();
+  await guideDest.locator('#historyReflectionGood').fill('');await guideDest.locator('#historyReflectionNext').fill('');
+  await guideDest.locator('#saveHistoryReflection').click();await guideDest.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('振り返りを削除'));
+  assert.equal(await movedGuide.locator('[data-archive-reflection]').count(),0);assert.match(await movedGuide.locator('[data-archive-goal]').textContent(),/数学用の表現目標/);
+  assert.match(await guideRow.locator('[data-archive-reflection]').textContent(),/数学の次の試行/);
+  assert.equal(await guideDest.evaluate(()=>window.__micCalls),0);
   assert.deepEqual(guideDestErrors,[]);await guideDestContext.close();
   assert.deepEqual(guideReviewErrors,[]);await guideReview.close();
   // Keep a long WAV only as a test file. Read/prepare a one-second
@@ -802,9 +841,10 @@ function wav(name,seconds,hz){
   }
   await $('expressionGoalDraft').fill('数学目標A');await intentTake();
   assert.match(await $('takeExpressionGoal').textContent(),/数学目標A/);
+  await $('currentReflectionPanel').locator(':scope > summary').click();await $('currentReflectionGood').fill('数学のよかった点');await $('currentReflectionNext').fill('次は数学条件Aを試す');
   await $('openSaveTake').click();await $('archiveLabel').fill('目標Aの録音');await $('archiveCurrent').click();
   await page.waitForFunction(()=>document.querySelector('#archiveStatus').textContent.includes('練習履歴に保存'));
-  await intentTake();assert.equal(await $('compareTake').isDisabled(),false);
+  await intentTake();assert.equal(await $('compareTake').isDisabled(),false);assert.equal(await $('currentReflectionGood').inputValue(),'');assert.equal(await $('currentReflectionNext').inputValue(),'');
   await $('expressionGoalDraft').fill('数学目標B');assert.match(await $('takeExpressionGoal').textContent(),/数学目標A/);
   await intentTake();assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);
   assert.match(await $('previousTakeStatus').textContent(),/数学目標A/);assert.equal(await $('compareTake').isDisabled(),true);
@@ -814,13 +854,13 @@ function wav(name,seconds,hz){
   const goalEntries=await page.evaluate(async()=>{
    const {createTakeStore}=await import('/song-practice/take-store.mjs');return (await createTakeStore().list()).filter(m=>m.label==='目標Aの録音'||m.label==='目標Bの録音');
   });
-  assert.equal(goalEntries.length,2);assert.equal(goalEntries.find(m=>m.label==='目標Aの録音').goal.text,'数学目標A');assert.equal(goalEntries.find(m=>m.label==='目標Bの録音').goal.text,'数学目標B');assert.notEqual(goalEntries[0].goal.id,goalEntries[1].goal.id);
+  assert.equal(goalEntries.length,2);assert.equal(goalEntries.find(m=>m.label==='目標Aの録音').goal.text,'数学目標A');assert.equal(goalEntries.find(m=>m.label==='目標Bの録音').goal.text,'数学目標B');assert.notEqual(goalEntries[0].goal.id,goalEntries[1].goal.id);assert.equal(goalEntries.find(m=>m.label==='目標Aの録音').reflection.next,'次は数学条件Aを試す');assert.equal(goalEntries.find(m=>m.label==='目標Bの録音').reflection,undefined);
   await $('rangeEnd').fill('0.9');assert.equal(await $('expressionGoalDraft').inputValue(),'');assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);
   const beforeResumeIntentMics=await page.evaluate(()=>window.__songMicCalls);
   await $('openArchive').click();const goalRow=page.locator('[data-archive-id]').filter({hasText:'目標Aの録音'});await goalRow.waitFor();
   page.once('dialog',d=>d.accept());await goalRow.locator('[data-archive-action="resume"]').click();
   await page.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('表現目標を復元しました'));
-  assert.equal(await $('expressionGoalDraft').inputValue(),'数学目標A');assert.equal(await $('rangeEnd').inputValue(),'0.8');
+  assert.equal(await $('expressionGoalDraft').inputValue(),'数学目標A');assert.equal(await $('rangeEnd').inputValue(),'0.8');assert.match(await $('resumeReflectionNotice').textContent(),/次は数学条件Aを試す/);
   assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);assert.equal(await $('listenTake').isDisabled(),false);
   assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeResumeIntentMics);
 

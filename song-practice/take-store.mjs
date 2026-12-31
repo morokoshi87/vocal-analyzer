@@ -1,8 +1,9 @@
 // Explicit device-only take archive. Separate metadata/audio stores, one
 // atomic transaction per write. No automatic eviction and no network.
-import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1930-a';
-import {validateExpressionGoal} from './expression-goal.mjs?v=20261231-1930-a';
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1930-a';
+import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-2000-a';
+import {validateReflection,sameReflection} from './self-review.mjs?v=20261231-2000-a';
+import {validateExpressionGoal} from './expression-goal.mjs?v=20261231-2000-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-2000-a';
 const DB='vocal-analyzer-song-takes-v1',META='metadata',AUDIO='audio';
 export const TAKE_STORE_LIMIT=12;
 export const GUIDE_TAKE_SCHEMA='vocal-analyzer-song-guide-take-v1';
@@ -20,7 +21,7 @@ export function validateTakeMetadata(m){
  const ref=readReferenceBackup(new TextEncoder().encode(m.reference).buffer);
  if(ref.offsetMs!==m.offsetMs||ref.selectedPart!==m.part||m.endMs>ref.durationMs)throw TypeError('録音時の見本を確認できません。');
  return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,part:m.part,offsetMs:m.offsetMs,
-  startMs:m.startMs,endMs:m.endMs,sampleRate:m.sampleRate,frames:m.frames,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{}),...(Object.hasOwn(m,'goal')?{goal:validateExpressionGoal(m.goal)}:{})};
+  startMs:m.startMs,endMs:m.endMs,sampleRate:m.sampleRate,frames:m.frames,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{}),...(Object.hasOwn(m,'goal')?{goal:validateExpressionGoal(m.goal)}:{}),...(Object.hasOwn(m,'reflection')?{reflection:validateReflection(m.reflection)}:{})};
 }
 // Approximate-clock recordings deliberately use a separate schema. The
 // nominal guide interval and actual decoded sample count are not equated.
@@ -45,7 +46,7 @@ export function validateGuideMetadata(m){
  if(new Set(playbackVolumes.map(t=>t.id)).size!==playbackVolumes.length||playbackVolumes.length>1&&playbackVolumes.some(t=>t.id==='mix'))throw TypeError('録音時の音源を確認できません。');
  return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,part:m.part,offsetMs:m.offsetMs,startMs:m.startMs,endMs:m.endMs,
   sampleRate:m.sampleRate,frames:m.frames,channelCount:m.channelCount,blobBytes:m.blobBytes,referenceLeadMs:m.referenceLeadMs,
-  playbackVolumes,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{}),...(Object.hasOwn(m,'goal')?{goal:validateExpressionGoal(m.goal)}:{})};
+  playbackVolumes,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{}),...(Object.hasOwn(m,'goal')?{goal:validateExpressionGoal(m.goal)}:{}),...(Object.hasOwn(m,'reflection')?{reflection:validateReflection(m.reflection)}:{})};
 }
 function validateArchiveMetadata(m){return m?.schema===GUIDE_TAKE_SCHEMA?validateGuideMetadata(m):validateTakeMetadata(m)}
 function audioBytes(m){return m.frames*4*(m.channelCount??1)+(m.blobBytes??0)}
@@ -125,6 +126,19 @@ export function createTakeStore(factory=globalThis.indexedDB){
     // fields that a newer version may already have saved.
     const changed={...raw,favorite:value};const meta=validateArchiveMetadata(changed);
     await request(m.put(changed));return meta;
+   });
+  },
+  async setReflection(id,expected,value){
+   const prev=expected==null?null:validateReflection(expected),next=value==null?null:validateReflection(value);
+   return use('readwrite',async(m,a)=>{
+    const [raw,audioKey]=await Promise.all([request(m.get(id)),request(a.getKey(id))]);
+    if(!raw||audioKey!==id||raw.id!==id)throw Error('記録が見つかりません。');
+    const current=validateArchiveMetadata(raw);
+    if(!sameReflection(current.reflection,prev))throw Error('別の画面で振り返りが変更されました。一覧から開き直してください。');
+    // Compare-and-set only the reflection. Keep the original goal,
+    // other metadata, newer unknown fields and audio store untouched.
+    const changed={...raw};if(next)changed.reflection=next;else delete changed.reflection;
+    const meta=validateArchiveMetadata(changed);await request(m.put(changed));return meta;
    });
   },
   async remove(id){return use('readwrite',async(m,a)=>{await Promise.all([request(m.delete(id)),request(a.delete(id))]);})}
