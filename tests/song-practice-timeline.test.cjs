@@ -249,5 +249,14 @@ const assert=require('node:assert/strict');
  assert.deepEqual(clipAround(1,1999.99),{clipStartMs:999,clipEndMs:1999});
  assert.deepEqual(clipAround(.5,350),{clipStartMs:0,clipEndMs:350});
  for(const [a,b,d] of [['','1',2000],['0','2.001',2000],['1','1.04',2000],['.3','0.2',2000],['0.0001','1',2000],['0','0.05',49]])assert.throws(()=>recordedClip(a,b,d));
+ const {measureCaptureLevel}=await import('../song-practice/capture-level.mjs');
+ const zero=measureCaptureLevel(new Float32Array(128));assert.equal(zero.rms,0);assert.equal(zero.percent,0);
+ for(const value of [.001,.01,.1,1,2]){
+  const block=new Float32Array(128).fill(value),copy=block.slice(),level=measureCaptureLevel(block);
+  assert.ok(Math.abs(level.rms-value)<1e-7&&Math.abs(level.peak-value)<1e-7);
+  assert.ok(Math.abs(level.db-20*Math.log10(value))<1e-5);
+  assert.ok(level.percent>=0&&level.percent<=100);assert.deepEqual(block,copy);
+ }
+ assert.throws(()=>measureCaptureLevel(new Float32Array([Infinity])));
  console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
 })().catch(e=>{console.error(e);process.exitCode=1});
