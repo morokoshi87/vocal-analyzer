@@ -101,6 +101,33 @@ const server=http.createServer((req,res)=>{
    const audio=await ac.startRendering(),playLeft=audio.getChannelData(0),playRight=audio.getChannelData(1);
    if(Math.abs(playLeft[Math.round(.15*sr)]-.125)>1e-5||playRight.some(x=>x!==0)||playLeft.slice(Math.round(.26*sr)).some(x=>x!==0))throw Error('Imported audio transport/mute/stop failed');
    if(!assets.clear()||assets.current.tracks.length)throw Error('Asset clear failed');
+   // Real native crop decode: distinguish the selected portion from the
+   // preceding samples, both channels, and aligned source rates.
+   function longWindowWave(name,rate,channel,code=1){
+    const length=62*rate,block=code===3?8:4,bytes=new ArrayBuffer(44+length*block),v=new DataView(bytes);
+    const tag=(o,x)=>{for(let i=0;i<x.length;i++)v.setUint8(o+i,x.charCodeAt(i))};
+    tag(0,'RIFF');v.setUint32(4,bytes.byteLength-8,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);
+    v.setUint16(20,code,true);v.setUint16(22,2,true);v.setUint32(24,rate,true);v.setUint32(28,rate*block,true);
+    v.setUint16(32,block,true);v.setUint16(34,code===3?32:16,true);tag(36,'data');v.setUint32(40,length*block,true);
+    for(let i=0;i<length;i++){const x=i<60*rate?-.0625:i<61*rate?.25:.0625;
+     if(code===3)v.setFloat32(44+i*block+channel*4,x,true);else v.setInt16(44+i*block+channel*2,x*32768,true)}
+    return new File([bytes],name,{type:'audio/wav'});
+   }
+   const cropContext=new OfflineAudioContext(2,8000,8000),cropAssets=createLocalSongAssets(cropContext);
+   const cropFile1=longWindowWave('long-pcm.wav',8000,0),cropFile2=longWindowWave('long-float.wav',8000,1,3);
+   const crop=await cropAssets.load({mode:'separate',files:{accompaniment:cropFile1,vocal:cropFile2},commonOrigin:true,window:{startSeconds:60,lengthSeconds:1}});
+   if(crop.snapshot.windowOffsetMs!==60000||Math.abs(crop.snapshot.durationMs-1000)>.05)throw Error('Window timing mismatch');
+   for(let c=0;c<2;c++){
+    const b=crop.snapshot.tracks[c].buffer;
+    const selected=b.getChannelData(c),other=b.getChannelData(1-c);
+    // Native PCM16 normalization is decoder-dependent (here 8192/32767),
+    // compare to a separately constructed short WAV, not a guessed scale.
+    const expected=c===0?(await cropContext.decodeAudioData(await wave('independent-short.wav',8000,1,0,.25).arrayBuffer())).getChannelData(0):new Float32Array(8000).fill(.25);
+    if(selected.length!==expected.length||selected.some((x,i)=>x!==expected[i])||other.some(x=>x!==0))throw Error('Window PCM mismatch '+JSON.stringify({channel:c,rate:b.sampleRate,centre:selected[4000],first:selected[0],last:selected[selected.length-1],silentCentre:other[4000]}));
+   }
+   const cropHeld=cropAssets.current;
+   try{await cropAssets.load({mode:'mix',files:{mix:cropFile1},window:{startSeconds:62,lengthSeconds:1}});throw Error('Accepted out-of-range window')}catch(e){if(cropAssets.current!==cropHeld||!String(e.message).includes('長さ'))throw e}
+
    // Native AudioWorklet with exact sample-frame windows and silent output.
    // Mathematical single tones only, no microphone or protected material.
    const {createCaptureWindow,createCaptureCollector,captureSongTime}=await import('/song-practice/capture-window.mjs');

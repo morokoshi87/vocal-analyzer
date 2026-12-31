@@ -1,15 +1,16 @@
 // Portable, explicit reference backup only. No recording, audio buffer,
 // analysis trace, credential, network operation or source-file contents.
-import {createSongTimeline} from './timeline.mjs?v=20261231-1730-a';
-import {MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1730-a';
+import {createSongTimeline} from './timeline.mjs?v=20261231-1800-a';
+import {MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1800-a';
 export const REFERENCE_SCHEMA='vocal-analyzer-song-reference-v1';
 export const REFERENCE_LIMIT=128*1024;
 const fail=message=>{throw TypeError(message||'見本ファイルの形式を確認できません。')};
 const int=Number.isSafeInteger,idOk=id=>MANUAL_PARTS.some(p=>p.id===id);
 function normalize(raw){
- if(!raw||raw.schema!==REFERENCE_SCHEMA||!['external','demo','local'].includes(raw.kind)||
+ if(!raw||raw.schema!==REFERENCE_SCHEMA||!['external','demo','local','local-window'].includes(raw.kind)||
     !int(raw.offsetMs)||raw.offsetMs<0||raw.offsetMs>3600000||
-    (raw.kind!=='external'&&raw.offsetMs!==0)||!int(raw.durationMs)||raw.durationMs<1||raw.durationMs>60000||
+    !int(raw.durationMs)||raw.durationMs<1||raw.durationMs>60000||
+    (['demo','local'].includes(raw.kind)&&raw.offsetMs!==0)||(raw.kind==='local-window'&&(raw.offsetMs%1000!==0||raw.offsetMs+raw.durationMs>3600000))||
     !idOk(raw.selectedPart)||!Array.isArray(raw.parts)||raw.parts.length!==MANUAL_PARTS.length||!Array.isArray(raw.phrases)||raw.phrases.length>100)fail();
  let total=0;
  const parts=MANUAL_PARTS.map(def=>{

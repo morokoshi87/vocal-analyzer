@@ -10,7 +10,7 @@ function wav({frames=4800,rate=48000,channels=1,bits=16,code=1}={}){
 }
 const file=(name,b)=>({name,size:b.byteLength,arrayBuffer:async()=>b.slice(0)});
 (async()=>{
- const {readLocalWaveInfo,readLocalMp3Info,readLocalAudioInfo,createLocalSongAssets,LOCAL_ASSET_LIMITS}=await import('../song-practice/local-assets.mjs');
+ const {readLocalWaveInfo,readLocalMp3Info,readLocalAudioInfo,createLocalSongAssets,LOCAL_ASSET_LIMITS,planWaveWindow,materializeWaveWindow}=await import('../song-practice/local-assets.mjs');
  let calls=0,failAt=0,resolveDecode=null,delay=false,decodeWrong=false;
  const ctx={sampleRate:48000,async decodeAudioData(bytes){
   calls++;const i=readLocalWaveInfo(bytes);if(calls===failAt)throw Error('decode error');
@@ -105,5 +105,41 @@ const file=(name,b)=>({name,size:b.byteLength,arrayBuffer:async()=>b.slice(0)});
  // low-rate mono to avoid unnecessary allocation.
  const long=wav({frames:8000*61,rate:8000,bits:8});
  assert.throws(()=>readLocalWaveInfo(long),/60秒/);
+ // A long source is not read or decoded as a whole. Header/JUNK are
+ // skipped; the exact selected payload is copied without resampling.
+ const reads=[];
+ function sliced(name,b){return {name,size:b.byteLength,arrayBuffer:()=>assert.fail('whole source read'),
+  slice(begin,end){reads.push([begin,end]);return {arrayBuffer:async()=>b.slice(begin,end)}}}}
+ for(const [rate,channels,bits,code] of [[8000,1,8,1],[8001,1,8,1],[44100,2,24,1],[48000,1,16,1],[48000,2,32,3],[96000,1,32,1]]){
+  const normal=wav({frames:rate*3,rate,channels,bits,code}),v=new Uint8Array(normal);
+  for(let i=44;i<v.length;i++)v[i]=(i*7)%251;
+  // Insert an odd JUNK chunk between fmt/data. Padding and trailing
+  // metadata are not audio payload.
+  const container=new Uint8Array(v.length+12),cv=new DataView(container.buffer);
+  container.set(v.subarray(0,36));container.set(Buffer.from('JUNK'),36);cv.setUint32(40,3,true);
+  container.set(v.subarray(36),48);cv.setUint32(4,container.length-8,true);
+  const source=sliced('math-window.wav',container.buffer),plan=await planWaveWindow(source,{startSeconds:1,lengthSeconds:1});
+  assert.equal(plan.frames,rate);assert.equal(plan.offsetMs,1000);
+  const crop=await materializeWaveWindow(source,plan),meta=readLocalWaveInfo(crop);
+  assert.equal(meta.frames,rate);assert.equal(meta.code,code);assert.equal(meta.channels,channels);assert.equal(meta.bits,bits);
+  const from=44+rate*channels*bits/8,to=from+rate*channels*bits/8;
+  assert.deepEqual(new Uint8Array(crop,plan.headerSize,plan.length),v.slice(from,to));
+  assert.ok(reads.every(([a,b])=>b-a<=Math.max(16,plan.length)));reads.length=0;
+ }
+ const longSource=sliced('long.wav',long);
+ const oldLong=await a.load({mode:'mix',files:{mix:longSource},window:{startSeconds:60,lengthSeconds:1}});
+ assert.equal(oldLong.snapshot.windowOffsetMs,60000);assert.equal(oldLong.snapshot.windowLengthMs,1000);assert.equal(oldLong.snapshot.durationMs,1000);
+ assert.ok(reads.every(([begin,end])=>end-begin<=8000));assert.ok(reads.some(([begin,end])=>begin===44+60*8000&&end===44+61*8000));
+ const heldLong=a.current,oldCalls=calls;reads.length=0;
+ await assert.rejects(a.load({mode:'mix',files:{mix:longSource},window:{startSeconds:60,lengthSeconds:2}}),/長さ/);
+ await assert.rejects(a.load({mode:'mix',files:{mix:longSource},window:{startSeconds:1.5,lengthSeconds:1}}),/1秒単位/);
+ await assert.rejects(a.load({mode:'separate',files:{accompaniment:longSource,vocal:sliced('short.wav',wav())},commonOrigin:true,window:{startSeconds:60,lengthSeconds:1}}),/長さ/);
+ await assert.rejects(a.load({mode:'mix',files:{mix:sliced('mp3',mp3())},window:{startSeconds:0,lengthSeconds:1}}),/WAV/);
+ assert.equal(a.current,heldLong);assert.equal(calls,oldCalls);
+ let release;const suspended={...longSource,slice:()=>({arrayBuffer:()=>new Promise(r=>release=r)})};
+ const loadCancelled=a.load({mode:'mix',files:{mix:suspended},window:{startSeconds:60,lengthSeconds:1}});
+ assert(a.cancel());release(long.slice(0,12));assert.deepEqual(await loadCancelled,{status:'cancelled'});assert.equal(a.current,heldLong);
+ const truncated=long.slice(0,-1);await assert.rejects(planWaveWindow(sliced('cut.wav',truncated),{startSeconds:0,lengthSeconds:1}));
+ assert.equal(a.current,heldLong);
  console.log('PASS local assets: bounded WAV preflight, atomic replacement, same-origin, errors, cancellation, decoded guard');
 })().catch(e=>{console.error(e);process.exitCode=1});
