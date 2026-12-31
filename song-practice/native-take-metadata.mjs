@@ -1,8 +1,8 @@
 // Native local MP3 guide capture is a third recording method. The media
 // position and event delay are observations on distinct clocks, not offset
 // corrections or source identity. Keep it out of old strict/guide schemas.
-import {validateExpressionGoal} from './expression-goal.mjs?v=20261231-2330-a';
-import {validateReflection} from './self-review.mjs?v=20261231-2330-a';
+import {validateExpressionGoal} from './expression-goal.mjs?v=20270101-0000-a';
+import {validateReflection} from './self-review.mjs?v=20270101-0000-a';
 
 export const NATIVE_TAKE_SCHEMA='vocal-analyzer-native-guide-take-v1';
 export const NATIVE_TAKE_LIMIT=6;
@@ -32,4 +32,18 @@ export function validateNativeTakeMetadata(m){
   ...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{}),
   ...(Object.hasOwn(m,'goal')?{goal:validateExpressionGoal(m.goal)}:{}),
   ...(Object.hasOwn(m,'reflection')?{reflection:validateReflection(m.reflection)}:{})};
+}
+
+// Only the user's local file name is recorded as a display hint. Never use
+// it as evidence of identity, and do not store local paths or source bytes.
+export function nativeSourceLabel(name,max=120){
+ if(typeof name!=='string')invalid();
+ return name.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max).trim()||'MP3';
+}
+export function makeNativeTakeMetadata(t,label){
+ if(!t||t.method!=='native-media-recorder-pilot-v1'||!(t.blob instanceof Blob)||!t.buffer)invalid();
+ return validateNativeTakeMetadata({schema:NATIVE_TAKE_SCHEMA,id:t.id,recordedAt:t.recordedAt,label,
+  sourceName:nativeSourceLabel(t.name),requestedStartMs:Math.round(t.requestedStart*1000),requestedEndMs:Math.round(t.requestedEnd*1000),
+  seekPositionMs:Math.round(t.seekPosition*1000),mediaEndPositionMs:Math.round(t.mediaEndPosition*1000),playingEventDelayMs:Math.round(t.mediaPlayingEventDelayMs),
+  sampleRate:t.buffer.sampleRate,frames:t.buffer.length,channelCount:t.buffer.numberOfChannels,blobBytes:t.blob.size,...(t.goal?{goal:t.goal}:{})});
 }

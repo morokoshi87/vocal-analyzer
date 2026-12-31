@@ -12,7 +12,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs','/song-practice/native-mp3-preview.mjs','/song-practice/native-guide-capture.mjs','/song-practice/native-take-metadata.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs','/song-practice/native-mp3-preview.mjs','/song-practice/native-guide-capture.mjs','/song-practice/native-take-metadata.mjs','/song-practice/native-history-view.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -983,6 +983,7 @@ function wav(name,seconds,hz){
   await $('nativeMp3Start').fill('50');await $('nativeMp3Length').fill('11');await $('startNativeGuide').click();
   assert.match(await $('nativeGuideStatus').textContent(),/1〜10秒/);assert.equal(await page.evaluate(()=>window.__songMicCalls),guideMicBefore);
   await $('nativeMp3Start').fill('61');await $('nativeMp3Length').fill('2');
+  await $('nativeGuideGoalDraft').fill('長いMP3の表現目標A');
   await page.evaluate(()=>{window.__nativeDeny=true});
   await $('startNativeGuide').click();await page.waitForFunction(()=>document.querySelector('#nativeGuideStatus').textContent.includes('許可されませんでした'));
   await noLease();assert.equal(await $('nativeGuideResult').isVisible(),false);assert.equal(await $('takeStatus').textContent(),priorStrict);
@@ -998,6 +999,8 @@ function wav(name,seconds,hz){
   assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
   assert.equal(await $('takeStatus').textContent(),priorStrict);assert.equal(await $('listenTake').isDisabled(),false);
   const guideResultText=await $('nativeGuideResultInfo').textContent();assert.match(guideResultText,/61.00〜63.00秒/);
+  assert.match(await $('nativeGuideResultGoal').textContent(),/表現目標A/);
+  await $('nativeGuideGoalDraft').fill('長いMP3の次の目標B');
   await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close()});
   // Cancelled replacement, then an explicit start followed by user cancel.
   page.once('dialog',d=>d.dismiss());const noNewMic=await page.evaluate(()=>window.__songMicCalls);await $('startNativeGuide').click();
@@ -1013,12 +1016,47 @@ function wav(name,seconds,hz){
   assert.equal(longGuideFile.suggestedFilename(),'vocal-analyzer-native-guide.webm');
   const longGuideBytes=fs.readFileSync(await longGuideFile.path());assert.ok(longGuideBytes.length>1000);assert.equal(longGuideBytes.subarray(0,4).toString('hex'),'1a45dfa3');
   assert.equal(await page.evaluate(()=>window.__nativeMedia.every(el=>el.paused)),true);
+  // Explicit native history save uses the recorded goal snapshot (A), not
+  // the later draft (B), and does not mutate the strict take.
+  await $('nativeHistoryLabel').fill('長いMP3の数学録音');
+  assert.equal(await page.evaluate(async()=>{const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');return (await createNativeTakeStore().list()).length}),0);
+  await $('archiveNativeGuide').click();await page.waitForFunction(()=>document.querySelector('#nativeGuideSaveStatus').textContent.includes('保存しました'));
+  assert.equal(await $('archiveNativeGuide').isDisabled(),true);
+  assert.equal(await $('showNativeSaved').isVisible(),true);await $('showNativeSaved').click();
+  const nativeRow=$('nativeHistoryRows').locator('li');assert.equal(await nativeRow.count(),1);assert.match(await nativeRow.textContent(),/長いMP3の数学録音.*表現目標A/s);
+  const nativeId=await nativeRow.getAttribute('data-native-history-id');
+  const savedNativeInfo=await page.evaluate(async id=>{
+   const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');
+   const r=await createNativeTakeStore().read(id);
+   return {meta:r.metadata,bytes:[...new Uint8Array(await r.blob.arrayBuffer())]};
+  },nativeId);
+  assert.equal(savedNativeInfo.meta.goal.text,'長いMP3の表現目標A');assert.equal(savedNativeInfo.meta.requestedStartMs,61000);assert.equal(savedNativeInfo.meta.requestedEndMs,63000);
+  assert.equal('referenceLeadMs' in savedNativeInfo.meta,false);assert.deepEqual(Buffer.from(savedNativeInfo.bytes),longGuideBytes);
+  // The saved recording can be opened in a different tab without a
+  // selected source or current take; listening is explicitly requested.
+  const nativeHistoryPage=await context.newPage();nativeHistoryPage.on('pageerror',e=>errors.push(e.message));
+  await nativeHistoryPage.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
+  await nativeHistoryPage.goto(origin+'/song-practice/prep.html');
+  await nativeHistoryPage.locator('#nativeMp3Setup > summary').click();await nativeHistoryPage.locator('#nativeHistoryPanel > summary').click();
+  await nativeHistoryPage.locator('#openNativeHistory').click();
+  const otherNativeRow=nativeHistoryPage.locator('#nativeHistoryRows li');await otherNativeRow.waitFor();assert.match(await otherNativeRow.textContent(),/表現目標A/);
+  assert.equal(await nativeHistoryPage.locator('#nativeMp3Ready').isVisible(),false);
+  await otherNativeRow.locator('[data-native-history-action="listen"]').click();
+  await nativeHistoryPage.waitForFunction(()=>document.querySelector('#nativeGuideHistoryStatus').textContent.includes('再生中'));
+  await nativeHistoryPage.locator('#stopNativeHistory').click();await noLease();await nativeHistoryPage.close();
+  assert.equal(await $('takeStatus').textContent(),priorStrict);
+  await $('nativeMp3Start').fill('60');assert.equal(await $('nativeGuideGoalDraft').inputValue(),'');assert.match(await $('nativeGuideResultGoal').textContent(),/表現目標A/);
   await $('clearNativeMp3').click();assert.equal(await $('nativeMp3Ready').isVisible(),false);
   assert.equal(await $('listenTake').isDisabled(),false);assert.match(await $('readyText').textContent(),/61〜62秒/);
   assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
   page.once('dialog',d=>d.accept());await $('clearNativeGuide').click();assert.equal(await $('nativeGuideResult').isVisible(),false);assert.equal(await $('takeStatus').textContent(),priorStrict);
+  assert.equal(await nativeRow.count(),1);page.once('dialog',d=>d.dismiss());await nativeRow.locator('[data-native-history-action="delete"]').click();assert.equal(await nativeRow.count(),1);
+  page.once('dialog',d=>d.accept());await nativeRow.locator('[data-native-history-action="delete"]').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeGuideHistoryStatus').textContent.includes('まだありません'));
+  assert.equal(await nativeRow.count(),0);assert.equal(await $('takeStatus').textContent(),priorStrict);
 
-  // Independent native history schema/backup, no UI connection yet.
+
+  // Independent native history schema/backup and capacity checks after UI deletion.
   // Use the actual captured mathematical WebM from the earlier UI trial,
   // and synthetic explicit reference-position metadata for storage tests.
   const nativeStoreReport=await page.evaluate(async bytes=>{
