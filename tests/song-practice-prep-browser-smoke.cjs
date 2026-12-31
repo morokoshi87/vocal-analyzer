@@ -18,6 +18,7 @@ const server=http.createServer((req,res)=>{
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
  else if(p==='/'||p==='/index.html'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(fs.readFileSync(path.join(root,'index.html')))}
  else if(p==='/release-version.json'){res.writeHead(200,{'Content-Type':'application/json'});res.end(fs.readFileSync(path.join(root,'release-version.json')))}
+ else if(p==='/song-practice/preview-version.json'){res.writeHead(200,{'Content-Type':'application/json'});res.end(fs.readFileSync(path.join(root,'song-practice/preview-version.json')))}
  else{res.writeHead(404);res.end()}
 });
 function wav(name,seconds,hz){
@@ -340,6 +341,36 @@ function wav(name,seconds,hz){
   await hideSongPage();await noLease();assert.equal(await $('stopTake').isDisabled(),true);
   assert.match(await $('takeStatus').textContent(),/画面を離れたため再生を止め/);
   assert.equal(await page.locator('#pitchChart [data-input-hz]').count(),points);
+  // A manual preview version check sends only a fixed manifest GET; no
+  // automatic update and no change to the current unsaved recording.
+  await $('previewUpdatePanel').locator('summary').click();
+  await $('checkPreviewVersion').click();
+  await page.waitForFunction(()=>document.querySelector('#previewUpdateStatus').textContent==='現在の画面は最新版です。');
+  assert.equal(await $('applyPreviewUpdate').isVisible(),false);
+  const manifestPattern='**/song-practice/preview-version.json?*';
+  let manifestPayload={version:'https://example.invalid/'},manifestRequests=0;
+  const manifestRoute=async r=>{
+   const req=r.request(),u=new URL(req.url());manifestRequests++;
+   assert.equal(req.method(),'GET');assert.deepEqual(Array.from(u.searchParams.keys()),['check']);
+   assert.match(u.searchParams.get('check'),/^\d+$/);assert.equal(req.postData(),null);assert.equal(req.headers().referer,undefined);
+   await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(manifestPayload)});
+  };
+  await page.route(manifestPattern,manifestRoute);
+  await $('checkPreviewVersion').click();
+  await page.waitForFunction(()=>document.querySelector('#previewUpdateStatus').textContent.includes('確認できませんでした'));
+  assert.equal(await $('applyPreviewUpdate').isVisible(),false);
+  manifestPayload={version:'20991231-2359-a',url:'https://example.invalid/'};
+  await $('checkPreviewVersion').click();await page.waitForFunction(()=>!document.querySelector('#checkPreviewVersion').disabled);
+  assert.equal(await $('applyPreviewUpdate').isVisible(),false);
+  manifestPayload={version:'20991231-2359-a'};
+  await $('checkPreviewVersion').click();await $('applyPreviewUpdate').waitFor({state:'visible'});
+  await $('listenTake').click();await page.waitForFunction(()=>document.querySelector('#takeStatus').textContent.includes('再生中'));
+  assert.equal(await $('checkPreviewVersion').isDisabled(),true);assert.equal(await $('applyPreviewUpdate').isDisabled(),true);
+  await $('stopTake').click();await noLease();
+  const oldUrl=page.url();page.once('dialog',d=>d.dismiss());await $('applyPreviewUpdate').click();
+  assert.equal(page.url(),oldUrl);assert.equal(await page.locator('#pitchChart [data-input-hz]').count(),points);
+  assert.equal(manifestRequests,3);await page.unroute(manifestPattern,manifestRoute);
+  await $('previewUpdatePanel').locator('summary').click();
   await page.evaluate(async()=>{await window.__songInputContext.close();window.__songMicDeny=true});
   await $('recordSong').click();await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.includes('許可が得られません'));
   assert.equal(await $('listenTake').isDisabled(),false);await noLease();
@@ -1354,12 +1385,23 @@ function wav(name,seconds,hz){
   assert.match(await stale.locator('#previewVersionNotice').textContent(),/版が合っていません/);
   assert.equal(await stale.locator('#recordSong').count(),0);assert.deepEqual(staleErrors,[]);
   assert.equal(await stale.locator('#previewReload').getAttribute('href').then(u=>new URL(u).origin),origin);
+  await stale.goto(origin+'/song-practice/prep.html');await stale.locator('#loadDemo').waitFor();
+  await stale.locator('#goToSavedTakes').click();await stale.locator('#openArchive').click();
+  await stale.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('件'));
+  const savedBefore=await stale.locator('#archiveRows > div').count();assert.ok(savedBefore>0);
+  await stale.route('**/song-practice/preview-version.json?*',r=>r.fulfill({status:200,contentType:'application/json',body:'{"version":"20991231-2359-a"}'}));
+  await stale.locator('#previewUpdatePanel summary').click();await stale.locator('#checkPreviewVersion').click();
+  await stale.locator('#applyPreviewUpdate').waitFor({state:'visible'});
+  stale.once('dialog',d=>d.accept());await Promise.all([stale.waitForURL(u=>u.pathname==='/song-practice/prep.html'&&u.searchParams.get('v')?.startsWith('20991231-2359-a-')),stale.locator('#applyPreviewUpdate').click()]);
+  await stale.locator('#goToSavedTakes').click();await stale.locator('#openArchive').click();
+  await stale.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('件'));
+  assert.equal(await stale.locator('#archiveRows > div').count(),savedBefore);assert.deepEqual(staleErrors,[]);
   await stale.close();
   await page.waitForFunction(()=>window.__captureTestContexts.every(c=>c.state==='closed'));
   const contexts=await page.evaluate(()=>({count:window.__captureTestContexts.length,unique:new Set(window.__captureTestContexts).size}));
   assert.ok(contexts.count>=3);assert.equal(contexts.count,contexts.unique);
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
-  console.log('PASS native song preparation UI: 320px, explicit local import/play, range validation, aligned pair, mixing, failed replacement, stop/clear, cross-tab native microphone/playback lease, old recording retained, zero storage/network');
+  console.log('PASS native song preparation UI: 320px, explicit local import/play, range validation, aligned pair, mixing, failed replacement, stop/clear, cross-tab native microphone/playback lease, old recording retained, no implicit storage or external network');
   await context.close();
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve))}
 })().catch(e=>{console.error(e);process.exitCode=1});
