@@ -11,7 +11,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});res.end(fs.readFileSync(path.join(root,p.slice(1))))}
@@ -248,7 +248,7 @@ function wav(name,seconds,hz){
   const head=Buffer.alloc(14),track=Buffer.from([0,0x90,60,100,0x8f,0x00,60,0,0,255,47,0]),chunk=Buffer.alloc(8);
   head.write('MThd');head.writeUInt32BE(6,4);head.writeUInt16BE(1,10);head.writeUInt16BE(480,12);
   chunk.write('MTrk');chunk.writeUInt32BE(track.length,4);
-  await $('referenceEditor').locator('details summary').click();
+  await $('midiEditor').locator(':scope > summary').click();
   assert.equal(await $('midiOffset').inputValue(),'32');
   await $('midiFile').setInputFiles({name:'math-reference.mid',mimeType:'audio/midi',buffer:Buffer.concat([head,chunk,track])});
   await $('readMidi').click();await page.waitForFunction(()=>document.querySelector('#midiStatus').textContent.includes('トラックを選んで'));
@@ -264,6 +264,28 @@ function wav(name,seconds,hz){
   await $('readMidi').click();await page.waitForFunction(()=>document.querySelector('#midiStatus').textContent.includes('確認できません'));
   assert.equal(await $('applyMidi').isDisabled(),true);
   assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
+  // User-selected timed text: clip origin, replace confirmation, order,
+  // and visible previous/current/next cue during a new local capture.
+  await $('phraseFileEditor').locator(':scope > summary').click();
+  assert.equal(await $('phraseOffset').inputValue(),'32');
+  await $('phraseFile').setInputFiles({name:'math-cues.lrc',mimeType:'text/plain',buffer:Buffer.from('[00:31.500]区間A\n[00:32.500]区間B\n[00:33.500]区間C')});
+  page.once('dialog',dialog=>dialog.dismiss());await $('importPhrases').click();
+  await page.waitForFunction(()=>document.querySelector('#phraseFileStatus').textContent.includes('中止'));
+  assert.match(await $('manualRows').textContent(),/数学単音の持続/);
+  page.once('dialog',dialog=>dialog.accept());await $('importPhrases').click();
+  await page.waitForFunction(()=>document.querySelector('#phraseFileStatus').textContent.includes('3フレーズ'));
+  assert.equal(await $('listenTake').isDisabled(),false);
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
+  assert.match(await $('phraseFileStatus').textContent(),/終了時刻がない/);
+  await $('recordSong').click();await page.waitForFunction(()=>document.querySelector('#currentPhrase').textContent==='フレーズ：区間A');
+  assert.equal(await $('nextPhrase').textContent(),'次：区間B');
+  await page.waitForFunction(()=>document.querySelector('#currentPhrase').textContent==='フレーズ：区間B');
+  assert.equal(await $('previousPhrase').textContent(),'前：区間A');assert.equal(await $('nextPhrase').textContent(),'次：区間C');
+  await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.includes('録音が終わりました'));await noLease();
+  await page.evaluate(async()=>window.__songInputContext.close());
+  await $('phraseFile').setInputFiles({name:'bad.lrc',mimeType:'text/plain',buffer:Buffer.from('no timestamps')});
+  await $('importPhrases').click();await page.waitForFunction(()=>document.querySelector('#phraseFileStatus').textContent.includes('時刻付き'));
+  assert.match(await $('manualRows').textContent(),/区間C/);assert.equal(await $('listenTake').isDisabled(),false);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);

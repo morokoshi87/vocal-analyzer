@@ -1,3 +1,4 @@
+import {readPhraseReference,clipPhraseReference,PHRASE_REFERENCE_LIMITS} from './phrase-reference.mjs';
 import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs';
 import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs';
 const $=id=>document.getElementById(id);
@@ -7,7 +8,7 @@ const svgNs='http://www.w3.org/2000/svg',svg=(name,attrs={})=>{
 const sec=ms=>(ms/1000).toString();
 const setText=(el,text)=>{if(el.textContent!==text)el.textContent=text};
 export function createManualView(){
- let model=null,cursor=null,trace=[],scope=null,plot=null,midiData=null,midiToken=0;
+ let model=null,cursor=null,trace=[],scope=null,plot=null,midiData=null,midiToken=0,phraseToken=0;
  const options=$('notePitch');
  for(let n=0;n<=127;n++){const o=document.createElement('option');o.value=String(n);o.textContent=noteName(n);options.append(o)}
  options.value='69';
@@ -63,19 +64,29 @@ export function createManualView(){
   if(!model.hasEntries){const li=document.createElement('li');li.textContent='まだ登録されていません。';list.append(li)}
  }
  let lastMs=null;
+ function phraseNeighbors(ms,phrase){
+  const rows=model.timeline.phrases;
+  const i=phrase?rows.findIndex(p=>p.id===phrase.id):-1;
+  const before=Number.isFinite(ms)?(i>=0?rows[i-1]:[...rows].reverse().find(p=>p.endMs<=ms)):null;
+  const after=Number.isFinite(ms)?(i>=0?rows[i+1]:rows.find(p=>p.startMs>ms)):null;
+  $('previousPhrase').hidden=!before;$('nextPhrase').hidden=!after;
+  if(before)setText($('previousPhrase'),'前：'+before.label);
+  if(after)setText($('nextPhrase'),'次：'+after.label);
+ }
  function position(ms){
   lastMs=ms;if(!model||!cursor)return;
-  if(!Number.isFinite(ms)){$('currentPhrase').textContent='再生すると登録したフレーズを表示します。';$('currentTarget').textContent='';cursor.setAttribute('visibility','hidden');return}
+  if(!Number.isFinite(ms)){phraseNeighbors(null,null);$('currentPhrase').textContent='再生すると登録したフレーズを表示します。';$('currentTarget').textContent='';cursor.setAttribute('visibility','hidden');return}
   const start=scope?.clipStartMs??0,end=scope?.clipEndMs??model.timeline.durationMs;
   const x=32+258*Math.min(1,Math.max(0,(ms-start)/(end-start)));
   cursor.setAttribute('x1',x);cursor.setAttribute('x2',x);cursor.setAttribute('visibility',ms>=start&&ms<=end?'visible':'hidden');
-  const {phrase,target}=model.at(ms);
+  const {phrase,target}=model.at(ms);phraseNeighbors(ms,phrase);
   setText($('currentPhrase'),phrase?'フレーズ：'+phrase.label:'登録したフレーズなし');
   setText($('currentTarget'),MANUAL_PARTS.find(p=>p.id===model.selected).label+'：'+(target.status==='note'?noteName(target.event.midi):target.status==='rest'?'休符':'見本なし・不明'));
  }
  function refresh(){trace=[];scope=null;draw();rows();position(lastMs)}
  function reset(durationMs,populate=null,midiOffsetMs=0){
   trace=[];scope=null;plot=null;model=durationMs?createManualTimeline(durationMs):null;$('referenceSection').hidden=!model;lastMs=null;
+  phraseToken++;$('phraseFile').value='';$('phraseOffset').value=sec(midiOffsetMs);$('phraseFileStatus').textContent='';$('phraseFileEditor').open=false;
   midiToken++;midiData=null;$('midiFile').value='';$('midiLane').replaceChildren();$('midiLane').disabled=$('applyMidi').disabled=true;$('midiStatus').textContent='';$('midiOffset').value=sec(midiOffsetMs);$('midiPart').value='lead';
   $('targetPart').value=$('editPart').value='lead';$('manualStatus').textContent='';
   $('referenceEditor').open=false;$('eventKind').value='note';$('pitchLabel').hidden=false;options.value='69';
@@ -118,6 +129,25 @@ export function createManualView(){
    if(model.timeline.parts.find(p=>p.id===part)?.events.length&&!window.confirm('このパートの登録済みの音符を置き換えますか？'))return;
    model.replacePartEvents(part,events);refresh();$('midiStatus').textContent=events.length+'音を登録しました。曲の位置・音の高さを確認してください。';
   }catch(e){$('midiStatus').textContent=e.message}
+ };
+ $('phraseFile').onchange=()=>{phraseToken++;$('phraseFileStatus').textContent='選んだファイルを取り込めます。'};
+ $('importPhrases').onclick=async()=>{
+  if(!model)return;
+  const token=++phraseToken,file=$('phraseFile').files[0],chosenModel=model,raw=$('phraseOffset').value.trim();
+  const kind=file?.name.split('.').pop().toLowerCase();
+  if(!file||file.size<1||file.size>PHRASE_REFERENCE_LIMITS.fileBytes||!['lrc','srt'].includes(kind)){$('phraseFileStatus').textContent='128KiB以内のLRCまたはSRTを選んでください。';return}
+  if(!/^(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/.test(raw)){$('phraseFileStatus').textContent='開始秒は小数第3位まで入力してください。';return}
+  const current=model.timeline;
+  $('phraseFileStatus').textContent='時刻を確認しています。';
+  try{
+   const bytes=await file.arrayBuffer();if(token!==phraseToken||chosenModel!==model)return;
+   if($('referenceEditor').inert||current!==model.timeline){$('phraseFileStatus').textContent='練習中のため、取り込みを保留しました。';return}
+   if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==file.size)throw TypeError('ファイルの読み込みに失敗しました。');
+   const data=readPhraseReference(bytes,kind),{phrases,indefinite}=clipPhraseReference(data,Math.round(Number(raw)*1000),current.durationMs);
+   if(current.phrases.length&&!window.confirm('登録済みのフレーズを置き換えますか？')){$('phraseFileStatus').textContent='置き換えを中止しました。';return}
+   model.replacePhrases(phrases);refresh();
+   $('phraseFileStatus').textContent=phrases.length+'フレーズを登録しました。'+(kind==='lrc'?' LRCは表示用時刻です。歌唱終了は判定しません。':'')+(indefinite?' 最後の行は終了時刻がないため選んだ範囲の末尾まで表示します。':'');
+  }catch(e){if(token===phraseToken)$('phraseFileStatus').textContent=e instanceof TypeError?e.message:'フレーズを読み込めませんでした。'}
  };
  $('targetPart').onchange=()=>{if(model){model.select($('targetPart').value);setTrace();}};
  $('eventKind').onchange=()=>{$('pitchLabel').hidden=$('eventKind').value!=='note'};

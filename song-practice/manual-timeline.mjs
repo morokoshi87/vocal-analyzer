@@ -55,11 +55,17 @@ export function createManualTimeline(durationMs){
   if(timeline.phrases.some(p=>intervalValue.startMs<p.endMs&&intervalValue.endMs>p.startMs))throw TypeError('フレーズの区間が重なっています。');
   timeline=createSongTimeline({...timeline,phrases:[...timeline.phrases,{...intervalValue,label,id:'phrase-'+(++phraseCounter)}]});
  }
+ function replacePhrases(phrases){
+  if(!Array.isArray(phrases)||!phrases.length||phrases.length>100||phrases.some(p=>!p||!Number.isSafeInteger(p.startMs)||!Number.isSafeInteger(p.endMs)||typeof p.label!=='string'||!p.label.trim()||p.label.length>120))throw TypeError('取り込むフレーズを確認してください。');
+  const rows=phrases.map((p,i)=>({...p,id:'phrase-'+(phraseCounter+i+1)}));
+  const updated=createSongTimeline({...timeline,phrases:rows});
+  phraseCounter+=rows.length;timeline=updated;
+ }
  function removePhrase(id){
   if(!timeline.phrases.some(p=>p.id===id))return false;
   timeline=createSongTimeline({...timeline,phrases:timeline.phrases.filter(p=>p.id!==id)});return true;
  }
- return Object.freeze({select,addEvent,replacePartEvents,removeEvent,addPhrase,removePhrase,get timeline(){return timeline},get selected(){return selected},
+ return Object.freeze({select,addEvent,replacePartEvents,removeEvent,addPhrase,replacePhrases,removePhrase,get timeline(){return timeline},get selected(){return selected},
   get hasEntries(){return timeline.phrases.length>0||timeline.parts.some(p=>p.events.length>0)},
   at(ms){return {phrase:phraseAt(timeline,ms),target:selectedTarget(timeline,selected,ms)}}});
 }
