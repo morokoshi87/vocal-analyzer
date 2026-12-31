@@ -1,10 +1,11 @@
 import {createLocalSongAssets} from './local-assets.mjs';
 import {createSongTransport} from './transport.mjs';
+import {acquireAudioLease} from './audio-lease.mjs';
 
 const $=id=>document.getElementById(id);
 const ids=['mixFile','accompanimentFile','vocalFile','sourceMode','commonOrigin'];
 const labels={mix:'音源',accompaniment:'伴奏',vocal:'歌声'};
-let context=null,assets=null,transport=null,playToken=0,starting=false,playing=false,frame=0,closing=false;
+let context=null,assets=null,transport=null,playToken=0,starting=false,playing=false,frame=0,closing=false,playLease=null;
 function readRequest(){
  const mode=$('sourceMode').value,files={};
  if(mode==='mix'){if($('mixFile').files[0])files.mix=$('mixFile').files[0]}
@@ -35,8 +36,9 @@ function updateMode(){
  const mix=$('sourceMode').value==='mix';
  $('mixedFields').hidden=!mix;$('separateFields').hidden=mix;
 }
+function releasePlayLease(){playLease?.release();playLease=null}
 function stopPlayback(message='再生を止めました。'){
- playToken++;starting=false;playing=false;transport?.stop();
+ playToken++;starting=false;playing=false;transport?.stop();releasePlayLease();
  if(frame)cancelAnimationFrame(frame);frame=0;
  $('position').textContent='停止中';$('playStatus').textContent=message;controls();
 }
@@ -48,7 +50,7 @@ function renderLoaded(){
  }
  const durationMs=Math.floor(snapshot.durationMs);
  $('readyText').textContent=snapshot.tracks.length+'つの音源を準備しました。共通の再生範囲：'+(durationMs/1000).toFixed(3)+'秒。';
- transport=createSongTransport(context,snapshot.tracks.map(t=>({id:t.id,buffer:t.buffer,volume:1})));
+ transport=createSongTransport(context,snapshot.tracks.map(t=>({id:t.id,buffer:t.buffer,volume:1})),{onPlaybackEnd:()=>{if(!starting){playing=false;releasePlayLease();if(frame)cancelAnimationFrame(frame);frame=0;$('position').textContent='再生終了';$('playStatus').textContent='この範囲の再生が終わりました。';controls()}}});
  for(const track of snapshot.tracks){
   const row=document.createElement('div'),name=document.createElement('p'),label=document.createElement('label'),input=document.createElement('input'),value=document.createElement('span');
   name.textContent=labels[track.id]+'：'+track.name+'（'+(track.durationMs/1000).toFixed(3)+'秒）';
@@ -92,7 +94,7 @@ function tick(token){
  if(token!==playToken||!playing)return;
  const p=transport.position();
  if(p.status==='ended'||p.status==='stopped'){
-  playing=false;frame=0;$('position').textContent='再生終了';$('playStatus').textContent='この範囲の再生が終わりました。';controls();return;
+  playing=false;frame=0;releasePlayLease();$('position').textContent='再生終了';$('playStatus').textContent='この範囲の再生が終わりました。';controls();return;
  }
  if(p.status==='playing')$('position').textContent=(p.songMs/1000).toFixed(2)+'秒'+(p.pass?' / '+(p.pass+1)+'回目':'');
  frame=requestAnimationFrame(()=>tick(token));
@@ -108,13 +110,21 @@ $('play').onclick=async()=>{
  try{selected=range()}catch(e){$('playStatus').textContent=e.message;return}
  const token=++playToken,wasPlaying=playing;starting=true;controls();
  try{
+  if(!playLease){
+   const lease=await acquireAudioLease(navigator.locks);
+   if(token!==playToken||closing){lease.release?.();return}
+   if(lease.status!=='acquired'){
+    const e=Error(lease.status==='busy'?'別のタブでVocal Analyzerを録音・再生中です。そちらを止めてください。':'このブラウザでは別タブの録音・再生との重複を防げないため、試作版の再生を保留します。');e.audioLease=true;throw e;
+   }
+   playLease=lease;
+  }
   if(context.state!=='running')await waitResume(context);
   if(token!==playToken||closing)return;
   if(context.state!=='running')throw Error('音声を再生できませんでした。');
   transport.start(selected);playing=true;$('playStatus').textContent='再生中。いつでも止められます。';
   if(frame)cancelAnimationFrame(frame);tick(token);
  }catch(e){
-  if(token===playToken){playing=wasPlaying;$('playStatus').textContent='再生を開始できませんでした。音量・出力設定を確認してください。';if(playing)tick(token)}
+  if(token===playToken){playing=wasPlaying;if(!playing)releasePlayLease();$('playStatus').textContent=e.audioLease?e.message:'再生を開始できませんでした。音量・出力設定を確認してください。';if(playing)tick(token)}
  }finally{if(token===playToken){starting=false;controls()}}
 };
 $('stop').onclick=()=>stopPlayback();

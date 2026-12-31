@@ -4,11 +4,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {chromium}=require('playwright-core');
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});res.end(fs.readFileSync(path.join(root,p.slice(1))))}
- else if(p==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<title>Base placeholder</title>')}
+ else if(p==='/'||p==='/index.html'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(fs.readFileSync(path.join(root,'index.html')))}
+ else if(p==='/release-version.json'){res.writeHead(200,{'Content-Type':'application/json'});res.end(fs.readFileSync(path.join(root,'release-version.json')))}
  else{res.writeHead(404);res.end()}
 });
 function wav(name,seconds,hz){
@@ -74,11 +75,60 @@ function wav(name,seconds,hz){
   await $('load').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('読み込めません'));
   assert.match(await $('tracks').textContent(),/fixture-accomp/);assert.equal(await page.locator('input[data-track-id="vocal"]').inputValue(),'0');
   assert.equal((await events()).starts,3);
+  // A second page runs the actual basic-practice recording handler. Use
+  // a local mathematical MediaStream, not a real microphone.
+  const base=await context.newPage();
+  base.on('pageerror',e=>errors.push(e.message));
+  await base.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
+  await base.addInitScript(()=>{
+   window.__micCalls=0;window.__micDenied=false;
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
+    window.__micCalls++;
+    if(window.__micDenied)throw new DOMException('fixture denied','NotAllowedError');
+    if(window.__syntheticContext)await window.__syntheticContext.close();
+    const ac=new AudioContext(),osc=ac.createOscillator(),gain=ac.createGain(),dest=ac.createMediaStreamDestination();
+    osc.frequency.value=220;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);osc.start();await ac.resume();
+    window.__syntheticContext=ac;return dest.stream;
+   }});
+  });
+  await base.goto(origin+'/');
+  const noLease=()=>page.waitForFunction(async()=>!(await navigator.locks.query()).held.some(l=>l.name==='vocal-analyzer-audio-v1'));
+  // Preview playing blocks basic capture before requesting a microphone.
+  await $('play').click();await page.waitForFunction(()=>window.__audioEvents.starts===5);
+  await base.locator('#quickStart').click();await base.waitForFunction(()=>document.getElementById('quickStatus').textContent.includes('別のタブ'));
+  assert.equal(await base.evaluate(()=>window.__micCalls),0);
+  await $('stop').click();await noLease();
+  // Basic capture owns the same lock. Preview cannot play until capture
+  // stops; a blocked request is never queued to auto-start afterward.
+  await base.locator('#quickStart').click();await base.waitForFunction(()=>running);
+  assert.equal(await base.evaluate(()=>window.__micCalls),1);
+  await $('play').click();await page.waitForFunction(()=>document.getElementById('playStatus').textContent.includes('別のタブ'));
+  assert.equal((await events()).starts,5);
+  await base.waitForTimeout(250);await base.locator('#quickStop').click();
+  await base.waitForFunction(()=>!running&&recordedBlob&&rec===null);await noLease();
+  assert.equal((await events()).starts,5); // no auto-retry
+  const old=await base.evaluate(()=>{window.__oldRecording=recordedBlob;return sessionId});
+  await $('play').click();await page.waitForFunction(()=>window.__audioEvents.starts===7);
+  await base.locator('#quickStart').click();await base.waitForFunction(()=>document.getElementById('quickStatus').textContent.includes('別のタブ'));
+  assert.equal(await base.evaluate(()=>recordedBlob===window.__oldRecording),true);
+  assert.equal(await base.evaluate(()=>sessionId),old);
+  assert.equal(await base.evaluate(()=>window.__micCalls),1);
+  await $('stop').click();await noLease();
+  await base.evaluate(()=>window.__micDenied=true);await base.locator('#quickStart').click();
+  await base.waitForFunction(()=>window.__micCalls===2&&!document.getElementById('start').disabled);await noLease();
+  assert.equal(await base.evaluate(()=>recordedBlob===window.__oldRecording),true);
+  // Natural ending must return the lease even when the preview is on
+  // another tab; a later basic acquisition can proceed.
+  await $('loop').uncheck();await $('rangeStart').fill('0');await $('rangeEnd').fill('0.2');await $('play').click();
+  await page.waitForFunction(()=>window.__audioEvents.starts===9);await noLease();
+  await base.evaluate(()=>window.__micDenied=false);await base.locator('#quickStart').click();await base.waitForFunction(()=>running);
+  await base.locator('#quickStop').click();await base.waitForFunction(()=>!running&&rec===null);await noLease();
+  await base.evaluate(()=>window.__syntheticContext?.close());await base.close();
   await $('clear').click();await visible('controls',false);assert.match(await $('readyText').textContent(),/ありません/);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
-  console.log('PASS native song preparation UI: 320px, explicit local import/play, range validation, aligned pair, mixing, failed replacement, stop/clear, zero storage/network');
+  console.log('PASS native song preparation UI: 320px, explicit local import/play, range validation, aligned pair, mixing, failed replacement, stop/clear, cross-tab native microphone/playback lease, old recording retained, zero storage/network');
   await context.close();
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve))}
 })().catch(e=>{console.error(e);process.exitCode=1});

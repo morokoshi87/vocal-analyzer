@@ -69,6 +69,7 @@
   "tests/release-version.test.cjs",
   "tests/replay.test.cjs",
   "tests/reviewed-shape-evaluator.test.cjs",
+  "tests/song-practice-audio-lease.test.cjs",
   "tests/song-practice-local-assets.test.cjs",
   "tests/song-practice-timeline.test.cjs",
   "tests/song-practice-transport.test.cjs",

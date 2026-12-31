@@ -8,10 +8,10 @@ const validVolume=value=>finite(value)&&value>=0&&value<=1;
 // padding, alignment, separation, decoding, recording, or microphone access.
 // A fixed mix attenuation protects against clipping when several normalized
 // PCM tracks are audible; relative per-track gain remains 0..1.
-export function createSongTransport(context,tracks,{leadSec=.05}={}){
+export function createSongTransport(context,tracks,{leadSec=.05,onPlaybackEnd=()=>{}}={}){
  if(!context||!finite(context.currentTime)||typeof context.createBufferSource!=='function'||
     typeof context.createGain!=='function'||!Array.isArray(tracks)||!tracks.length||
-    tracks.length>16||!finite(leadSec)||leadSec<0||leadSec>1)fail('Invalid transport');
+    tracks.length>16||typeof onPlaybackEnd!=='function'||!finite(leadSec)||leadSec<0||leadSec>1)fail('Invalid transport');
  const byId=new Map();
  for(const t of tracks){
   if(!t||typeof t.id!=='string'||!t.id.trim()||byId.has(t.id)||!t.buffer||
@@ -51,7 +51,7 @@ export function createSongTransport(context,tracks,{leadSec=.05}={}){
     source.loop=loop;source.loopStart=clipStartMs/1000;source.loopEnd=clipEndMs/1000;
     gain.gain.setValueAtTime(t.volume,context.currentTime);
     source.connect(gain);gain.connect(g.master);
-    source.onended=()=>{if(--g.remaining===0)release(g)};
+    source.onended=()=>{if(--g.remaining===0){release(g);if(current===g&&g.stopAt===null)onPlaybackEnd(g.anchor)}};
    }
    // Both (or all) sources use the exact same audio clock and song offset.
    if(context.currentTime>contextStartSec)fail('Playback scheduling deadline missed');
