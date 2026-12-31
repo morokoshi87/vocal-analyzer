@@ -278,5 +278,8 @@ const assert=require('node:assert/strict');
  assert.equal(validateTakeMetadata({...takeMeta,favorite:false}).favorite,false);
  assert.throws(()=>validateTakeMetadata({...takeMeta,favorite:'true'}));
  assert.equal(readTakeBackup(encodeTakeBackup({...takeMeta,favorite:true},backupPCM)).metadata.favorite,true);
+ assert(!sameTakeReference({...takeRef,captureMethod:'mediarecorder-approx-v1'},{...takeRef}));
+ assert(!sameTakeReference({...takeRef,captureMethod:'mediarecorder-approx-v1'},{...takeRef,captureMethod:'mediarecorder-approx-v1'}));
+ assert(!takeMatchesView({...takeRef,captureMethod:'mediarecorder-approx-v1'},{timeline:takeRef.timeline,part:takeRef.part,scope:takeRef.range}));
  console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
 })().catch(e=>{console.error(e);process.exitCode=1});

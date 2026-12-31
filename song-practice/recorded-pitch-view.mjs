@@ -1,4 +1,4 @@
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1650-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1700-a';
 const ns='http://www.w3.org/2000/svg';
 function node(name,attrs={},text){
  const el=document.createElementNS(ns,name);
@@ -8,7 +8,7 @@ function node(name,attrs={},text){
 export function renderRecordedPitch(chart,result,take,previous=null){
  chart.replaceChildren();delete chart.dataset.detected;delete chart.dataset.total;delete chart.dataset.previousDetected;if(!result)return;
  const {rows,durationMs,hopMs}=result,left=32,right=290,top=10,bottom=145;
- const target=take.timeline.parts.find(p=>p.id===take.part);
+ const target=take.captureMethod==='mediarecorder-approx-v1'?null:take.timeline.parts.find(p=>p.id===take.part);
  const from=take.range.clipStartMs,to=take.range.clipEndMs;
  const notes=(target?.events??[]).filter(e=>e.kind==='note'&&e.endMs>from&&e.startMs<to);
  const valid=rows.filter(p=>p.reason==='detected'),previousValid=previous?.rows.filter(p=>p.reason==='detected')??[];
