@@ -189,5 +189,17 @@ const assert=require('node:assert/strict');
  assert.deepEqual(shiftTraceForDisplay(original,300,range),[{ms:400,hz:220,midi:57},{ms:800,hz:221,midi:57.08}]);
  assert.equal(original[0].ms,100);assert.deepEqual(shiftTraceForDisplay(original,0,range),original);
  assert.throws(()=>shiftTraceForDisplay(original,2500,range));
+ const {serializeReference,readReferenceBackup,referenceBackupMatches}=await import('../song-practice/reference-backup.mjs');
+ const backupCtx={kind:'external',offsetMs:32000,durationMs:2000},backupText=serializeReference({...backupCtx,timeline:phraseEdit.timeline,selectedPart:'upper'});
+ const rBackup=readReferenceBackup(bytes(backupText));assert(referenceBackupMatches(rBackup,backupCtx));
+ assert(!referenceBackupMatches(rBackup,{...backupCtx,offsetMs:32001}));assert(!referenceBackupMatches(rBackup,{...backupCtx,kind:'local',offsetMs:0}));
+ const dest=createManualTimeline(2000);dest.addEvent({partId:'lower',start:'0',end:'1',kind:'note',midi:'48'});dest.restoreReference(rBackup.timeline,rBackup.selectedPart);
+ assert.equal(dest.selected,'upper');assert.equal(dest.timeline.parts[0].events[0].midi,57);assert.equal(dest.timeline.parts[2].events.length,0);assert.equal(dest.at(1000).phrase.label,'区間B');
+ const restored=dest.timeline;assert.throws(()=>dest.restoreReference({...rBackup.timeline,durationMs:1000},'upper'));assert.equal(dest.timeline,restored);
+ const rawBackup=JSON.parse(backupText);
+ for(const alter of [x=>x.schema='bad',x=>x.offsetMs=-1,x=>x.parts[0].events[0].midi=128,x=>x.parts[0].events[0].endMs=2001,x=>x.parts.push(x.parts[0]),x=>x.phrases[0].label=' ',x=>x.recording='unexpected']){
+  const bad=structuredClone(rawBackup);alter(bad);assert.throws(()=>readReferenceBackup(bytes(JSON.stringify(bad))));
+ }
+ assert.equal(Object.hasOwn(rawBackup,'recording'),false);assert.equal(Object.hasOwn(rawBackup,'audio'),false);
  console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,6 +1,6 @@
 // Explicitly entered reference targets only; no assumptions about the audio.
 // The first preview uses fixed part identities, and no persisted song data.
-import {createSongTimeline,phraseAt,selectedTarget} from './timeline.mjs?v=20261231-1408-a';
+import {createSongTimeline,phraseAt,selectedTarget} from './timeline.mjs?v=20261231-1412-a';
 export const MANUAL_PARTS=Object.freeze([
  Object.freeze({id:'lead',label:'主旋律',color:'#7dd3fc'}),
  Object.freeze({id:'upper',label:'上ハモ',color:'#fda4af'}),
@@ -61,11 +61,17 @@ export function createManualTimeline(durationMs){
   const updated=createSongTimeline({...timeline,phrases:rows});
   phraseCounter+=rows.length;timeline=updated;
  }
+ function restoreReference(restored,partId){
+  if(!restored||restored.durationMs!==durationMs||!MANUAL_PARTS.some(p=>p.id===partId))throw TypeError('見本と練習範囲を確認してください。');
+  const rows=restored.phrases.map((p,i)=>({...p,id:'phrase-'+(phraseCounter+i+1)}));
+  const updated=createSongTimeline({durationMs,parts:restored.parts,phrases:rows});
+  phraseCounter+=rows.length;timeline=updated;selected=partId;
+ }
  function removePhrase(id){
   if(!timeline.phrases.some(p=>p.id===id))return false;
   timeline=createSongTimeline({...timeline,phrases:timeline.phrases.filter(p=>p.id!==id)});return true;
  }
- return Object.freeze({select,addEvent,replacePartEvents,removeEvent,addPhrase,replacePhrases,removePhrase,get timeline(){return timeline},get selected(){return selected},
+ return Object.freeze({select,addEvent,replacePartEvents,removeEvent,addPhrase,replacePhrases,removePhrase,restoreReference,get timeline(){return timeline},get selected(){return selected},
   get hasEntries(){return timeline.phrases.length>0||timeline.parts.some(p=>p.events.length>0)},
   at(ms){return {phrase:phraseAt(timeline,ms),target:selectedTarget(timeline,selected,ms)}}});
 }

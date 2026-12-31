@@ -1,14 +1,14 @@
-import {createLocalSongAssets} from './local-assets.mjs?v=20261231-1408-a';
-import {createSongTransport} from './transport.mjs?v=20261231-1408-a';
-import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1408-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-1408-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-1408-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1408-a';
-import {createManualView} from './manual-view.mjs?v=20261231-1408-a';
-import {sameTakeReference,takeMatchesView} from './take-reference.mjs?v=20261231-1408-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-1408-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20261231-1412-a';
+import {createSongTransport} from './transport.mjs?v=20261231-1412-a';
+import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1412-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-1412-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-1412-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1412-a';
+import {createManualView} from './manual-view.mjs?v=20261231-1412-a';
+import {sameTakeReference,takeMatchesView} from './take-reference.mjs?v=20261231-1412-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-1412-a';
 
-const PREVIEW_SCHEMA='20261231-1408-a';
+const PREVIEW_SCHEMA='20261231-1412-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -22,7 +22,7 @@ function boot(){
 const $=id=>document.getElementById(id);
 const ids=['mixFile','accompanimentFile','vocalFile','sourceMode','commonOrigin'];
 const labels={mix:'音源',accompaniment:'伴奏',vocal:'歌声'};
-const reference=createManualView({onChanged:()=>updateTakeControls()});
+const reference=createManualView({onChanged:()=>updateTakeControls(),backupContext:()=>({kind:externalOffsetMs!==null?'external':demoActive?'demo':'local',offsetMs:externalOffsetMs??0,durationMs:preparedDurationMs})});
 let demoActive=false,context=null,assets=null,transport=null,playToken=0,starting=false,playing=false,frame=0,closing=false,playLease=null;
 let preparedDurationMs=0,externalOffsetMs=null,recorder=null,take=null,previousTake=null,reviewTransport=null,reviewing=false,pendingTake=null,visualOffset=0;
 function readRequest(){

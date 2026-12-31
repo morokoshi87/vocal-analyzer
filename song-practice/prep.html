@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20261231-1408-a">
+<html lang="ja" data-preview-schema="20261231-1412-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 <style>
 :root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#tracks p,#manualStatus,#currentPhrase,#manualRows{overflow-wrap:anywhere}#pitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20261231-1408-a"></script>
+<script type="module" src="prep.mjs?v=20261231-1412-a"></script>
 </head>
 <body>
 <header><h1>楽曲練習：音源準備</h1><p class="muted">試作版。見本音と歌唱中の入力音程を確認できます。精密比較・保存はまだできません。</p></header>
@@ -84,6 +84,13 @@
 <div id="compareTakePanel" hidden><label><input id="compareTake" type="checkbox" disabled> 前回の音程も表示（薄紫の丸）</label><p id="compareNotice" class="muted"></p></div>
 </section>
 <details id="referenceEditor"><summary>見本を追加・編集する</summary>
+<details id="backupReferenceEditor"><summary>見本を自分の端末に保存・読み込む</summary>
+<p class="muted">登録した音符・フレーズ・選択パート・練習時間の情報だけをJSONファイルで保存します。音源や録音は含めません。ファイルを他端末で読み込む場合は、同じ曲・同じ練習区間を先に用意してください。</p>
+<button id="saveReferenceBackup">見本ファイルを保存</button>
+<label>見本ファイル<input id="referenceBackupFile" type="file" accept=".json,application/json"></label>
+<button id="restoreReferenceBackup">見本を読み込む</button>
+<p id="referenceBackupStatus" role="status"></p>
+</details>
 <details id="midiEditor"><summary>自分のMIDIファイルから音符を取り込む（任意）</summary>
 <p class="muted">利用可能なMIDIファイルを自分で選択します。曲の取得や自動採譜ではありません。単音ずつのトラックを1パートに取り込みます。音源との時刻合わせ・正確性は自分で確認してください。</p>
 <label>MIDIファイル<input id="midiFile" type="file" accept=".mid,.midi,audio/midi,audio/x-midi"></label>
