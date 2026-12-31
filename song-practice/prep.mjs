@@ -1,27 +1,27 @@
-import {createLocalSongAssets} from './local-assets.mjs?v=20261231-1715-a';
-import {createSongTransport} from './transport.mjs?v=20261231-1715-a';
-import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20261231-1715-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-1715-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-1715-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1715-a';
-import {createManualView} from './manual-view.mjs?v=20261231-1715-a';
-import {sameTakeReference,takeMatchesView,isGuideTake} from './take-reference.mjs?v=20261231-1715-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-1715-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20261231-1730-a';
+import {createSongTransport} from './transport.mjs?v=20261231-1730-a';
+import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20261231-1730-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-1730-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-1730-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1730-a';
+import {createManualView} from './manual-view.mjs?v=20261231-1730-a';
+import {sameTakeReference,takeMatchesView,isGuideTake} from './take-reference.mjs?v=20261231-1730-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-1730-a';
 
-import {encodeTakeWave} from './take-wave.mjs?v=20261231-1715-a';
+import {encodeTakeWave} from './take-wave.mjs?v=20261231-1730-a';
 
-import {serializeReference,readReferenceBackup,referenceBackupMatches} from './reference-backup.mjs?v=20261231-1715-a';
-import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20261231-1715-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches} from './reference-backup.mjs?v=20261231-1730-a';
+import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20261231-1730-a';
 
-import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20261231-1715-a';
+import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20261231-1730-a';
 
-import {recordedClip,clipAround} from './recorded-clip.mjs?v=20261231-1715-a';
+import {recordedClip,clipAround} from './recorded-clip.mjs?v=20261231-1730-a';
 
-import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20261231-1715-a';
+import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20261231-1730-a';
 
-import {encodeTakeBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20261231-1715-a';
+import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20261231-1730-a';
 
-const PREVIEW_SCHEMA='20261231-1715-a';
+const PREVIEW_SCHEMA='20261231-1730-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -424,7 +424,7 @@ function startPitchJob({pcm,sampleRate,kind,status,valid,onResult}){
  cancelPitchJob();
  let worker=null;
  try{
-  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20261231-1715-a',import.meta.url),{type:'module'});
+  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20261231-1730-a',import.meta.url),{type:'module'});
   const j={worker,kind,status,timer:null};pitchJob=j;
   function fail(){if(pitchJob!==j)return;cancelPitchJob(false);if(!closing&&valid()){status.textContent='解析できませんでした。録音は残っています。';updateTakeControls()}}
   j.timer=setTimeout(fail,30000);
@@ -596,7 +596,7 @@ async function renderArchive(){
   p.textContent=(row.favorite===true?'★ ベスト候補｜':'')+(row.schema===GUIDE_TAKE_SCHEMA?'同時再生試用｜':'')+row.label+'｜'+partLabel(row.part)+'・'+((row.offsetMs+row.startMs)/1000).toFixed(2)+'〜'+((row.offsetMs+row.endMs)/1000).toFixed(2)+'秒｜'+new Date(row.recordedAt).toLocaleString('ja-JP');
   box.dataset.archiveId=row.id;box.dataset.favorite=String(row.favorite===true);box.append(p);
   for(const [action,title] of [['listen','聞く'],['favorite',row.favorite===true?'ベスト候補を外す':'ベスト候補にする'],['analyze','音程を調べる'],['resume','この区間を練習する'],['download','WAV保存'],['backup','バックアップ保存'],['remove','削除']]){
-   const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=action==='download'&&row.schema===GUIDE_TAKE_SCHEMA?'WebM保存':title;b.dataset.archiveAction=action;if(action==='backup'&&row.schema===GUIDE_TAKE_SCHEMA)b.hidden=true;if(action==='favorite')b.setAttribute('aria-pressed',String(row.favorite===true));b.onclick=()=>archiveAction(row,action);box.append(b);
+   const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=action==='download'&&row.schema===GUIDE_TAKE_SCHEMA?'WebM保存':title;b.dataset.archiveAction=action;if(action==='favorite')b.setAttribute('aria-pressed',String(row.favorite===true));b.onclick=()=>archiveAction(row,action);box.append(b);
   }
   root.append(box);
  }
@@ -657,8 +657,8 @@ async function archiveAction(row,action){
    $('referenceHeading').scrollIntoView({block:'start'});return;
   }
   if(action==='backup'){
-   if(saved.metadata.schema===GUIDE_TAKE_SCHEMA){$('archiveListStatus').textContent='試用録音のバックアップにはまだ対応していません。WebMファイルで保存してください。';return}
-   downloadBytes(encodeTakeBackup(saved.metadata,saved.pcm),'application/octet-stream','vocal-analyzer-take.vatake');
+   const bytes=saved.metadata.schema===GUIDE_TAKE_SCHEMA?await encodeGuideBackup(saved.metadata,saved.channels,saved.blob):encodeTakeBackup(saved.metadata,saved.pcm);
+   if(closing)return;downloadBytes(bytes,'application/octet-stream','vocal-analyzer-take.vatake');
    $('archiveListStatus').textContent='選んだ録音のバックアップのダウンロードを開始しました。';return;
   }
   if(action==='download'){
@@ -682,7 +682,7 @@ $('restoreTakeBackup').onclick=()=>{
   const bytes=await file.arrayBuffer();if(closing)return;
   if(bytes.byteLength!==file.size)throw TypeError('ファイルを読み取れません。');
   const saved=readTakeBackup(bytes);
-  try{await store().save(saved.metadata,saved.pcm)}
+  try{if(saved.metadata.schema===GUIDE_TAKE_SCHEMA)await store().saveGuide(saved.metadata,{channels:saved.channels,blob:saved.blob});else await store().save(saved.metadata,saved.pcm)}
   catch(e){if(e?.name==='ConstraintError'){$('takeBackupStatus').textContent='同じ録音がすでに保存されています。上書きしません。';return}throw e}
   if(closing)return;
   $('takeBackupFile').value='';$('takeBackupStatus').textContent='選んだ録音をこの端末の履歴に読み込みました。';

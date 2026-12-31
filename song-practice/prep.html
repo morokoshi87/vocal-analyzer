@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20261231-1715-a">
+<html lang="ja" data-preview-schema="20261231-1730-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 <style>
 [hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20261231-1715-a"></script>
+<script type="module" src="prep.mjs?v=20261231-1730-a"></script>
 </head>
 <body>
 <header><h1>楽曲練習（試作版）</h1><p>1. 音源または曲の区間を用意<br>2. 練習する範囲・パートを選ぶ<br>3. 録音して、聞き直す</p><p class="muted">見本の登録は任意です。録音は端末内に保存できます。精密比較・採点はまだできません。</p></header>
@@ -167,10 +167,10 @@
 </section>
 <section aria-labelledby="archiveHeading">
 <h2 id="archiveHeading">保存した録音</h2>
-<p class="muted">録音とその時の見本・区間をこのブラウザだけに保存します（12件まで）。削除するまでは残りますが、ブラウザのデータ消去や容量整理で消えることがあります。大事な録音はWAVでも保存してください。外部プレイヤーの練習は、保存した区間と見本を再開できます。端末内音源は同じ音源を先に用意してください。</p>
+<p class="muted">録音とその時の見本・区間をこのブラウザだけに保存します（12件まで）。削除するまでは残りますが、ブラウザのデータ消去や容量整理で消えることがあります。大事な録音はWAV・WebMやバックアップでも保存してください。外部プレイヤーの練習は、保存した区間と見本を再開できます。端末内音源は同じ音源を先に用意してください。</p>
 <button id="openArchive">保存した録音を見る</button>
 <details id="takeBackupPanel"><summary>別の端末へ録音を移す（任意）</summary>
-<p class="muted">通常録音の履歴の「バックアップ保存」で、録音とその時の見本・区間を1件のファイルにします。同じアプリを開いた別端末でそのファイルを選び読み込めます。元の音源ファイルは含みません。個人用に管理し、アプリから外部へ送信は行いません。同じ記録を上書きせず、12件の上限も維持します。</p>
+<p class="muted">録音の履歴の「バックアップ保存」で、録音とその時の見本・区間を1件のファイルにします。同じアプリを開いた別端末でそのファイルを選び読み込めます。練習に使った元の音源ファイルは含みません。同時再生試用の録音は時刻が目安のままです。録音に曲や周囲の音が入る場合もあるので、個人用に管理し、アプリから外部へ送信は行いません。同じ記録を上書きせず、12件の上限も維持します。</p>
 <label>録音バックアップ<input id="takeBackupFile" type="file" accept=".vatake,application/octet-stream"></label>
 <button id="restoreTakeBackup" class="secondary" disabled>選んだ録音を履歴に読み込む</button>
 <p id="takeBackupStatus" role="status"></p></details>
