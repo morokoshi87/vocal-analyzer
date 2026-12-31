@@ -434,6 +434,18 @@ function wav(name,seconds,hz){
   await savedPage.locator('#openArchive').click();
   await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===2);
   const row=savedPage.locator('[data-archive-id]').filter({hasText:'数学の前回'});
+  // Read-only analysis after reloading saved, original PCM. It can be
+  // done before any song/recording preparation, with the recorded reference.
+  await savedPage.locator('[data-archive-id]').filter({hasText:'数学の今回'}).locator('[data-archive-action="analyze"]').click();
+  await savedPage.waitForFunction(()=>document.querySelector('#archivePitchStatus').textContent.includes('音程を調べました'));
+  assert.match(await savedPage.locator('#archivePitchName').textContent(),/数学の今回/);
+  assert.ok(Number(await savedPage.locator('#archivePitchChart').getAttribute('data-detected'))>170);
+  await row.locator('[data-archive-action="analyze"]').click();
+  await savedPage.waitForFunction(()=>document.querySelector('#archivePitchStatus').textContent.includes('音程を調べました'));
+  assert.match(await savedPage.locator('#archivePitchName').textContent(),/数学の前回/);
+  assert.ok(await savedPage.locator('#archivePitchChart [data-recorded-target]').count()>0);
+  assert.equal(await savedPage.locator('#referenceSection').isVisible(),false);
+  assert.equal(await savedPage.evaluate(async()=>navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l)),true);
   const eventSaved=savedPage.waitForEvent('download');await row.locator('[data-archive-action="download"]').click();
   const savedDownload=await eventSaved;assert.equal(savedDownload.suggestedFilename(),'vocal-analyzer-saved-take.wav');
   const savedBytes=fs.readFileSync(await savedDownload.path());assert.equal(savedBytes.toString('ascii',0,4),'RIFF');
@@ -472,6 +484,7 @@ function wav(name,seconds,hz){
   assert.equal(await savedPage.locator('[data-archive-id]').count(),2);
   savedPage.once('dialog',d=>d.accept());await row.locator('[data-archive-action="remove"]').click();
   await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===1);
+  assert.equal(await savedPage.locator('#archivePitchPanel').isVisible(),false);
   await savedPage.reload();await savedPage.locator('#openArchive').click();
   await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===1);
   assert.match(await savedPage.locator('#archiveRows').textContent(),/数学の今回/);
