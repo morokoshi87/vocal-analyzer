@@ -1,32 +1,32 @@
-import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20261231-2300-a';
-import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20261231-2300-a';
-import {createLocalSongAssets} from './local-assets.mjs?v=20261231-2300-a';
-import {createSongTransport} from './transport.mjs?v=20261231-2300-a';
-import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20261231-2300-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-2300-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-2300-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-2300-a';
-import {createManualView} from './manual-view.mjs?v=20261231-2300-a';
-import {makeReflection} from './self-review.mjs?v=20261231-2300-a';
-import {nextExpressionGoal} from './expression-goal.mjs?v=20261231-2300-a';
-import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20261231-2300-a';
-import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20261231-2300-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-2300-a';
+import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20261231-2330-a';
+import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20261231-2330-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20261231-2330-a';
+import {createSongTransport} from './transport.mjs?v=20261231-2330-a';
+import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20261231-2330-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-2330-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-2330-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-2330-a';
+import {createManualView} from './manual-view.mjs?v=20261231-2330-a';
+import {makeReflection} from './self-review.mjs?v=20261231-2330-a';
+import {nextExpressionGoal} from './expression-goal.mjs?v=20261231-2330-a';
+import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20261231-2330-a';
+import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20261231-2330-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-2330-a';
 
-import {encodeTakeWave} from './take-wave.mjs?v=20261231-2300-a';
+import {encodeTakeWave} from './take-wave.mjs?v=20261231-2330-a';
 
-import {serializeReference,readReferenceBackup,referenceBackupMatches} from './reference-backup.mjs?v=20261231-2300-a';
-import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20261231-2300-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches} from './reference-backup.mjs?v=20261231-2330-a';
+import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20261231-2330-a';
 
-import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20261231-2300-a';
+import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20261231-2330-a';
 
-import {recordedClip,clipAround} from './recorded-clip.mjs?v=20261231-2300-a';
+import {recordedClip,clipAround} from './recorded-clip.mjs?v=20261231-2330-a';
 
-import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20261231-2300-a';
+import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20261231-2330-a';
 
-import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20261231-2300-a';
+import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20261231-2330-a';
 
-const PREVIEW_SCHEMA='20261231-2300-a';
+const PREVIEW_SCHEMA='20261231-2330-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -702,7 +702,7 @@ function startPitchJob({pcm,sampleRate,kind,status,valid,onResult}){
  const subject=kind==='voice-reference'?'歌声音源':'録音',retained=kind==='voice-reference'?'音源・見本は残っています。':'録音は残っています。';
  let worker=null;
  try{
-  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20261231-2300-a',import.meta.url),{type:'module'});
+  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20261231-2330-a',import.meta.url),{type:'module'});
   const j={worker,kind,status,timer:null};pitchJob=j;
   function fail(){if(pitchJob!==j)return;cancelPitchJob(false);if(!closing&&valid()){status.textContent='解析できませんでした。'+retained;updateTakeControls()}}
   j.timer=setTimeout(fail,30000);

@@ -1,10 +1,11 @@
 // Explicit device-only take archive. Separate metadata/audio stores, one
 // atomic transaction per write. No automatic eviction and no network.
-import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-2300-a';
-import {validateReflection,sameReflection} from './self-review.mjs?v=20261231-2300-a';
-import {validateExpressionGoal} from './expression-goal.mjs?v=20261231-2300-a';
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-2300-a';
-const DB='vocal-analyzer-song-takes-v1',META='metadata',AUDIO='audio';
+import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-2330-a';
+import {validateReflection,sameReflection} from './self-review.mjs?v=20261231-2330-a';
+import {validateExpressionGoal} from './expression-goal.mjs?v=20261231-2330-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-2330-a';
+import {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA,NATIVE_TAKE_LIMIT,NATIVE_TAKE_BYTES_LIMIT} from './native-take-metadata.mjs?v=20261231-2330-a';
+const DB='vocal-analyzer-song-takes-v1',NATIVE_DB='vocal-analyzer-native-guide-takes-v1',META='metadata',AUDIO='audio';
 export const TAKE_STORE_LIMIT=12;
 export const GUIDE_TAKE_SCHEMA='vocal-analyzer-song-guide-take-v1';
 const MAX_AUDIO_BYTES=72*1024*1024,MAX_GUIDE_BLOB=2*1024*1024;
@@ -56,11 +57,11 @@ function validateGuideAudio(data,meta){
  for(const pcm of data.channels)validatePCM(pcm,meta);
  return {channels:data.channels,blob:data.blob};
 }
-async function validateCapacity(m,meta){
- const rows=await request(m.getAll(null,TAKE_STORE_LIMIT+1));
- if(rows.length>=TAKE_STORE_LIMIT)throw Error('録音履歴は12件までです。必要な録音を保存してから、不要な記録を削除してください。');
- const bytes=rows.map(validateArchiveMetadata).reduce((sum,row)=>sum+audioBytes(row),0);
- if(bytes+audioBytes(meta)>MAX_AUDIO_BYTES)throw Error('録音履歴の容量上限です。必要な録音ファイルを保存してから、不要な記録を削除してください。');
+async function validateCapacity(m,meta,validate=validateArchiveMetadata,limit=TAKE_STORE_LIMIT,byteLimit=MAX_AUDIO_BYTES){
+ const rows=await request(m.getAll(null,limit+1));
+ if(rows.length>=limit)throw Error('録音履歴は'+limit+'件までです。必要な録音を保存してから、不要な記録を削除してください。');
+ const bytes=rows.map(validate).reduce((sum,row)=>sum+audioBytes(row),0);
+ if(bytes+audioBytes(meta)>byteLimit)throw Error('録音履歴の容量上限です。必要な録音ファイルを保存してから、不要な記録を削除してください。');
 }
 function validatePCM(pcm,meta){
  if(!(pcm instanceof Float32Array)||pcm.length!==meta.frames||pcm.some(x=>!Number.isFinite(x)))throw TypeError('保存した録音を読み取れません。');
@@ -70,9 +71,9 @@ function request(req){return new Promise((resolve,reject)=>{req.onsuccess=()=>re
 function settled(tx){
  return new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('記録処理を中止しました。'));tx.onerror=()=>{}});
 }
-async function open(factory){
+async function open(factory,name=DB){
  if(!factory)throw Error('このブラウザでは録音履歴を利用できません。');
- const req=factory.open(DB,1);
+ const req=factory.open(name,1);
  return new Promise((resolve,reject)=>{
   let blocked=false;
   req.onupgradeneeded=()=>{const db=req.result;db.createObjectStore(META,{keyPath:'id'});db.createObjectStore(AUDIO,{keyPath:'id'})};
@@ -81,9 +82,10 @@ async function open(factory){
   req.onsuccess=()=>{const db=req.result;if(blocked){db.close();return}db.onversionchange=()=>db.close();resolve(db)};
  });
 }
-export function createTakeStore(factory=globalThis.indexedDB){
+function makeStore(factory,native=false){
+ const validate=native?validateNativeTakeMetadata:validateArchiveMetadata,limit=native?NATIVE_TAKE_LIMIT:TAKE_STORE_LIMIT,byteLimit=native?NATIVE_TAKE_BYTES_LIMIT:MAX_AUDIO_BYTES;
  async function use(mode,handler){
-  const db=await open(factory);
+  const db=await open(factory,native?NATIVE_DB:DB);
   try{
    const tx=db.transaction([META,AUDIO],mode),done=settled(tx);
    // Always observe abort even when the request error is the first failure.
@@ -94,29 +96,31 @@ export function createTakeStore(factory=globalThis.indexedDB){
  }
  return Object.freeze({
   async save(metadata,pcm){
+   if(native)throw TypeError('通常録音と長いMP3の試用録音は別の履歴です。');
    const meta=validateTakeMetadata(metadata);validatePCM(pcm,meta);
    return use('readwrite',async(m,a)=>{
-    await validateCapacity(m,meta);
+    await validateCapacity(m,meta,validate,limit,byteLimit);
     await Promise.all([request(m.add(meta)),request(a.add({id:meta.id,pcm}))]);return meta;
    });
   },
   async saveGuide(metadata,data){
-   const meta=validateGuideMetadata(metadata),audio=validateGuideAudio(data,meta);
+   const meta=native?validateNativeTakeMetadata(metadata):validateGuideMetadata(metadata),audio=validateGuideAudio(data,meta);
+   if(native)await checkNativeBlob(audio.blob);
    return use('readwrite',async(m,a)=>{
-    await validateCapacity(m,meta);
+    await validateCapacity(m,meta,validate,limit,byteLimit);
     await Promise.all([request(m.add(meta)),request(a.add({id:meta.id,...audio}))]);return meta;
    });
   },
   async list(){return use('readonly',async(m)=>{
-   const rows=await request(m.getAll(null,TAKE_STORE_LIMIT+1));
-   if(rows.length>TAKE_STORE_LIMIT)throw Error('保存件数を確認できません。');
-   return rows.map(validateArchiveMetadata).sort((a,b)=>b.recordedAt-a.recordedAt||a.id.localeCompare(b.id));
+   const rows=await request(m.getAll(null,limit+1));
+   if(rows.length>limit)throw Error('保存件数を確認できません。');
+   return rows.map(validate).sort((a,b)=>b.recordedAt-a.recordedAt||a.id.localeCompare(b.id));
   })},
-  async read(id){return use('readonly',async(m,a)=>{
+  async read(id){const result=await use('readonly',async(m,a)=>{
    const [row,data]=await Promise.all([request(m.get(id)),request(a.get(id))]);
    if(!row||!data||row.id!==id||data.id!==id)throw Error('記録が見つかりません。');
-   const metadata=validateArchiveMetadata(row);return metadata.schema===GUIDE_TAKE_SCHEMA?{metadata,...validateGuideAudio(data,metadata)}:{metadata,pcm:validatePCM(data.pcm,metadata)};
-  })},
+   const metadata=validate(row);return metadata.schema===GUIDE_TAKE_SCHEMA||metadata.schema===NATIVE_TAKE_SCHEMA?{metadata,...validateGuideAudio(data,metadata)}:{metadata,pcm:validatePCM(data.pcm,metadata)};
+  });if(native)await checkNativeBlob(result.blob);return result},
   async setFavorite(id,value){
    if(typeof value!=='boolean')throw TypeError('ベスト候補の設定を確認できません。');
    return use('readwrite',async(m,a)=>{
@@ -124,7 +128,7 @@ export function createTakeStore(factory=globalThis.indexedDB){
     if(!raw||audioKey!==id||raw.id!==id)throw Error('記録が見つかりません。');
     // Update only the user's mark; keep all original metadata, including
     // fields that a newer version may already have saved.
-    const changed={...raw,favorite:value};const meta=validateArchiveMetadata(changed);
+    const changed={...raw,favorite:value};const meta=validate(changed);
     await request(m.put(changed));return meta;
    });
   },
@@ -133,14 +137,27 @@ export function createTakeStore(factory=globalThis.indexedDB){
    return use('readwrite',async(m,a)=>{
     const [raw,audioKey]=await Promise.all([request(m.get(id)),request(a.getKey(id))]);
     if(!raw||audioKey!==id||raw.id!==id)throw Error('記録が見つかりません。');
-    const current=validateArchiveMetadata(raw);
+    const current=validate(raw);
     if(!sameReflection(current.reflection,prev))throw Error('別の画面で振り返りが変更されました。一覧から開き直してください。');
     // Compare-and-set only the reflection. Keep the original goal,
     // other metadata, newer unknown fields and audio store untouched.
     const changed={...raw};if(next)changed.reflection=next;else delete changed.reflection;
-    const meta=validateArchiveMetadata(changed);await request(m.put(changed));return meta;
+    const meta=validate(changed);await request(m.put(changed));return meta;
    });
   },
   async remove(id){return use('readwrite',async(m,a)=>{await Promise.all([request(m.delete(id)),request(a.delete(id))]);})}
  });
+}
+
+// Keep new format in a separate capped DB so already-open older builds
+// continue reading their existing history, without migration or eviction.
+// Native takes may be listed in a future unified UI but are not strict takes.
+async function checkNativeBlob(blob){
+ const h=new Uint8Array(await blob.slice(0,4).arrayBuffer());
+ if(h.length!==4||h[0]!==0x1a||h[1]!==0x45||h[2]!==0xdf||h[3]!==0xa3)throw TypeError('試用録音のWebM形式を確認できません。');
+}
+export function createTakeStore(factory=globalThis.indexedDB){return makeStore(factory)}
+export function createNativeTakeStore(factory=globalThis.indexedDB){
+ const store=makeStore(factory,true);
+ return Object.freeze({save:store.saveGuide,list:store.list,read:store.read,setFavorite:store.setFavorite,setReflection:store.setReflection,remove:store.remove});
 }

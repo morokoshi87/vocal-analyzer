@@ -382,5 +382,31 @@ const assert=require('node:assert/strict');
  const goalPacked=await encodeGuideBackup({...guideMeta,goal:goalB,reflection:reflectionB,favorite:true},channels,blob);const reviewedGuide=readTakeBackup(goalPacked);assert.deepEqual(reviewedGuide.metadata.goal,goalB);assert.deepEqual(reviewedGuide.metadata.reflection,reflectionB);assert.deepEqual(reviewedGuide.channels,channels);assert.deepEqual(new Uint8Array(await reviewedGuide.blob.arrayBuffer()),webmBytes);
  const mono=await encodeGuideBackup({...guideMeta,channelCount:1},[channels[0]],blob);
  assert.deepEqual(readTakeBackup(mono).channels,[channels[0]]);
+ // Native media position observations are not fixed-lead metadata. V3
+ // backups require an explicit reader, while V1/V2 remain byte-for-byte.
+ const {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA}=await import('../song-practice/native-take-metadata.mjs');
+ const {encodeNativeTakeBackup,readNativeTakeBackup}=await import('../song-practice/take-backup.mjs');
+ const nm={schema:NATIVE_TAKE_SCHEMA,id:'132d94c7-bb02-4daf-8f2a-800b2c3891de',recordedAt:0,label:'数学試験',sourceName:'math.mp3',
+  requestedStartMs:61000,requestedEndMs:62000,seekPositionMs:61001,mediaEndPositionMs:62018,playingEventDelayMs:17,
+  sampleRate:48000,frames:57600,channelCount:2,blobBytes:1024,goal:goalB,reflection:reflectionB,favorite:false};
+ assert.deepEqual(validateNativeTakeMetadata(nm),nm);
+ for(const bad of [{schema:GUIDE_TAKE_SCHEMA},{referenceLeadMs:200},{reference:guideReference},{part:'lead'},{offsetMs:61000},
+  {requestedStartMs:-1},{requestedEndMs:61499},{requestedEndMs:71001},{seekPositionMs:61201},{mediaEndPositionMs:61999},
+  {mediaEndPositionMs:62201},{playingEventDelayMs:-1},{playingEventDelayMs:2501},{frames:100},{frames:48000*6},{sampleRate:1000},
+  {channelCount:3},{blobBytes:2097153},{sourceName:'x'.repeat(121)},{sourceName:'bad\nname'},{favorite:'yes'},{goal:null},{reflection:null}])
+  assert.throws(()=>validateNativeTakeMetadata({...nm,...bad}));
+ assert.throws(()=>validateGuideMetadata(nm));assert.throws(()=>validateTakeMetadata(nm));assert.throws(()=>validateNativeTakeMetadata(guideMeta));
+ const nativePacked=await encodeNativeTakeBackup(nm,channels,blob),nativeUnpacked=readNativeTakeBackup(nativePacked);
+ assert.equal(String.fromCharCode(...new Uint8Array(nativePacked,0,8)),'VATK0003');
+ assert.deepEqual(nativeUnpacked.metadata,nm);assert.deepEqual(nativeUnpacked.channels,channels);
+ assert.deepEqual(new Uint8Array(await nativeUnpacked.blob.arrayBuffer()),webmBytes);
+ assert.deepEqual(new Uint8Array(await encodeNativeTakeBackup(nativeUnpacked.metadata,nativeUnpacked.channels,nativeUnpacked.blob)),new Uint8Array(nativePacked));
+ assert.throws(()=>readTakeBackup(nativePacked));assert.throws(()=>readNativeTakeBackup(packed));assert.throws(()=>readNativeTakeBackup(guidePacked));
+ await assert.rejects(()=>encodeNativeTakeBackup(nm,[channels[0]],blob));
+ await assert.rejects(()=>encodeNativeTakeBackup(nm,channels,new Blob([webmBytes],{type:'audio/wav'})));
+ const nativeOffset=12+new DataView(nativePacked).getUint32(8,true),badNativePCM=nativePacked.slice(0),badNativeBlob=nativePacked.slice(0);
+ new DataView(badNativePCM).setFloat32(nativeOffset,NaN,true);new Uint8Array(badNativeBlob)[nativeOffset+nm.frames*8]=0;
+ for(const bad of [nativePacked.slice(0,-1),badNativePCM,badNativeBlob])assert.throws(()=>readNativeTakeBackup(bad));
+
  console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
 })().catch(e=>{console.error(e);process.exitCode=1});

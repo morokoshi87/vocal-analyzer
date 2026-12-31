@@ -1,7 +1,7 @@
 // Experimental single-file local native media playback. Its media-element
 // clock is only a listening-position hint, never a sample or microphone clock.
 // No URL import, whole-file JS read/decode, recording, analysis or persistence.
-import {acquireAudioLease} from './audio-lease.mjs?v=20261231-2300-a';
+import {acquireAudioLease} from './audio-lease.mjs?v=20261231-2330-a';
 export const NATIVE_MP3_LIMITS=Object.freeze({bytes:64*1024*1024,seconds:3600,clipSeconds:15});
 const error=message=>new Error(message);
 function validFile(file){

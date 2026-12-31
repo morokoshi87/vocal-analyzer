@@ -12,7 +12,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs','/song-practice/native-mp3-preview.mjs','/song-practice/native-guide-capture.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs','/song-practice/native-mp3-preview.mjs','/song-practice/native-guide-capture.mjs','/song-practice/native-take-metadata.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -1017,6 +1017,55 @@ function wav(name,seconds,hz){
   assert.equal(await $('listenTake').isDisabled(),false);assert.match(await $('readyText').textContent(),/61〜62秒/);
   assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
   page.once('dialog',d=>d.accept());await $('clearNativeGuide').click();assert.equal(await $('nativeGuideResult').isVisible(),false);assert.equal(await $('takeStatus').textContent(),priorStrict);
+
+  // Independent native history schema/backup, no UI connection yet.
+  // Use the actual captured mathematical WebM from the earlier UI trial,
+  // and synthetic explicit reference-position metadata for storage tests.
+  const nativeStoreReport=await page.evaluate(async bytes=>{
+   const {createTakeStore,createNativeTakeStore}=await import('/song-practice/take-store.mjs');
+   const {NATIVE_TAKE_SCHEMA,NATIVE_TAKE_LIMIT}=await import('/song-practice/native-take-metadata.mjs');
+   const {encodeNativeTakeBackup,readNativeTakeBackup,readTakeBackup}=await import('/song-practice/take-backup.mjs');
+   const ordinary=createTakeStore(),native=createNativeTakeStore(),old=JSON.stringify(await ordinary.list());
+   const blob=new Blob([Uint8Array.from(bytes)],{type:'audio/webm;codecs=opus'}),ac=new AudioContext({sampleRate:48000});
+   let buffer;try{buffer=await ac.decodeAudioData(await blob.arrayBuffer())}finally{await ac.close()}
+   const audio={channels:Array.from({length:buffer.numberOfChannels},(_,c)=>buffer.getChannelData(c).slice()),blob};
+   const goal={id:crypto.randomUUID(),text:'数学目標',createdAt:0},reflection={good:'数学確認',next:'',updatedAt:1};
+   const meta={schema:NATIVE_TAKE_SCHEMA,id:crypto.randomUUID(),recordedAt:2,label:'数学試験',sourceName:'fixture.mp3',
+    requestedStartMs:61000,requestedEndMs:63000,seekPositionMs:61000,mediaEndPositionMs:63010,playingEventDelayMs:10,
+    sampleRate:buffer.sampleRate,frames:buffer.length,channelCount:buffer.numberOfChannels,blobBytes:blob.size,goal};
+   const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+   const eqBytes=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+   async function reject(f){try{await f()}catch{return true}return false}
+   if((await native.list()).length!==0||!await reject(()=>ordinary.saveGuide(meta,audio)))throw Error('wrong store accepted');
+   const saved=await native.save(meta,audio),row=await native.read(meta.id);
+   if(!eq(row.metadata,saved)||!eqBytes(new Uint8Array(await row.blob.arrayBuffer()),Uint8Array.from(bytes))||
+      !row.channels.every((x,i)=>eqBytes(x,audio.channels[i])))throw Error('native archive readback mismatch');
+   if(!await reject(()=>native.save(meta,audio))||!await reject(()=>native.save({...meta,id:crypto.randomUUID(),referenceLeadMs:200},audio)))throw Error('duplicate/invalid native record accepted');
+   const changed=await native.setFavorite(meta.id,true);
+   const reviewed=await native.setReflection(meta.id,null,reflection);
+   if(!changed.favorite||!eq(reviewed.goal,goal)||!eq(reviewed.reflection,reflection)||!await reject(()=>native.setReflection(meta.id,null,{...reflection,good:'stale'})))throw Error('native metadata mutation');
+   const after=await native.read(meta.id),pack=await encodeNativeTakeBackup(after.metadata,after.channels,after.blob),restored=readNativeTakeBackup(pack);
+   if(!eqBytes(new Uint8Array(await restored.blob.arrayBuffer()),Uint8Array.from(bytes))||!eqBytes(new Uint8Array(await encodeNativeTakeBackup(restored.metadata,restored.channels,restored.blob)),new Uint8Array(pack))||
+      !await reject(()=>readTakeBackup(pack)))throw Error('native backup changed or wrong reader accepted');
+   await native.remove(meta.id);await native.save(restored.metadata,{channels:restored.channels,blob:restored.blob});
+   const ids=[meta.id];
+   for(let i=1;i<NATIVE_TAKE_LIMIT;i++){const id=crypto.randomUUID();ids.push(id);await native.save({...meta,id,recordedAt:i+2},audio)}
+   if((await native.list()).length!==NATIVE_TAKE_LIMIT||!await reject(()=>native.save({...meta,id:crypto.randomUUID()},audio)))throw Error('native cap failed');
+   for(const id of ids)await native.remove(id);
+   // Capacity independently of count: mathematical zero-filled arrays and
+   // an EBML-signature-only blob, not a decoded musical/voice file.
+   const largeChannels=[new Float32Array(96000*14),new Float32Array(96000*14)],largeBytes=new Uint8Array(2*1024*1024);
+   largeBytes.set([0x1a,0x45,0xdf,0xa3]);const largeBlob=new Blob([largeBytes],{type:'audio/webm'}),largeAudio={channels:largeChannels,blob:largeBlob};
+   const large={...meta,requestedEndMs:71000,mediaEndPositionMs:71000,sampleRate:96000,frames:96000*14,channelCount:2,blobBytes:largeBlob.size};
+   const bigIds=[crypto.randomUUID(),crypto.randomUUID()];
+   for(const id of bigIds)await native.save({...large,id},largeAudio);
+   if(!await reject(()=>native.save({...large,id:crypto.randomUUID()},largeAudio))||(await native.list()).length!==2)throw Error('native byte cap failed');
+   for(const id of bigIds)await native.remove(id);
+   if((await native.list()).length||old!==JSON.stringify(await ordinary.list()))throw Error('native/old store isolation failed');
+   return {roundtrip:true,countCap:NATIVE_TAKE_LIMIT,byteCap:true,oldCount:JSON.parse(old).length};
+  },[...longGuideBytes]);
+  assert.equal(nativeStoreReport.roundtrip,true);assert.equal(nativeStoreReport.byteCap,true);
+  console.log('PASS independent native take archive '+JSON.stringify(nativeStoreReport));
 
   const stale=await context.newPage(),staleErrors=[];
   stale.on('pageerror',e=>staleErrors.push(e.message));
