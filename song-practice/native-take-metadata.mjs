@@ -1,9 +1,9 @@
 // Native local MP3 guide capture is a third recording method. The media
 // position and event delay are observations on distinct clocks, not offset
 // corrections or source identity. Keep it out of old strict/guide schemas.
-import {validateExpressionGoal} from './expression-goal.mjs?v=20270101-0630-a';
-import {readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-0630-a';
-import {validateReflection} from './self-review.mjs?v=20270101-0630-a';
+import {validateExpressionGoal,sameExpressionGoal} from './expression-goal.mjs?v=20270101-0700-a';
+import {readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-0700-a';
+import {validateReflection} from './self-review.mjs?v=20270101-0700-a';
 
 export const NATIVE_TAKE_SCHEMA='vocal-analyzer-native-guide-take-v1';
 export const NATIVE_TAKE_LIMIT=6;
@@ -49,4 +49,15 @@ export function makeNativeTakeMetadata(t,label,reflection=null){
   sourceName:nativeSourceLabel(t.name),requestedStartMs:Math.round(t.requestedStart*1000),requestedEndMs:Math.round(t.requestedEnd*1000),
   seekPositionMs:Math.round(t.seekPosition*1000),mediaEndPositionMs:Math.round(t.mediaEndPosition*1000),playingEventDelayMs:Math.round(t.mediaPlayingEventDelayMs),
   sampleRate:t.buffer.sampleRate,frames:t.buffer.length,channelCount:t.buffer.numberOfChannels,blobBytes:t.blob.size,...(t.goal?{goal:t.goal}:{}),...(reflection?{reflection}:{}),...(t.referenceJson?{referenceJson:t.referenceJson}:{})});
+}
+
+// These predicates are for browsing validated local history only. Source
+// names are display hints, not proof of identical files or aligned clocks.
+export function sameNativeSection(a,b){
+ return !!a&&!!b&&a.schema===NATIVE_TAKE_SCHEMA&&b.schema===NATIVE_TAKE_SCHEMA&&
+  a.sourceName===b.sourceName&&a.requestedStartMs===b.requestedStartMs&&a.requestedEndMs===b.requestedEndMs;
+}
+export function sameNativeArchivePractice(a,b){
+ return sameNativeSection(a,b)&&a.referenceJson===b.referenceJson&&
+  a.sampleRate===b.sampleRate&&a.channelCount===b.channelCount&&sameExpressionGoal(a.goal,b.goal);
 }

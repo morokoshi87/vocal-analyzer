@@ -384,7 +384,7 @@ const assert=require('node:assert/strict');
  assert.deepEqual(readTakeBackup(mono).channels,[channels[0]]);
  // Native media position observations are not fixed-lead metadata. V3
  // backups require an explicit reader, while V1/V2 remain byte-for-byte.
- const {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA}=await import('../song-practice/native-take-metadata.mjs');
+ const {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA,sameNativeSection,sameNativeArchivePractice}=await import('../song-practice/native-take-metadata.mjs');
  const {encodeNativeTakeBackup,readNativeTakeBackup}=await import('../song-practice/take-backup.mjs');
  const nm={schema:NATIVE_TAKE_SCHEMA,id:'132d94c7-bb02-4daf-8f2a-800b2c3891de',recordedAt:0,label:'数学試験',sourceName:'math.mp3',
   requestedStartMs:61000,requestedEndMs:62000,seekPositionMs:61001,mediaEndPositionMs:62018,playingEventDelayMs:17,
@@ -438,6 +438,17 @@ const assert=require('node:assert/strict');
  assert.throws(()=>readNativeReferenceSnapshot('x'.repeat(131073),{start:61,length:2.4}));
  const snapshotBase={...nm,requestedEndMs:63400,mediaEndPositionMs:63402,frames:48000*3,referenceJson};
  assert.deepEqual(validateNativeTakeMetadata(snapshotBase),snapshotBase);
+ const renamed={...snapshotBase,label:'別の記録名',favorite:true,reflection:reflectionA,seekPositionMs:61020,mediaEndPositionMs:63410};
+ assert.ok(sameNativeSection(snapshotBase,renamed));assert.ok(sameNativeArchivePractice(snapshotBase,renamed));
+ for(const change of [{schema:GUIDE_TAKE_SCHEMA},{sourceName:'other.mp3'},{requestedStartMs:61001},{requestedEndMs:63401}]){
+  assert.equal(sameNativeSection(snapshotBase,{...snapshotBase,...change}),false);assert.equal(sameNativeArchivePractice(snapshotBase,{...snapshotBase,...change}),false);
+ }
+ for(const change of [{goal:goalA},{referenceJson:undefined},{sampleRate:44100},{channelCount:1}]){
+  assert.ok(sameNativeSection(snapshotBase,{...snapshotBase,...change}));assert.equal(sameNativeArchivePractice(snapshotBase,{...snapshotBase,...change}),false);
+ }
+ assert.ok(sameNativeArchivePractice(nm,{...nm,label:'録音名'}));
+ assert.equal(sameNativeSection(null,nm),false);
+
  for(const value of [null,'{}',referenceJson+' ',JSON.stringify({...JSON.parse(referenceJson),offsetMs:60000})])
   assert.throws(()=>validateNativeTakeMetadata({...snapshotBase,referenceJson:value}));
  // A separate one-second reference round trips in the original V3
