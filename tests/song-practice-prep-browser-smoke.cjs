@@ -154,6 +154,11 @@ function wav(name,seconds,hz){
   await $('targetPart').selectOption('upper');
   assert.equal(await page.locator('#pitchChart [data-part="upper"][data-selected="true"]').count(),2);
   assert.equal(await page.locator('#pitchChart [data-part="lead"][data-selected="false"]').count(),2);
+  await $('onlySelectedPart').check();
+  assert.equal(await page.locator('#pitchChart [data-part="upper"]').count(),2);
+  assert.equal(await page.locator('#pitchChart [data-part="lead"]').count(),0);
+  assert.match(await $('partLegend').textContent(),/上ハモ/);assert.match(await $('manualRows').textContent(),/主旋律/);
+  await $('onlySelectedPart').uncheck();assert.equal(await page.locator('#pitchChart [data-part]').count(),4);
   await entry('upper','0.1','0.4','70');assert.match(await $('manualStatus').textContent(),/重なって/);
   assert.equal(await page.locator('#pitchChart [data-part]').count(),4);
   await $('phraseStart').fill('0.3');await $('phraseEnd').fill('0.8');await $('phraseText').fill('区間2');await $('addPhrase').click();
@@ -534,6 +539,20 @@ function wav(name,seconds,hz){
   await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===1);
   assert.match(await savedPage.locator('#archiveRows').textContent(),/数学の今回/);
   assert.deepEqual(savedErr,[]);await savedPage.close();
+  // A full-length local file may be longer than a recording window.
+  // Explicitly choose a valid recording range without autoplay or capture.
+  if(!await $('ownSource').evaluate(e=>e.open))await $('ownSource').locator('summary').click();
+  await $('sourceMode').selectOption('mix');await $('mixFile').setInputFiles(wav('math-long.wav',16,137));
+  page.once('dialog',d=>d.accept());await $('load').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('音源の準備ができました'));
+  const longEnd=Number(await $('rangeEnd').inputValue());assert.ok(longEnd>15.9);
+  const beforeGo=(await events()).starts,micBeforeGo=await page.evaluate(()=>window.__songMicCalls);
+  await $('goToRecording').click();assert.match(await $('recordRangeNotice').textContent(),/15秒以内/);
+  assert.equal(await $('shortenForRecording').isVisible(),true);assert.equal(Number(await $('rangeEnd').inputValue()),longEnd);
+  await $('shortenForRecording').click();assert.equal(await $('rangeEnd').inputValue(),'15');
+  assert.equal(await $('recordRangeNotice').textContent(),'');assert.equal(await $('shortenForRecording').isVisible(),false);
+  assert.equal((await events()).starts,beforeGo);assert.equal(await page.evaluate(()=>window.__songMicCalls),micBeforeGo);
+  assert.equal(await $('recordSong').isDisabled(),false);
   const stale=await context.newPage(),staleErrors=[];
   stale.on('pageerror',e=>staleErrors.push(e.message));
   await stale.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});

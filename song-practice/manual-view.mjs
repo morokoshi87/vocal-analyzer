@@ -1,7 +1,7 @@
-import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1610-a';
-import {readPhraseReference,clipPhraseReference,PHRASE_REFERENCE_LIMITS} from './phrase-reference.mjs?v=20261231-1610-a';
-import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs?v=20261231-1610-a';
-import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs?v=20261231-1610-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1640-a';
+import {readPhraseReference,clipPhraseReference,PHRASE_REFERENCE_LIMITS} from './phrase-reference.mjs?v=20261231-1640-a';
+import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs?v=20261231-1640-a';
+import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs?v=20261231-1640-a';
 const $=id=>document.getElementById(id);
 const svgNs='http://www.w3.org/2000/svg',svg=(name,attrs={})=>{
  const el=document.createElementNS(svgNs,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;
@@ -19,7 +19,9 @@ export function createManualView({onChanged=()=>{},backupContext=()=>null}={}){
   const start=scope?.clipStartMs??0,end=scope?.clipEndMs??t.durationMs;
   const x=ms=>left+(right-left)*(ms-start)/(end-start);
   const visible=e=>e.kind==='note'&&e.endMs>start&&e.startMs<end;
-  const values=[...t.parts.flatMap(p=>p.events.filter(visible).map(e=>e.midi)),...trace.map(p=>p.midi),...comparisonTrace.map(p=>p.midi)];
+  const displayParts=$('onlySelectedPart').checked?t.parts.filter(p=>p.id===model.selected):t.parts;
+  $('partLegend').textContent=$('onlySelectedPart').checked?'選んだパート（'+MANUAL_PARTS.find(p=>p.id===model.selected).label+'）の見本だけ表示。ほかの見本・録音は変わりません。':'青：主旋律／桃：上ハモ／緑：下ハモ。選んだパートは太い線です。重なる音は一覧で確認できます。';
+  const values=[...displayParts.flatMap(p=>p.events.filter(visible).map(e=>e.midi)),...trace.map(p=>p.midi),...comparisonTrace.map(p=>p.midi)];
 
   let lo=values.length?Math.max(0,Math.floor(Math.min(...values))-2):57,hi=values.length?Math.min(127,Math.ceil(Math.max(...values))+2):81;
   if(hi-lo<4){lo=Math.max(0,hi-4);hi=Math.min(127,lo+4)}
@@ -29,7 +31,7 @@ export function createManualView({onChanged=()=>{},backupContext=()=>null}={}){
    chart.append(svg('line',{x1:left,x2:right,y1:y(n),y2:y(n),stroke:'#374151'}));
    const label=svg('text',{x:2,y:y(n)+3,fill:'#cbd5e1','font-size':9});label.textContent=noteName(n);chart.append(label);
   }
-  const parts=[...t.parts].sort((a,b)=>Number(a.id===model.selected)-Number(b.id===model.selected));
+  const parts=[...displayParts].sort((a,b)=>Number(a.id===model.selected)-Number(b.id===model.selected));
   for(const p of parts)for(const e of p.events.filter(visible)){
    const selected=p.id===model.selected,color=MANUAL_PARTS.find(d=>d.id===p.id).color;
    // Exact common y/time coordinates, selected appears thick and solid.
@@ -92,7 +94,7 @@ export function createManualView({onChanged=()=>{},backupContext=()=>null}={}){
   backupToken++;$('referenceBackupFile').value='';$('referenceBackupStatus').textContent='';$('backupReferenceEditor').open=false;
   phraseToken++;$('phraseFile').value='';$('phraseOffset').value=sec(midiOffsetMs);$('phraseFileStatus').textContent='';$('phraseFileEditor').open=false;
   midiToken++;midiData=null;$('midiFile').value='';$('midiLane').replaceChildren();$('midiLane').disabled=$('applyMidi').disabled=true;$('midiStatus').textContent='';$('midiOffset').value=sec(midiOffsetMs);$('midiPart').value='lead';
-  $('targetPart').value=$('editPart').value='lead';$('manualStatus').textContent='';
+  $('targetPart').value=$('editPart').value='lead';$('onlySelectedPart').checked=false;$('manualStatus').textContent='';
   $('referenceEditor').open=false;$('eventKind').value='note';$('pitchLabel').hidden=false;options.value='69';
   for(const id of ['noteStart','noteEnd','phraseStart','phraseEnd','phraseText'])$(id).value='';
   if(model){if(populate)populate(model);for(const id of ['noteStart','noteEnd','phraseStart','phraseEnd'])$(id).max=sec(durationMs);refresh()}
@@ -187,6 +189,7 @@ export function createManualView({onChanged=()=>{},backupContext=()=>null}={}){
    $('referenceBackupStatus').textContent='見本を読み込みました。現在の曲・時刻との一致は自分で確認してください。';
   }catch(e){if(token===backupToken)$('referenceBackupStatus').textContent=e instanceof TypeError?e.message:'見本を読み込めませんでした。'}
  };
+ $('onlySelectedPart').onchange=()=>{if(model){draw();position(lastMs)}};
  $('targetPart').onchange=()=>{if(model){model.select($('targetPart').value);setTrace();onChanged();}};
  $('eventKind').onchange=()=>{$('pitchLabel').hidden=$('eventKind').value!=='note'};
  $('addNote').onclick=()=>edit(()=>model.addEvent({partId:$('editPart').value,start:$('noteStart').value,end:$('noteEnd').value,kind:$('eventKind').value,midi:options.value}));
