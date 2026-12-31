@@ -57,12 +57,19 @@ function wav(name,seconds,hz){
   await page.goto(origin+'/song-practice/prep.html');
   const $=id=>page.locator('#'+id),visible=async(id,expected)=>assert.equal(await $(id).isVisible(),expected);
   const events=()=>page.evaluate(()=>window.__audioEvents);
-  assert.equal((await events()).contexts,0);await visible('controls',false);
+  assert.equal((await events()).contexts,0);await visible('controls',false);await visible('playSection',false);
+  assert.match(await $('practiceEntry').textContent(),/練習方法を選ぶ.*別のプレイヤー.*手元のMP3.*音源なし.*詳しい音源準備/s);
+  await $('goToSavedTakes').click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'historyHubStart');
+  assert.equal(await $('nativeMp3Setup').evaluate(e=>e.open),false);
+  assert.equal(await $('nativeHistoryPanel').isVisible(),true);assert.equal(await $('openArchive').isVisible(),true);
+  await $('goToPracticeEntry').click();assert.equal(await page.evaluate(()=>document.activeElement.id),'importHeading');
+  assert.equal((await events()).contexts,0);assert.equal((await events()).starts,0);
   await $('ownSource').locator('summary').click();
   await $('mixFile').setInputFiles(wav('fixture-mix.wav',.8,137));
   assert.equal((await events()).contexts,0);await visible('controls',false);
   await $('load').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('準備ができました'));
-  assert.equal((await events()).starts,0);await visible('controls',true);
+  assert.equal((await events()).starts,0);await visible('controls',true);await visible('playSection',true);
   assert.match(await $('tracks').textContent(),/fixture-mix/);
   assert.equal(await $('rangeEnd').inputValue(),'0.8');
   await $('rangeStart').fill('0.7');await $('rangeEnd').fill('0.6');await $('play').click();
@@ -209,7 +216,7 @@ function wav(name,seconds,hz){
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('読み込めません'));
   assert.equal(await page.locator('#pitchChart [data-part]').count(),2);assert.equal(await $('manualRows').locator('li').count(),6);
   page.once('dialog',dialog=>dialog.accept());
-  await $('clear').click();await visible('controls',false);assert.match(await $('readyText').textContent(),/ありません/);
+  await $('clear').click();await visible('controls',false);await visible('playSection',false);assert.match(await $('readyText').textContent(),/ありません/);
   const beforeDemo=(await events()).starts;
   await $('loadDemo').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('サンプルの準備ができました'));
   assert.equal((await events()).starts,beforeDemo);assert.equal(await $('ownSource').evaluate(el=>el.open),false);
@@ -992,7 +999,7 @@ function wav(name,seconds,hz){
   await page.waitForFunction(()=>document.querySelector('#nativeGuidePitch').textContent.includes('C4')&&document.querySelector('#nativeGuideLevel').value>0);
   assert.match(await $('nativeGuidePosition').textContent(),/録音の経過.*曲の参考位置/);
   assert.equal(await $('nativeGuideLive').isVisible(),true);assert.equal(await $('recordSong').isDisabled(),true);
-  assert.equal(await $('applyNativeMp3').isDisabled(),true);assert.equal(await $('openArchive').isDisabled(),true);
+  assert.equal(await $('applyNativeMp3').isDisabled(),true);assert.equal(await $('openArchive').isDisabled(),true);assert.equal(await $('goToSavedTakes').isDisabled(),true);
   assert.equal(await page.evaluate(()=>navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l)),false);
   await page.waitForFunction(()=>document.querySelector('#nativeGuideStatus').textContent.includes('録音が終わりました'));
   await noLease();assert.equal(await $('nativeGuideLive').isVisible(),false);assert.equal(await $('nativeGuideResult').isVisible(),true);
@@ -1000,6 +1007,9 @@ function wav(name,seconds,hz){
   assert.equal(await $('takeStatus').textContent(),priorStrict);assert.equal(await $('listenTake').isDisabled(),false);
   const guideResultText=await $('nativeGuideResultInfo').textContent();assert.match(guideResultText,/61.00〜63.00秒/);
   assert.match(await $('nativeGuideResultGoal').textContent(),/表現目標A/);
+  assert.ok(await page.evaluate(()=>!!(document.querySelector('#archiveNativeGuide').compareDocumentPosition(document.querySelector('#nativeRecordedPitchPanel'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+  await $('nextNativePractice').click();assert.equal(await page.evaluate(()=>document.activeElement.id),'importHeading');
+  assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
   // The long-MP3 trial uses the microphone recording clock, never the
   // source video's absolute position, a guessed fixed lead or other take.
   await $('nativeRecordedPitchPanel').locator('summary').click();
@@ -1099,7 +1109,9 @@ function wav(name,seconds,hz){
   });
   await nativeDest.goto(origin+'/song-practice/prep.html');
   const nd=id=>nativeDest.locator('#'+id);
-  await nd('nativeMp3Setup').locator(':scope > summary').click();await nd('nativeHistoryPanel').locator(':scope > summary').click();await nd('nativeBackupPanel').locator(':scope > summary').click();
+  await nd('goToSavedTakes').click();assert.equal(await nativeDest.evaluate(()=>document.activeElement.id),'historyHubStart');
+  assert.equal(await nd('nativeMp3Setup').evaluate(e=>e.open),false);
+  await nd('nativeHistoryPanel').locator(':scope > summary').click();await nd('nativeBackupPanel').locator(':scope > summary').click();
   const nativeInput={name:'native-math.vatake',mimeType:'application/octet-stream',buffer:nativePortable};
   await nd('nativeBackupFile').setInputFiles(nativeInput);assert.equal(await nd('nativeHistoryRows').locator('li').count(),0);
   await nd('restoreNativeBackup').click();
@@ -1132,7 +1144,7 @@ function wav(name,seconds,hz){
    await nativeDest.waitForFunction(t=>document.querySelector('#nativeBackupStatus').textContent.includes(t),expected);assert.equal(await restoredNativeRow.count(),1);
   }
   await restoredNativeRow.locator('[data-native-history-action="resume"]').click();await nativeDest.waitForFunction(()=>document.querySelector('#nativeGuideHistoryStatus').textContent.includes('元のMP3は保存されていません'));
-  assert.equal(await nd('nativeMp3Ready').isVisible(),false);
+  assert.equal(await nd('nativeMp3Ready').isVisible(),false);assert.equal(await nd('nativeMp3Setup').evaluate(e=>e.open),true);assert.equal(await nd('nativeMp3File').isVisible(),true);
   await nd('nativeMp3File').setInputFiles({name:'another-math-name.mp3',mimeType:'audio/mpeg',buffer:longData});
   await nd('loadNativeMp3').click();await nativeDest.waitForFunction(()=>document.querySelector('#nativeMp3Status').textContent.includes('準備ができました'));
   await nd('nativeMp3Start').fill('50');await nd('nativeMp3Length').fill('1');
@@ -1175,7 +1187,8 @@ function wav(name,seconds,hz){
   await $('nativeArchiveObserveListen').click();await page.waitForFunction(()=>document.querySelector('#nativeArchiveObserveStatus').textContent.includes('保存した試用録音を再生中'));
   await $('nativeArchiveObserveStop').click();await noLease();
   await $('nativeArchiveCompareListen').click();await page.waitForFunction(()=>document.querySelector('#nativeArchiveObserveStatus').textContent.includes('今回の試用録音を再生中'));
-  await $('nativeArchiveObserveStop').click();await noLease();
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));delete document.hidden});
+  await noLease();assert.equal(await $('nativeArchiveObserveStop').isDisabled(),true);
   assert.equal(Number(await $('nativeRecordedPitchChart').getAttribute('data-detected')),nativePitchPoints);
   page.once('dialog',d=>d.accept());await comparisonRow.locator('[data-native-history-action="delete"]').click();
   await page.waitForFunction(()=>document.querySelectorAll('#nativeHistoryRows li').length===1);
@@ -1185,7 +1198,7 @@ function wav(name,seconds,hz){
   const nativeHistoryPage=await context.newPage();nativeHistoryPage.on('pageerror',e=>errors.push(e.message));
   await nativeHistoryPage.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
   await nativeHistoryPage.goto(origin+'/song-practice/prep.html');
-  await nativeHistoryPage.locator('#nativeMp3Setup > summary').click();await nativeHistoryPage.locator('#nativeHistoryPanel > summary').click();
+  await nativeHistoryPage.locator('#goToSavedTakes').click();assert.equal(await nativeHistoryPage.locator('#nativeMp3Setup').evaluate(e=>e.open),false);await nativeHistoryPage.locator('#nativeHistoryPanel > summary').click();
   await nativeHistoryPage.locator('#openNativeHistory').click();
   const otherNativeRow=nativeHistoryPage.locator('#nativeHistoryRows li');await otherNativeRow.waitFor();assert.match(await otherNativeRow.textContent(),/表現目標A/);
   assert.equal(await nativeHistoryPage.locator('#nativeMp3Ready').isVisible(),false);

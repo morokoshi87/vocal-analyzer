@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20270101-0200-a">
+<html lang="ja" data-preview-schema="20270101-0230-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,23 +7,24 @@
 <title>楽曲練習：音源準備の試作 | Vocal Analyzer</title>
 <style>
 [hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#phrasePicker{width:100%}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart,#nativeRecordedPitchChart,#nativeArchivePitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
+#practiceEntry > details > summary,#nativeHistoryPanel > summary{cursor:pointer;font-weight:600;padding:10px 2px;min-height:44px}#practiceEntry > details{border-top:1px solid #374151;margin:6px 0}#historyHubStart{scroll-margin-top:12px}
 </style>
-<script type="module" src="prep.mjs?v=20270101-0200-a"></script>
+<script type="module" src="prep.mjs?v=20270101-0230-a"></script>
 </head>
 <body>
-<header><h1>楽曲練習（試作版）</h1><nav aria-label="練習モード"><a id="openBasicPractice" href="../index.html" target="_blank" rel="noopener noreferrer">基礎練習を開く（別タブ）</a><p id="openBasicPracticeStatus" role="status"></p></nav><p>1. 音源または曲の区間を用意<br>2. 練習する範囲・パートを選ぶ<br>3. 録音して、聞き直す</p><p class="muted">見本の登録は任意です。録音は端末内に保存できます。精密比較・採点はまだできません。</p></header>
-<section aria-labelledby="importHeading">
-<h2 id="importHeading">1. 音源を用意する</h2>
-<button id="loadDemo">音源なしで練習用サンプルを開く</button>
-<p class="muted">2つの見本音を使う8秒の基礎練習です。歌や原曲の録音ではありません。</p>
+<header><h1>楽曲練習（試作版）</h1><nav aria-label="練習モード"><a id="openBasicPractice" href="../index.html" target="_blank" rel="noopener noreferrer">基礎練習を開く（別タブ）</a><p id="openBasicPracticeStatus" role="status"></p></nav><p>1. 練習方法を選ぶ<br>2. 練習する部分を選ぶ<br>3. 録音して、聞き直す</p><p class="muted">見本の登録は任意です。録音は端末内に保存できます。精密比較・採点はまだできません。</p><button id="goToSavedTakes" class="secondary">保存した録音を見る</button></header>
+<section id="practiceEntry" aria-labelledby="importHeading">
+<h2 id="importHeading" tabindex="-1">1. 練習方法を選ぶ</h2>
+<p>使いたい方法を1つ選んでください。</p>
 <details id="externalSetup"><summary>別のプレイヤーで曲を聴いて練習する</summary>
 <p class="muted">このアプリでは曲を取得・再生しません。イヤホンで別プレイヤーの曲を聴き、開始位置を自分で合わせます。</p>
 <label>曲の開始位置（秒）<input id="externalStart" type="number" min="0" max="3600" step=".1" value="0" inputmode="decimal"></label>
 <label>練習する長さ（秒）<input id="externalLength" type="number" min="1" max="15" step="1" value="15" inputmode="decimal"></label>
 <button id="prepareExternal">この区間を練習する</button>
 </details>
-<details id="nativeMp3Setup"><summary>長いMP3から練習する部分を聞く（試用）</summary>
-<p class="muted">自分が利用できるMP3を1つ選んでください（64MiB・60分まで）。曲全体を読み込んで解析しません。15秒以内の部分を聞いてから録音できます。10秒以内なら聞きながらの録音も試せます。</p>
+<details id="nativeMp3Setup"><summary>手元のMP3で練習する（試用）</summary>
+<p>MP3を準備 → 練習する部分を選ぶ → 聞きながら録音。</p>
+<p class="muted">自分が利用できるMP3を1つ選びます（64MiB・60分まで）。試聴は15秒、同時録音は10秒以内。曲全体の解析や見本の自動登録はしません。</p>
 <label>MP3ファイル<input id="nativeMp3File" type="file" accept=".mp3,audio/mpeg"></label>
 <button id="loadNativeMp3" disabled>MP3を準備する</button>
 <p id="nativeMp3Status" role="status"></p>
@@ -31,9 +32,6 @@
 <p id="nativeMp3Info" class="muted" style="overflow-wrap:anywhere"></p>
 <label>曲の開始位置（秒）<input id="nativeMp3Start" type="number" min="0" max="3600" step=".1" value="0" inputmode="decimal"></label>
 <label>聞く長さ（秒）<input id="nativeMp3Length" type="number" min="1" max="15" step="1" value="10" inputmode="numeric"></label>
-<button id="playNativeMp3" disabled>この部分を聞く</button>
-<button id="applyNativeMp3" class="secondary" disabled>この範囲で練習する</button>
-<p class="muted">曲の位置は目安です。練習範囲を準備しても音程バーや歌詞は自動登録されません。「この範囲で練習する」は音源を鳴らさない通常録音です。</p>
 <details id="nativeGuideSetup"><summary>この部分を聞きながら録音する（試用）</summary>
 <p class="muted">1〜10秒。イヤホンを使ってください。入力音程・音量は目安です。曲と声の時刻は別なので、見本バーと重ねたり採点したりしません。</p>
 <label>今回の表現目標（任意）<input id="nativeGuideGoalDraft" type="text" maxlength="120" style="width:100%" placeholder="例：優しく入り、最後を自然に弱くする"></label>
@@ -44,12 +42,23 @@
 <p id="nativeGuidePitch">入力音程：—</p><label for="nativeGuideLevel">入力音量（目安）</label><meter id="nativeGuideLevel" min="0" max="100" value="0" style="width:100%"></meter>
 <p id="nativeGuideLevelText" class="muted"></p><p id="nativeGuidePosition" class="muted"></p>
 </div></details>
+<button id="playNativeMp3" class="secondary" disabled>この部分を聞くだけ</button>
+<button id="applyNativeMp3" class="secondary" disabled>この範囲で練習する</button>
+<p class="muted">先に聞くだけでも大丈夫です。「この範囲で練習する」は音源を鳴らさない通常録音へ進みます。曲の位置は目安です。</p>
 <button id="clearNativeMp3" class="secondary" disabled>MP3を外す</button>
 </div><div id="nativeGuideResult" hidden>
 <h3>聞きながら録音した結果（試用）</h3><p id="nativeGuideResultInfo"></p><p id="nativeGuideResultGoal"></p>
-<p class="muted">保存するまでは今のタブだけに残ります。録音を保存するか、聞くだけで今回の練習を終えても大丈夫です。音漏れを含む場合があります。録音自体の音程は調べられますが、曲との音程比較にはまだ対応しません。</p>
+<p class="muted">ここで練習を終えて大丈夫です。残したい録音だけ履歴に保存してください。保存しない録音はページを閉じると消えます。音漏れを含む場合があり、曲との正確な音程比較はできません。</p>
 <button id="listenNativeGuide" class="secondary" disabled>試用録音を聞く</button><button id="stopNativeGuideListen" class="secondary" disabled>聴取を止める</button>
-<button id="saveNativeGuide" class="secondary" disabled>試用録音をWebM保存（任意）</button><button id="clearNativeGuide" class="secondary" disabled>試用録音を外す</button><p id="nativeGuideResultStatus" role="status"></p>
+<p id="nativeGuideResultStatus" role="status"></p>
+<details id="nativeCurrentReflection"><summary>今回の振り返りを書く（任意）</summary>
+<p class="muted">自分で感じたことを記録します。下の履歴保存を押すまで端末の履歴には残りません。</p>
+<label>よかったところ<input id="nativeCurrentGood" type="text" maxlength="160" style="width:100%"></label>
+<label>次に試すこと<input id="nativeCurrentNext" type="text" maxlength="160" style="width:100%"></label>
+</details>
+<label>記録の名前<input id="nativeHistoryLabel" type="text" maxlength="80" style="width:100%"></label>
+<button id="archiveNativeGuide" disabled>試用録音を履歴に残す（任意）</button><p id="nativeGuideSaveStatus" role="status"></p>
+<button id="showNativeSaved" class="secondary" hidden disabled>今回の保存した試用録音を見る</button><button id="nextNativePractice" class="secondary" disabled>別の練習を選ぶ</button>
 <details id="nativeRecordedPitchPanel"><summary>録音した音程グラフを見る（任意）</summary>
 <p class="muted">録音の開始を0秒として、音の高さを約0.01秒ごとに調べます。曲の時刻とは別です。黄線は推定音程、空白は測れなかった部分です。音漏れを区別できないため見本バー・採点は表示しません。</p>
 <button id="analyzeNativePitch" disabled>試用録音の音程を調べる</button><button id="cancelNativePitch" class="secondary" disabled>解析を中止</button>
@@ -63,54 +72,13 @@
 <button id="listenNativeClip" class="secondary" disabled>選んだ部分を聞く</button><button id="stopNativeClip" class="secondary" disabled>部分の聴取を止める</button>
 <p id="nativeClipStatus" role="status"></p>
 </div></details>
-<details id="nativeCurrentReflection"><summary>今回の振り返りを書く（任意）</summary>
-<p class="muted">自分で感じたことを記録します。下の履歴保存を押すまで端末の履歴には残りません。</p>
-<label>よかったところ<input id="nativeCurrentGood" type="text" maxlength="160" style="width:100%"></label>
-<label>次に試すこと<input id="nativeCurrentNext" type="text" maxlength="160" style="width:100%"></label>
-</details>
-<label>記録の名前<input id="nativeHistoryLabel" type="text" maxlength="80" style="width:100%"></label>
-<button id="archiveNativeGuide" disabled>試用録音を履歴に残す（任意）</button><p id="nativeGuideSaveStatus" role="status"></p>
-<button id="showNativeSaved" class="secondary" hidden disabled>今回の保存した試用録音を見る</button>
+<button id="saveNativeGuide" class="secondary" disabled>試用録音をWebM保存（任意）</button><button id="clearNativeGuide" class="secondary" disabled>試用録音を外す</button>
 </div>
-<details id="nativeHistoryPanel"><summary>保存した長いMP3の試用録音を見る</summary>
-<p class="muted">声の録音、表現目標、任意の振り返り・参考範囲を記録します。元のMP3は含みません。このブラウザに6件・36MiBまで保存でき、通常の録音履歴とは別です。</p>
-<button id="openNativeHistory" class="secondary">試用録音の履歴を開く</button><button id="stopNativeHistory" class="secondary" disabled>履歴の聴取を止める</button>
-<p id="nativeGuideHistoryStatus" role="status"></p><ul id="nativeHistoryRows" style="overflow-wrap:anywhere;padding-left:20px"></ul>
-<section id="nativeArchiveObservePanel" hidden>
-<h3>保存した試用録音を確認</h3><p id="nativeArchiveObserveName" style="overflow-wrap:anywhere"></p>
-<p class="muted" id="nativeArchiveCompareName"></p>
-<p class="muted">開いた録音と今回の録音を聞き比べられます。時刻や音源の一致は確認していません。片方を聞き終えるか止めてから、もう片方を聞いてください。</p>
-<button id="nativeArchiveObserveListen" class="secondary" disabled>保存した録音を聞く</button><button id="nativeArchiveCompareListen" class="secondary" disabled>今回の録音を聞く</button>
-<button id="nativeArchiveObserveStop" class="secondary" disabled>聴取を止める</button><button id="nativeArchiveObserveClose" class="secondary" disabled>確認を閉じる</button>
-<p id="nativeArchiveObserveStatus" role="status"></p>
-<details id="nativeArchivePitchPanel"><summary>保存した音程グラフを見る（任意）</summary>
-<p class="muted">録音の開始からの時間です。黄線は推定音程、空白は測れなかった部分です。見本や今回の録音と重ねたり採点したりしません。</p>
-<button id="analyzeNativeArchivePitch" disabled>保存した録音の音程を調べる</button><button id="cancelNativeArchivePitch" class="secondary" disabled>解析を中止</button>
-<p id="nativeArchivePitchStatus" role="status"></p>
-<svg id="nativeArchivePitchChart" viewBox="0 0 300 170" role="img" aria-label="保存した録音の推定音程（録音内の時間）" hidden></svg><p id="nativeArchivePitchCounts" class="muted" hidden></p>
-<div id="nativeArchiveClipPanel" hidden>
-<p class="muted">グラフをタップすると周辺約1秒を選べます。選んだだけでは音は鳴りません。</p>
-<label>録音内の開始位置（秒）<input id="nativeArchiveClipStart" type="number" min="0" step="0.001" inputmode="decimal"></label>
-<label>録音内の終了位置（秒）<input id="nativeArchiveClipEnd" type="number" min="0" step="0.001" inputmode="decimal"></label>
-<button id="listenNativeArchiveClip" class="secondary" disabled>選んだ部分を聞く</button><button id="stopNativeArchiveClip" class="secondary" disabled>部分の聴取を止める</button><p id="nativeArchiveClipStatus" role="status"></p>
-</div></details>
-</section>
-<div id="nativeReflectionEditor" hidden>
-<h3>保存した録音の振り返りを編集</h3><p id="nativeReflectionTarget"></p>
-<label>よかったところ<input id="nativeEditGood" type="text" maxlength="160" style="width:100%"></label>
-<label>次に試すこと<input id="nativeEditNext" type="text" maxlength="160" style="width:100%"></label>
-<p class="muted">両方を空にして保存すると振り返りだけを削除します。録音と録音時の目標は変わりません。</p>
-<button id="nativeSaveReflection">振り返りを保存</button><button id="nativeCancelReflection" class="secondary">編集をやめる</button>
-<p id="nativeReflectionStatus" role="status"></p>
-</div>
-<details id="nativeBackupPanel"><summary>別の端末から試用録音を移す（任意）</summary>
-<p class="muted">保存した試用録音の「端末間バックアップ」で作ったファイルを選びます。録音と目標・振り返り・参考範囲などを追加します。元のMP3は含まれず、自動で再生や録音は始まりません。</p>
-<label>試用録音バックアップ<input id="nativeBackupFile" type="file" accept=".vatake,application/octet-stream"></label>
-<button id="restoreNativeBackup" disabled>試用録音を復元する</button><p id="nativeBackupStatus" role="status"></p>
+<button id="stopNativeMp3" class="secondary" hidden disabled>試聴・準備を止める</button>
 </details>
-</details><button id="stopNativeMp3" class="secondary" hidden disabled>試聴・準備を止める</button>
-</details>
-<details id="ownSource"><summary>自分の音源を使う</summary>
+<button id="loadDemo">音源なしで練習用サンプルを開く</button>
+<p class="muted">2つの見本音を使う8秒の無料サンプルです。歌や原曲の録音ではありません。</p>
+<details id="ownSource"><summary>詳しい音源準備（WAV・短いMP3・別トラック）</summary>
 <p>自分が利用できる音源を選びます。短いWAV・MP3（1ファイル60秒、12 MiBまで）を読み込めます。長いWAVは下の「一部分だけ読み込む」を使ってください。伴奏と歌声を同時に使う場合はWAVを2つ選んでください。音源は端末内で処理し、送信しません。</p>
 <label>音源の種類
 <select id="sourceMode"><option value="mix">1つの音源</option><option value="separate">伴奏と歌声を別々に用意した</option></select>
@@ -129,10 +97,10 @@
 <label>読み込む長さ（秒）<input id="waveWindowLength" type="number" min="1" max="60" step="1" value="15" inputmode="numeric"></label>
 </div>
 <button id="load">音源を読み込む</button></details><button id="cancel" class="secondary" hidden>読み込みを中止</button>
-<p id="status" role="status" aria-live="polite">ファイルを選んでから読み込みます。</p>
+<p id="status" role="status" aria-live="polite">使いたい練習方法を選んでください。</p>
 <button id="goToRange" hidden disabled>練習する範囲を選ぶ</button>
 </section>
-<section aria-labelledby="playHeading">
+<section id="playSection" aria-labelledby="playHeading" hidden>
 <h2 id="playHeading">2. 音量と練習する範囲を選ぶ</h2>
 <p id="readyText">準備済みの音源はありません。</p>
 <div id="controls" hidden>
@@ -300,9 +268,50 @@
 </details>
 <details><summary>登録した音符・フレーズを見る</summary><ul id="manualRows"></ul></details>
 </section>
+<section aria-labelledby="historyHubStart">
+<h2 id="historyHubStart" tabindex="-1">保存した録音</h2>
+<p>録音した方法で履歴が分かれています。元の音源がなくても、保存した歌声を聞けます。</p>
+<button id="goToPracticeEntry" class="secondary">練習方法の選択に戻る</button>
+<details id="nativeHistoryPanel"><summary>MP3を聞きながら録音した履歴（試用）</summary>
+<p class="muted">声の録音、表現目標、任意の振り返り・参考範囲を記録します。元のMP3は含みません。このブラウザに6件・36MiBまで保存でき、通常の録音履歴とは別です。</p>
+<button id="openNativeHistory" class="secondary">試用録音の履歴を開く</button><button id="stopNativeHistory" class="secondary" disabled>履歴の聴取を止める</button>
+<p id="nativeGuideHistoryStatus" role="status"></p><ul id="nativeHistoryRows" style="overflow-wrap:anywhere;padding-left:20px"></ul>
+<section id="nativeArchiveObservePanel" hidden>
+<h3>保存した試用録音を確認</h3><p id="nativeArchiveObserveName" style="overflow-wrap:anywhere"></p>
+<p class="muted" id="nativeArchiveCompareName"></p>
+<p class="muted">開いた録音と今回の録音を聞き比べられます。時刻や音源の一致は確認していません。片方を聞き終えるか止めてから、もう片方を聞いてください。</p>
+<button id="nativeArchiveObserveListen" class="secondary" disabled>保存した録音を聞く</button><button id="nativeArchiveCompareListen" class="secondary" disabled>今回の録音を聞く</button>
+<button id="nativeArchiveObserveStop" class="secondary" disabled>聴取を止める</button><button id="nativeArchiveObserveClose" class="secondary" disabled>確認を閉じる</button>
+<p id="nativeArchiveObserveStatus" role="status"></p>
+<details id="nativeArchivePitchPanel"><summary>保存した音程グラフを見る（任意）</summary>
+<p class="muted">録音の開始からの時間です。黄線は推定音程、空白は測れなかった部分です。見本や今回の録音と重ねたり採点したりしません。</p>
+<button id="analyzeNativeArchivePitch" disabled>保存した録音の音程を調べる</button><button id="cancelNativeArchivePitch" class="secondary" disabled>解析を中止</button>
+<p id="nativeArchivePitchStatus" role="status"></p>
+<svg id="nativeArchivePitchChart" viewBox="0 0 300 170" role="img" aria-label="保存した録音の推定音程（録音内の時間）" hidden></svg><p id="nativeArchivePitchCounts" class="muted" hidden></p>
+<div id="nativeArchiveClipPanel" hidden>
+<p class="muted">グラフをタップすると周辺約1秒を選べます。選んだだけでは音は鳴りません。</p>
+<label>録音内の開始位置（秒）<input id="nativeArchiveClipStart" type="number" min="0" step="0.001" inputmode="decimal"></label>
+<label>録音内の終了位置（秒）<input id="nativeArchiveClipEnd" type="number" min="0" step="0.001" inputmode="decimal"></label>
+<button id="listenNativeArchiveClip" class="secondary" disabled>選んだ部分を聞く</button><button id="stopNativeArchiveClip" class="secondary" disabled>部分の聴取を止める</button><p id="nativeArchiveClipStatus" role="status"></p>
+</div></details>
+</section>
+<div id="nativeReflectionEditor" hidden>
+<h3>保存した録音の振り返りを編集</h3><p id="nativeReflectionTarget"></p>
+<label>よかったところ<input id="nativeEditGood" type="text" maxlength="160" style="width:100%"></label>
+<label>次に試すこと<input id="nativeEditNext" type="text" maxlength="160" style="width:100%"></label>
+<p class="muted">両方を空にして保存すると振り返りだけを削除します。録音と録音時の目標は変わりません。</p>
+<button id="nativeSaveReflection">振り返りを保存</button><button id="nativeCancelReflection" class="secondary">編集をやめる</button>
+<p id="nativeReflectionStatus" role="status"></p>
+</div>
+<details id="nativeBackupPanel"><summary>別の端末から試用録音を移す（任意）</summary>
+<p class="muted">保存した試用録音の「端末間バックアップ」で作ったファイルを選びます。録音と目標・振り返り・参考範囲などを追加します。元のMP3は含まれず、自動で再生や録音は始まりません。</p>
+<label>試用録音バックアップ<input id="nativeBackupFile" type="file" accept=".vatake,application/octet-stream"></label>
+<button id="restoreNativeBackup" disabled>試用録音を復元する</button><p id="nativeBackupStatus" role="status"></p>
+</details>
+</details></section>
 <section aria-labelledby="archiveHeading">
-<h2 id="archiveHeading">保存した録音</h2>
-<p class="muted">録音とその時の見本・区間・任意の表現目標・振り返りをこのブラウザだけに保存します（12件まで）。削除するまでは残りますが、ブラウザのデータ消去や容量整理で消えることがあります。大事な録音はWAV・WebMやバックアップでも保存してください。外部プレイヤーの練習は、保存した区間と見本を再開できます。端末内音源は同じ音源を先に用意してください。</p>
+<h2 id="archiveHeading">通常の練習で録音した履歴</h2>
+<p class="muted">別のプレイヤー、サンプル、WAVや短いMP3などで練習した録音です。録音とその時の見本・区間・任意の表現目標・振り返りをこのブラウザだけに保存します（12件まで）。削除するまでは残りますが、ブラウザのデータ消去や容量整理で消えることがあります。大事な録音はWAV・WebMやバックアップでも保存してください。外部プレイヤーの練習は、保存した区間と見本を再開できます。端末内音源は同じ音源を先に用意してください。</p>
 <button id="openArchive">保存した録音を見る</button>
 <details id="takeBackupPanel"><summary>別の端末へ録音を移す（任意）</summary>
 <p class="muted">録音の履歴の「バックアップ保存」で、録音とその時の見本・区間・任意の表現目標・振り返りを1件のファイルにします。同じアプリを開いた別端末でそのファイルを選び読み込めます。練習に使った元の音源ファイルは含みません。同時再生試用の録音は時刻が目安のままです。録音に曲や周囲の音が入る場合もあるので、個人用に管理し、アプリから外部へ送信は行いません。同じ記録を上書きせず、12件の上限も維持します。</p>
@@ -332,6 +341,6 @@
 <p id="archivePitchCounts" class="muted" hidden></p>
 </section>
 </section>
-<p class="muted">音源と設定はこのページを閉じると失われます。新しい音源への入れ替え・外す操作では見本の登録も消えます。録音は記録またはWAV保存を選ばない限り、ページを閉じると消えます。自動保存・外部送信は行いません。最新版の基礎練習との同時録音・再生を防ぎます。旧版や他のアプリの音までは防げません。</p>
+<p class="muted">音源と設定はこのページを閉じると失われます。新しい音源への入れ替え・外す操作では見本の登録も消えます。録音は履歴への記録またはWAV・WebM保存を選ばない限り、ページを閉じると消えます。自動保存・外部送信は行いません。最新版の基礎練習との同時録音・再生を防ぎます。旧版や他のアプリの音までは防げません。</p>
 <p><a id="openBasicPracticeFooter" href="../index.html" target="_blank" rel="noopener noreferrer">基礎練習を開く（別タブ）</a><span id="openBasicPracticeFooterStatus" role="status"></span></p>
 </body></html>
