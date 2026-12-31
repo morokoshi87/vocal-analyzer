@@ -2,7 +2,7 @@
 // tracking, spectral refinement or correction. Fixed support threshold is
 // the same strict periodicity gate used for the live song display. This is
 // an input observation, not evidence of source identity or vocal quality.
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1520-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1550-a';
 function centeredCandidates(x,sr,center,ms,min,max,gate){
  const half=Math.round(sr*ms/2000),hi=Math.ceil(sr/min),lo=Math.max(2,Math.floor(sr/max)),d=new Float64Array(hi+2);
  const level=candidateWindowLevel(x,sr,center,ms,min);

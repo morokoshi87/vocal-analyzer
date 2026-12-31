@@ -11,7 +11,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/capture-playback.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -36,7 +36,9 @@ function wav(name,seconds,hz){
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
   await page.addInitScript(()=>{
-   window.__audioEvents={contexts:0,starts:0,stops:0,gains:[],startArgs:[],stopArgs:[]};
+   window.__audioEvents={contexts:0,starts:0,stops:0,gains:[],startArgs:[],stopArgs:[],capturePlans:[]};
+   const NativeWorklet=window.AudioWorkletNode;
+   window.AudioWorkletNode=class extends NativeWorklet{constructor(ctx,name,opts){super(ctx,name,opts);if(name==='vocal-analyzer-capture-window-v1')window.__audioEvents.capturePlans.push(opts.processorOptions)}};
    const Native=window.AudioContext;
    window.AudioContext=class extends Native{
     constructor(...a){super(...a);window.__audioEvents.contexts++}
@@ -197,7 +199,7 @@ function wav(name,seconds,hz){
   // window, not an inferred transcription of any song.
   await $('externalSetup').locator('summary').click();await $('externalStart').fill('32');await $('externalLength').fill('2');
   await $('prepareExternal').click();assert.match(await $('readyText').textContent(),/32〜34秒/);
-  assert.equal(await $('play').isDisabled(),true);assert.equal(await page.locator('#pitchChart [data-part]').count(),0);
+  assert.equal(await $('play').isDisabled(),true);assert.equal(await $('capturePlaybackPanel').isVisible(),false);assert.equal(await page.locator('#pitchChart [data-part]').count(),0);
   await $('referenceEditor').locator(':scope > summary').click();
   await entry('lead','0','2','57');
   await $('phraseStart').fill('0');await $('phraseEnd').fill('2');await $('phraseText').fill('数学単音の持続');await $('addPhrase').click();
@@ -219,12 +221,17 @@ function wav(name,seconds,hz){
   const startsBeforeCapture=(await events()).starts;
   await $('recordSong').click();await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.startsWith('録音中'));
   await page.waitForFunction(()=>document.querySelectorAll('#pitchChart [data-input-hz]').length>0);
+  await page.waitForFunction(()=>document.querySelector('#recordInputLevel').value>0&&document.querySelector('#recordInputProgress').value>0);
+  assert.equal(await $('recordLevelPanel').isVisible(),true);assert.match(await $('recordLevelText').textContent(),/入力あり/);
+  assert.match(await $('recordElapsed').textContent(),/2.0秒/);
   assert.match(await $('livePitchText').textContent(),/A3/);
   assert.match(await $('currentPhrase').textContent(),/数学単音の持続/);
   assert.equal(await $('targetPart').isDisabled(),true);
   assert.equal(await $('prepareExternal').isDisabled(),true);
   assert.equal(await page.evaluate(async()=>navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l)),false);
   await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.includes('録音が終わりました'));
+  assert.equal(await $('recordLevelPanel').isVisible(),false);
+  assert.equal(await $('recordInputLevel').evaluate(e=>e.value),0);assert.equal(await $('recordInputProgress').evaluate(e=>e.value),0);
   assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
   await noLease();assert.equal(await $('listenTake').isDisabled(),false);
   assert.equal((await events()).starts,startsBeforeCapture); // capture has no BufferSource monitor
@@ -327,6 +334,7 @@ function wav(name,seconds,hz){
   assert.equal(await $('analyzeRecordedPitch').isDisabled(),false);
   assert.equal(await $('listenPrevious').isDisabled(),false);
   assert.equal(await $('compareTake').isDisabled(),true); // preceding take used changed phrase reference
+  if(!await $('recordedPitchPanel').evaluate(e=>e.open))await $('recordedPitchPanel').locator('summary').click();
   await page.evaluate(()=>window.__songMicHz=261.625565);
   await $('recordSong').click();
   await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.includes('録音が終わりました'));
@@ -337,6 +345,17 @@ function wav(name,seconds,hz){
   const earlier=Number(await page.locator('#pitchChart [data-previous-hz]').first().getAttribute('data-previous-hz')),
    latest=Number(await page.locator('#pitchChart [data-input-hz]').first().getAttribute('data-input-hz'));
   assert.ok(Math.abs(earlier-220)<2);assert.ok(Math.abs(latest-261.625565)<2);
+  await $('analyzeRecordedPitch').click();await page.waitForFunction(()=>document.querySelector('#recordedPitchStatus').textContent.includes('調べました'));
+  assert.equal(await $('compareRecordedPitch').isDisabled(),false);
+  await $('compareRecordedPitch').click();await page.waitForFunction(()=>document.querySelector('#recordedPitchChart').dataset.previousDetected);
+  assert.ok(Number(await $('recordedPitchChart').getAttribute('data-previous-detected'))>170);
+  assert.ok(await page.locator('#recordedPitchChart [data-recorded-previous]').count()>170);
+  assert.ok(await page.locator('#recordedPitchChart [data-recorded-current]').count()>170);
+  assert.match(await $('recordedCompareStatus').textContent(),/上達や歌唱力は判定しません/);
+  await $('hideRecordedCompare').click();assert.equal(await page.locator('#recordedPitchChart [data-recorded-previous]').count(),0);
+  await $('compareRecordedPitch').click();await page.waitForFunction(()=>document.querySelector('#recordedPitchChart').dataset.previousDetected);
+  await $('hideRecordedCompare').click();
+  await noLease();
   // Download only the selected take; decode the WAV header and verify the
   // respective independent mathematical input frequency, not the reference.
   await $('saveTakePanel').locator('summary').click();
@@ -379,6 +398,7 @@ function wav(name,seconds,hz){
   await visible('confirmRecord',true);assert.equal(await $('confirmRecord').isDisabled(),false);
   assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'live');
   assert.equal(await page.evaluate(async()=>navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l)),false);
+  assert.equal(await $('recordInputLevel').evaluate(e=>e.value),0);assert.equal(await $('recordInputProgress').evaluate(e=>e.value),0);
   await page.waitForTimeout(350);assert.match(await $('recordStatus').textContent(),/マイク準備完了/);
   await $('cancelRecord').click();await noLease();await visible('confirmRecord',false);
   assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
@@ -489,6 +509,38 @@ function wav(name,seconds,hz){
   await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===1);
   assert.match(await savedPage.locator('#archiveRows').textContent(),/数学の今回/);
   assert.deepEqual(savedErr,[]);await savedPage.close();
+  // Explicit same-context audio/capture: prepared microphone does not play,
+  // capture with the two local mathematical reference tracks uses the
+  // actual native AudioContext frame clock and preserves the input stream.
+  page.once('dialog',dialog=>dialog.accept());await $('loadDemo').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('サンプルの準備ができました'));
+  assert.equal(await $('capturePlayback').isChecked(),false);
+  await $('rangeStart').fill('1');await $('rangeEnd').fill('2.5');
+  await $('targetPart').selectOption('lead');await $('demoSolo').click();
+  await $('capturePlayback').check();await $('manualRecordStart').check();
+  await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close();window.__songMicHz=261.625565});
+  let guideStarts=(await events()).starts;await $('recordSong').click();
+  await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.includes('マイク準備完了'));
+  assert.equal((await events()).starts,guideStarts);
+  await $('confirmRecord').click();await page.waitForFunction(()=>window.__audioEvents.starts===guideStarts+2,undefined,{timeout:5000});
+  const guideEvents=await events(),guidePlan=guideEvents.capturePlans.at(-1),guideArgs=guideEvents.startArgs.slice(-2),guideStops=guideEvents.stopArgs.slice(-2);
+  assert.equal(guidePlan.clipStartMs,1000);assert.equal(guidePlan.clipEndMs,2500);
+  for(const a of guideArgs){assert.equal(a[1],1);assert.ok(Math.abs(a[0]-guidePlan.contextStartFrame/guidePlan.sampleRate)<1e-8)}
+  for(const a of guideStops)assert.ok(Math.abs(a[0]-guidePlan.contextStartFrame/guidePlan.sampleRate-1.5)<1e-8);
+  await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.startsWith('録音中'));
+  assert.match(await $('recordStatus').textContent(),/音源を再生/);
+  await $('cancelRecord').click();await noLease();assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
+  assert.equal(await $('listenTake').isDisabled(),true);
+  await page.evaluate(async()=>window.__songInputContext.close());
+  await $('manualRecordStart').uncheck();guideStarts=(await events()).starts;await $('recordSong').click();
+  await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.includes('録音が終わりました'));
+  assert.equal((await events()).starts,guideStarts+2);await noLease();
+  assert.equal(await $('listenTake').isDisabled(),false);assert.match(await $('takeStatus').textContent(),/音源を同時再生/);
+  assert.ok(Math.abs(Number(await page.locator('#pitchChart [data-input-hz]').first().getAttribute('data-input-hz'))-261.625565)<2);
+  await $('openSaveTake').click();await $('archiveLabel').fill('同時再生条件');await $('archiveCurrent').click();
+  await page.waitForFunction(()=>document.querySelector('#archiveStatus').textContent.includes('練習履歴に保存'));
+  const storedPlayback=await page.evaluate(async()=>{const {createTakeStore}=await import('/song-practice/take-store.mjs');return (await createTakeStore().list()).find(x=>x.label==='同時再生条件').playback});
+  assert.deepEqual(storedPlayback,{mode:'local',tracks:[{id:'accompaniment',volume:0},{id:'vocal',volume:100}]});
   const stale=await context.newPage(),staleErrors=[];
   stale.on('pageerror',e=>staleErrors.push(e.message));
   await stale.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
