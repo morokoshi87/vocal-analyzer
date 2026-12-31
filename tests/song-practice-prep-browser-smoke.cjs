@@ -12,7 +12,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs','/song-practice/native-mp3-preview.mjs','/song-practice/native-guide-capture.mjs','/song-practice/native-take-metadata.mjs','/song-practice/native-history-view.mjs','/song-practice/native-pitch-observation.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs','/song-practice/native-mp3-preview.mjs','/song-practice/native-guide-capture.mjs','/song-practice/native-take-metadata.mjs','/song-practice/native-history-view.mjs','/song-practice/native-pitch-observation.mjs','/song-practice/native-live-trace.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -998,11 +998,15 @@ function wav(name,seconds,hz){
   await $('startNativeGuide').click();
   await page.waitForFunction(()=>document.querySelector('#nativeGuidePitch').textContent.includes('C4')&&document.querySelector('#nativeGuideLevel').value>0);
   assert.match(await $('nativeGuidePosition').textContent(),/録音の経過.*曲の参考位置/);
-  assert.equal(await $('nativeGuideLive').isVisible(),true);assert.equal(await $('recordSong').isDisabled(),true);
+  assert.equal(await $('nativeGuideLive').isVisible(),true);assert.equal(await $('nativeGuideLiveChart').isVisible(),true);
+  assert.ok(Number(await $('nativeGuideLiveChart').getAttribute('data-live-points'))>0);
+  assert.equal(await page.locator('#nativeGuideLiveChart [data-live-point]').count()>0,true);
+  assert.equal(await page.locator('#nativeGuideLiveChart [data-recorded-target],#nativeGuideLiveChart [data-recorded-previous],#nativeGuideLiveChart path').count(),0);
+  assert.equal(await $('recordSong').isDisabled(),true);
   assert.equal(await $('applyNativeMp3').isDisabled(),true);assert.equal(await $('openArchive').isDisabled(),true);assert.equal(await $('goToSavedTakes').isDisabled(),true);
   assert.equal(await page.evaluate(()=>navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l)),false);
   await page.waitForFunction(()=>document.querySelector('#nativeGuideStatus').textContent.includes('録音が終わりました'));
-  await noLease();assert.equal(await $('nativeGuideLive').isVisible(),false);assert.equal(await $('nativeGuideResult').isVisible(),true);
+  await noLease();assert.equal(await $('nativeGuideLive').isVisible(),false);assert.equal(await $('nativeGuideLiveChart').getAttribute('data-live-points'),null);assert.equal(await $('nativeGuideResult').isVisible(),true);
   assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
   assert.equal(await $('takeStatus').textContent(),priorStrict);assert.equal(await $('listenTake').isDisabled(),false);
   const guideResultText=await $('nativeGuideResultInfo').textContent();assert.match(guideResultText,/61.00〜63.00秒/);
@@ -1047,7 +1051,7 @@ function wav(name,seconds,hz){
   assert.equal(await page.evaluate(()=>window.__songMicCalls),noNewMic);assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
   page.once('dialog',d=>d.accept());await $('startNativeGuide').click();await page.waitForFunction(()=>document.querySelector('#nativeGuideStatus').textContent.includes('録音中'));
   await $('cancelNativeGuide').click();await page.waitForFunction(()=>document.querySelector('#nativeGuideStatus').textContent.includes('中止しました'));
-  await noLease();assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
+  await noLease();assert.equal(await $('nativeGuideLiveChart').getAttribute('data-live-points'),null);assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
   assert.equal(Number(await $('nativeRecordedPitchChart').getAttribute('data-detected')),nativePitchPoints);
   assert.equal(await $('takeStatus').textContent(),priorStrict);assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
   await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close()});

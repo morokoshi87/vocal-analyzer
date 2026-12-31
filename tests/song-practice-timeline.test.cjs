@@ -408,5 +408,18 @@ const assert=require('node:assert/strict');
  new DataView(badNativePCM).setFloat32(nativeOffset,NaN,true);new Uint8Array(badNativeBlob)[nativeOffset+nm.frames*8]=0;
  for(const bad of [nativePacked.slice(0,-1),badNativePCM,badNativeBlob])assert.throws(()=>readNativeTakeBackup(bad));
 
+ // The live trace runs on elapsed recorder time, not a guide/source clock.
+ const {appendNativeLivePoint,nativeLiveWindow,LIVE_POINT_LIMIT}=await import('../song-practice/native-live-trace.mjs');
+ let live=[];
+ for(let i=0;i<=100;i++)live=appendNativeLivePoint(live,i*75,i%2===0?440:null);
+ assert.equal(live.at(-1).ms,7500);assert.equal(live[0].ms,2550);
+ const nativeWin=nativeLiveWindow(live);assert.equal(nativeWin.start,2500);assert.equal(nativeWin.end,7500);
+ assert.ok(nativeWin.points.every(p=>p.midi===69&&p.ms>=2500));assert.ok(nativeWin.lo<69&&nativeWin.hi>69);
+ for(const ms of [NaN,-1,7500,7499,15001])assert.equal(appendNativeLivePoint(live,ms,440),live);
+ for(const hz of [0,NaN,-2,Infinity,1e20]){live=appendNativeLivePoint(live,live.at(-1).ms+100,hz);assert.equal(live.at(-1).midi,null)}
+ const nativeBlank=appendNativeLivePoint(live,14000,null);assert.equal(nativeLiveWindow(nativeBlank).points.length,0);
+ let nativeDense=[];for(let i=0;i<=300;i++)nativeDense=appendNativeLivePoint(nativeDense,i,440);assert.equal(nativeDense.length,LIVE_POINT_LIMIT);
+ const nativeEarly=nativeLiveWindow(appendNativeLivePoint([],20,440));assert.equal(nativeEarly.start,0);assert.equal(nativeEarly.end,5000);
+ const nativeEdges=nativeLiveWindow(appendNativeLivePoint(appendNativeLivePoint([],20,9),100,12500));assert.ok(nativeEdges.lo<=nativeEdges.points[0].midi&&nativeEdges.hi>=nativeEdges.points.at(-1).midi);
  console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
 })().catch(e=>{console.error(e);process.exitCode=1});
