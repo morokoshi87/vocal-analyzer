@@ -1175,8 +1175,9 @@ function wav(name,seconds,hz){
   await $('archiveNativeGuide').click();await page.waitForFunction(()=>document.querySelector('#nativeGuideSaveStatus').textContent.includes('保存しました'));
   assert.equal(await $('archiveNativeGuide').isDisabled(),true);
   assert.equal(await $('showNativeSaved').isVisible(),true);await $('showNativeSaved').click();
-  const nativeRow=$('nativeHistoryRows').locator('li');assert.equal(await nativeRow.count(),1);assert.match(await nativeRow.textContent(),/長いMP3の数学録音.*表現目標A/s);
-  const nativeId=await nativeRow.getAttribute('data-native-history-id');
+  const initialNativeRow=$('nativeHistoryRows').locator('li');assert.equal(await initialNativeRow.count(),1);assert.match(await initialNativeRow.textContent(),/長いMP3の数学録音.*表現目標A/s);
+  const nativeId=await initialNativeRow.getAttribute('data-native-history-id');
+  const nativeRow=page.locator('[data-native-history-id="'+nativeId+'"]');
   const savedNativeInfo=await page.evaluate(async id=>{
    const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');
    const r=await createNativeTakeStore().read(id);
@@ -1289,8 +1290,32 @@ function wav(name,seconds,hz){
    const meta={...r.metadata,id:crypto.randomUUID(),label:'別テスト録音',requestedStartMs:50000,requestedEndMs:52000,seekPositionMs:50000,mediaEndPositionMs:52000};delete meta.referenceJson;
    await st.save(meta,{channels:r.channels,blob:r.blob});return meta.id;
   },nativeId);
-  await $('openNativeHistory').click();await page.waitForFunction(()=>document.querySelectorAll('#nativeHistoryRows li').length===2);
+  // Add same-range variants without any claim of acoustic identity: same
+  // saved reference and goal versus a new expression goal and no favorite.
+  const filterIds=await page.evaluate(async id=>{
+   const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');const st=createNativeTakeStore(),r=await st.read(id);
+   const same={...r.metadata,id:crypto.randomUUID(),label:'同条件の数学記録',favorite:false};
+   const changed={...same,id:crypto.randomUUID(),label:'表現目標が違う数学記録',goal:{id:crypto.randomUUID(),text:'別の表現目標',createdAt:Date.now()}};
+   await st.save(same,{channels:r.channels,blob:r.blob});await st.save(changed,{channels:r.channels,blob:r.blob});return [same.id,changed.id];
+  },nativeId);
+  await $('openNativeHistory').click();await page.waitForFunction(()=>document.querySelectorAll('#nativeHistoryRows li').length===4);
+  await nativeRow.locator('[data-native-history-action="filter"]').click();assert.equal(await $('nativeHistoryRows').locator('li').count(),3);
+  assert.match(await $('nativeSectionFilterText').textContent(),/同じ音源・実際の時刻・録音環境かは確認できません/);
+  await $('nativeStrictFilter').check();assert.equal(await $('nativeHistoryRows').locator('li').count(),2);
+  assert.equal(await page.locator('[data-native-history-id="'+filterIds[1]+'"]').count(),0);
+  await $('nativeFavoriteOnly').check();assert.equal(await $('nativeHistoryRows').locator('li').count(),1);
+  assert.equal(await nativeRow.count(),1);
+  await $('showNativeSaved').click();await page.waitForFunction(()=>document.querySelectorAll('#nativeHistoryRows li').length===4);
+  assert.equal(await $('nativeFavoriteOnly').isChecked(),false);assert.equal(await $('nativeSectionFilter').isVisible(),false);
+  // Filtering is only a view operation: remove test fixtures after checking the stored data.
+  const recordsAfterFilter=await page.evaluate(async ids=>{
+   const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');const st=createNativeTakeStore(),rows=await st.list();
+   for(const id of ids)await st.remove(id);return rows.length;
+  },filterIds);
+  assert.equal(recordsAfterFilter,4);await $('openNativeHistory').click();await page.waitForFunction(()=>document.querySelectorAll('#nativeHistoryRows li').length===2);
   const comparisonRow=page.locator('[data-native-history-id="'+otherId+'"]');
+  await comparisonRow.locator('[data-native-history-action="filter"]').click();assert.equal(await $('nativeHistoryRows').locator('li').count(),1);
+  await $('clearNativeFilter').click();assert.equal(await $('nativeHistoryRows').locator('li').count(),2);
   await comparisonRow.locator('[data-native-history-action="observe"]').click();
   await page.waitForFunction(()=>document.querySelector('#nativeArchiveObserveName').textContent.includes('別テスト録音'));
   assert.equal(await $('nativeArchiveCompareListen').isDisabled(),false);
@@ -1300,9 +1325,10 @@ function wav(name,seconds,hz){
   await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));delete document.hidden});
   await noLease();assert.equal(await $('nativeArchiveObserveStop').isDisabled(),true);
   assert.equal(Number(await $('nativeRecordedPitchChart').getAttribute('data-detected')),nativePitchPoints);
+  await comparisonRow.locator('[data-native-history-action="filter"]').click();
   page.once('dialog',d=>d.accept());await comparisonRow.locator('[data-native-history-action="delete"]').click();
-  await page.waitForFunction(()=>document.querySelectorAll('#nativeHistoryRows li').length===1);
-  assert.equal(await $('nativeArchiveObservePanel').isVisible(),false);
+  await page.waitForFunction(()=>document.querySelectorAll('#nativeHistoryRows li').length===1&&document.querySelector('#nativeSectionFilter').hidden);
+  assert.equal(await $('nativeArchiveObservePanel').isVisible(),false);assert.equal(await nativeRow.count(),1);
   // The saved recording can be opened in a different tab without a
   // selected source or current take; listening is explicitly requested.
   const nativeHistoryPage=await context.newPage();nativeHistoryPage.on('pageerror',e=>errors.push(e.message));

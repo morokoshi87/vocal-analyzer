@@ -1,13 +1,13 @@
 // Separate native MP3 guide history UI. The shared page owns microphone/
 // playback exclusion. This view never starts a microphone or loads a source.
-import {createNativeTakeStore} from './take-store.mjs?v=20270101-0630-a';
-import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT} from './native-take-metadata.mjs?v=20270101-0630-a';
-import {makeReflection,sameReflection} from './self-review.mjs?v=20270101-0630-a';
-import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0630-a';
+import {createNativeTakeStore} from './take-store.mjs?v=20270101-0700-a';
+import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT,sameNativeSection,sameNativeArchivePractice} from './native-take-metadata.mjs?v=20270101-0700-a';
+import {makeReflection,sameReflection} from './self-review.mjs?v=20270101-0700-a';
+import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0700-a';
 
 export function createNativeHistoryView({getResult,blocked,runArchive,ensureContext,play,stop,playing,closing,download,resume,observe,pruneObserved}){
  const $=id=>document.getElementById(id),status=$('nativeGuideHistoryStatus'),saveStatus=$('nativeGuideSaveStatus');
- let store=null,rows=[],selected=null,renderedResult=null,editing=null;
+ let store=null,rows=[],selected=null,renderedResult=null,editing=null,filterId=null;
  const archive=()=>store??=createNativeTakeStore();
  function controls(){
   const result=getResult(),disabled=blocked();
@@ -22,14 +22,22 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
   $('showNativeSaved').hidden=!result?.archiveId;$('showNativeSaved').disabled=disabled||!result?.archiveId;
   $('openNativeHistory').disabled=disabled;$('stopNativeHistory').disabled=!playing();
   $('nativeBackupFile').disabled=disabled;$('restoreNativeBackup').disabled=disabled||!$('nativeBackupFile').files?.length;
+  for(const id of ['nativeFavoriteOnly','nativeStrictFilter','clearNativeFilter'])$(id).disabled=disabled;
   for(const button of $('nativeHistoryRows').querySelectorAll('button'))button.disabled=disabled;
  }
  function summary(row){
   return row.sourceName+'｜曲の'+(row.requestedStartMs/1000).toFixed(2)+'〜'+(row.requestedEndMs/1000).toFixed(2)+'秒（参考位置）｜録音 '+(row.frames/row.sampleRate).toFixed(2)+'秒';
  }
  function render(){
-  const fragment=document.createDocumentFragment();
-  for(const row of rows){
+  const fragment=document.createDocumentFragment(),anchor=rows.find(row=>row.id===filterId);
+  if(!anchor){filterId=null;$('nativeStrictFilter').checked=false}
+  if(!rows.length)$('nativeFavoriteOnly').checked=false;
+  $('nativeHistoryFilter').hidden=!rows.length;
+  $('nativeSectionFilter').hidden=!anchor;
+  $('nativeSectionFilterText').textContent=anchor?'「'+anchor.label+'」と音源名・参考範囲が一致する記録を表示します。同じ音源・実際の時刻・録音環境かは確認できません。':'';
+  const scope=anchor?rows.filter(row=>($('nativeStrictFilter').checked?sameNativeArchivePractice:sameNativeSection)(anchor,row)):rows;
+  const displayed=$('nativeFavoriteOnly').checked?scope.filter(row=>row.favorite===true):scope;
+  for(const row of displayed){
    const li=document.createElement('li');li.dataset.nativeHistoryId=row.id;
    const title=document.createElement('strong');title.textContent=row.label;
    const info=document.createElement('p');info.textContent=summary(row);
@@ -38,13 +46,13 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
    const ref=document.createElement('p');ref.textContent=row.referenceJson?'録音時の見本あり':'録音時の見本なし';li.append(title,info,date,goal,ref);
    if(row.reflection){for(const [prefix,value] of [['よかったところ：',row.reflection.good],['次に試すこと：',row.reflection.next]]){if(value){const p=document.createElement('p');p.textContent=prefix+value;li.append(p)}}}
    if(row.favorite){const p=document.createElement('p');p.textContent='★ 自分で選んだベスト候補';li.append(p)}
-   for(const [action,text] of [['listen','録音を聞く'],['observe','音程・聴き比べを確認'],['favorite',row.favorite?'ベスト候補を外す':'ベスト候補にする'],['reflection','振り返りを編集'],['resume','保存時の目標・範囲で練習'],['backup','端末間バックアップ'],['webm','録音をWebM保存'],['delete','記録を削除']]){
+   for(const [action,text] of [['listen','録音を聞く'],['observe','音程・聴き比べを確認'],['favorite',row.favorite?'ベスト候補を外す':'ベスト候補にする'],['reflection','振り返りを編集'],['resume','保存時の目標・範囲で練習'],['filter','同じ範囲の記録に絞る'],['backup','端末間バックアップ'],['webm','録音をWebM保存'],['delete','記録を削除']]){
     const button=document.createElement('button');button.type='button';button.className='secondary';button.dataset.nativeHistoryAction=action;button.textContent=text;
     if(action==='favorite')button.setAttribute('aria-pressed',String(!!row.favorite));
     button.onclick=()=>act(row.id,action);li.append(button);
    }fragment.append(li);
   }
-  $('nativeHistoryRows').replaceChildren(fragment);status.textContent=rows.length?'保存した試用録音：'+rows.length+' / '+NATIVE_TAKE_LIMIT+'件':'試用録音の履歴はまだありません。';
+  $('nativeHistoryRows').replaceChildren(fragment);status.textContent=rows.length?'保存した試用録音：'+rows.length+' / '+NATIVE_TAKE_LIMIT+'件'+(anchor||$('nativeFavoriteOnly').checked?'｜表示 '+displayed.length+'件':'')+(!displayed.length?'。該当する記録はありません。絞り込みを解除できます。':''):'試用録音の履歴はまだありません。';
   controls();
  }
  async function reload(){
@@ -59,6 +67,7 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
  }
  async function act(id,action){
   if(blocked()||closing()||!rows.some(row=>row.id===id))return;
+  if(action==='filter'){filterId=id;$('nativeStrictFilter').checked=false;render();$('nativeSectionFilter').scrollIntoView({block:'start'});return}
   if(action==='favorite'){
    const row=rows.find(r=>r.id===id);
    await runArchive(status,async()=>{await archive().setFavorite(id,!row.favorite);if(!closing()){try{await reload()}catch{status.textContent='ベスト候補を変更しました。一覧を開き直してください。'}}});return;
@@ -146,9 +155,12 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
   });
  };
  $('openNativeHistory').onclick=()=>{if(!blocked())return runArchive(status,reload)};
+ $('nativeFavoriteOnly').onchange=$('nativeStrictFilter').onchange=()=>{if(!blocked())render()};
+ $('clearNativeFilter').onclick=()=>{if(blocked())return;filterId=null;$('nativeStrictFilter').checked=false;render()};
+
  $('showNativeSaved').onclick=async()=>{
   const id=getResult()?.archiveId;if(!id||blocked())return;
-  $('nativeHistoryPanel').open=true;
+  $('nativeHistoryPanel').open=true;filterId=null;$('nativeFavoriteOnly').checked=$('nativeStrictFilter').checked=false;
   await runArchive(status,reload);
   const row=Array.from($('nativeHistoryRows').children).find(el=>el.dataset.nativeHistoryId===id);
   if(row){row.scrollIntoView({block:'start'});row.querySelector('button')?.focus({preventScroll:true})}
