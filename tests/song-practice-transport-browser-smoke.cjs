@@ -1,0 +1,81 @@
+'use strict';
+// Isolated browser fixture: two mathematical PCM step signals, not songs,
+// voices or user media. Real OfflineAudioContext renders the routed samples.
+const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
+const {chromium}=require('playwright-core');
+const root=path.resolve(__dirname,'..');
+const modules=new Set(['/song-practice/timeline.mjs','/song-practice/transport.mjs']);
+const server=http.createServer((req,res)=>{
+ const p=new URL(req.url,'http://localhost').pathname;
+ if(p==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>Song transport math fixture</title>')}
+ else if(modules.has(p)){res.writeHead(200,{'Content-Type':'text/javascript'});res.end(fs.readFileSync(path.join(root,p.slice(1))))}
+ else{res.writeHead(404);res.end()}
+});
+(async()=>{
+ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
+ let browser;
+ try{
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
+  const context=await browser.newContext(),page=await context.newPage(),origin='http://127.0.0.1:'+server.address().port,errors=[],blocked=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
+  await page.goto(origin+'/');
+  const report=await page.evaluate(async()=>{
+   const {createSongTransport}=await import('/song-practice/transport.mjs');
+   const sr=48000,frames=sr*2;
+   const step=(s,ch)=>.02*(1+Math.floor(s*10))*(ch===0?1:-1);
+   function make(ctx,c){
+    const b=ctx.createBuffer(2,sr,sr),samples=b.getChannelData(c);
+    for(let i=0;i<samples.length;i++)samples[i]=step(i/sr,c);
+    return b;
+   }
+   const cases=[],EPS=2e-5;
+   // Distinct channels make a muted/incorrectly routed track detectable
+   // without guessing its pitch or using any music.
+   for(const rate of [.5,1,1.5])for(const loop of [false,true])for(const bVolume of [0,.4,1]){
+    const ctx=new OfflineAudioContext(2,frames,sr),t=createSongTransport(ctx,[{id:'a',buffer:make(ctx,0),volume:.8},{id:'b',buffer:make(ctx,1),volume:bVolume}]);
+    const anchor=t.start({clipStartMs:200,clipEndMs:600,rate,loop,contextStartSec:.1});
+    const rendered=await ctx.startRendering(),r=[rendered.getChannelData(0),rendered.getChannelData(1)];
+    let checked=0,maxError=0;
+    for(let i=0;i<frames;i+=239){
+     const sec=i/sr,p=t.position(sec);
+     // Ignore only sample neighborhoods of scheduled discontinuities;
+     // check all other locations against independently calculated values.
+     const rel=(sec-.1)*rate;
+     if(Math.abs(sec-.1)<.004||(!loop&&Math.abs(rel-.4)<.004))continue;
+     const active=rel>=0&&(loop||rel<.4);
+     const offset=active?.2+(loop?rel%.4:rel):0;
+     if(active&&(Math.abs(offset*10-Math.round(offset*10))<.04))continue;
+     const expected=active?[step(offset,0)*.8/2,step(offset,1)*bVolume/2]:[0,0];
+     for(let c=0;c<2;c++){const e=Math.abs(r[c][i]-expected[c]);maxError=Math.max(maxError,e);if(e>EPS)throw Error('PCM gain/time mismatch '+JSON.stringify({rate,loop,bVolume,sec,offset,expected,observed:[r[0][i],r[1][i]],p}))}
+     if(active&&Math.abs(p.songMs-offset*1000)>1e-5)throw Error('transport clock mismatch');
+     checked++;
+    }
+    if(bVolume===0&&r[1].some(x=>x!==0))throw Error('Muted track leaked into digital output');
+    cases.push({rate,loop,bVolume,checked,maxError});
+   }
+   // Native suspend/resume allows an actual seek/volume change and stop at
+   // known render boundaries without relying on UI wall time or timers.
+   const ctx=new OfflineAudioContext(2,sr,sr),t=createSongTransport(ctx,[{id:'a',buffer:make(ctx,0)},{id:'b',buffer:make(ctx,1)}]);
+   t.start({clipStartMs:0,clipEndMs:1000,loop:true,contextStartSec:.02});
+   let seekAt,stopAt,newStart;
+   const seek=ctx.suspend(.24).then(async()=>{
+    seekAt=ctx.currentTime;t.setVolume('b',0);
+    newStart=seekAt+.04;t.start({clipStartMs:600,clipEndMs:900,loop:true,contextStartSec:newStart});
+    await ctx.resume();
+   });
+   const stop=ctx.suspend(.65).then(async()=>{stopAt=ctx.currentTime;t.stop();await ctx.resume()});
+   const output=await ctx.startRendering();await Promise.all([seek,stop]);
+   const a=output.getChannelData(0),b=output.getChannelData(1),at=(r,s)=>r[Math.floor(s*sr)];
+   if(!(Math.abs(at(a,.14)-step(.12,0)/2)<EPS&&Math.abs(at(b,.14)-step(.12,1)/2)<EPS))throw Error('Initial audio did not play');
+   if(!(at(a,seekAt+.02)===0&&at(b,seekAt+.02)===0))throw Error('Prior group continued in seek gap');
+   if(!(Math.abs(at(a,newStart+.05)-step(.65,0)/2)<EPS&&at(b,newStart+.05)===0))throw Error('Seek or remembered independent mute failed');
+   if(!(a.slice(Math.ceil((stopAt+.005)*sr)).every(x=>x===0)&&b.slice(Math.ceil((stopAt+.005)*sr)).every(x=>x===0)))throw Error('Stop left audible digital samples');
+   return {cases,seekAt,stopAt,newStart};
+  });
+  assert.equal(report.cases.length,18);
+  assert.ok(report.cases.every(x=>x.checked>250));assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
+  console.log('PASS native song transport '+JSON.stringify({cases:report.cases.length,samplesChecked:report.cases.reduce((s,x)=>s+x.checked,0),maxError:Math.max(...report.cases.map(x=>x.maxError)),seekAt:report.seekAt,stopAt:report.stopAt,newStart:report.newStart}));
+  await context.close();
+ }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve))}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -85,7 +85,7 @@ jobs:
     needs: change-scope
     if: needs.change-scope.outputs.full != 'false'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -100,6 +100,7 @@ jobs:
           test -n "$CHROMIUM_PATH"
           "$CHROMIUM_PATH" --version
           node tests/clip-listening-browser-smoke.cjs
+          node tests/song-practice-transport-browser-smoke.cjs
 
   regression:
     # Preserve the existing named result; skipped required workflows can
