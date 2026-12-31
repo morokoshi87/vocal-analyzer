@@ -1,7 +1,7 @@
 // Conservative stable note candidates from the user's explicit isolated
 // voice observation. These are observed pitch-centred intervals, not
 // transcribed note boundaries, source separation or musical quality.
-import {RECORDED_PITCH_METHOD} from './recorded-pitch.mjs?v=20270101-0400-a';
+import {RECORDED_PITCH_METHOD} from './recorded-pitch.mjs?v=20270101-0430-a';
 export const STABLE_NOTE_MIN_MS=180,STABLE_NOTE_CENT_LIMIT=25;
 function invalid(){throw TypeError('見本候補の測定データを確認できません。')}
 export function stableNoteCandidates(result,{sampleStartMs,clipStartMs,clipEndMs}={}){
