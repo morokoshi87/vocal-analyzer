@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20261231-2200-a">
+<html lang="ja" data-preview-schema="20261231-2300-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 <style>
 [hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#phrasePicker{width:100%}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20261231-2200-a"></script>
+<script type="module" src="prep.mjs?v=20261231-2300-a"></script>
 </head>
 <body>
 <header><h1>楽曲練習（試作版）</h1><nav aria-label="練習モード"><a id="openBasicPractice" href="../index.html" target="_blank" rel="noopener noreferrer">基礎練習を開く（別タブ）</a><p id="openBasicPracticeStatus" role="status"></p></nav><p>1. 音源または曲の区間を用意<br>2. 練習する範囲・パートを選ぶ<br>3. 録音して、聞き直す</p><p class="muted">見本の登録は任意です。録音は端末内に保存できます。精密比較・採点はまだできません。</p></header>
@@ -23,7 +23,7 @@
 <button id="prepareExternal">この区間を練習する</button>
 </details>
 <details id="nativeMp3Setup"><summary>長いMP3から練習する部分を聞く（試用）</summary>
-<p class="muted">自分が利用できるMP3を1つ選んでください（64MiB・60分まで）。曲全体を読み込んで解析しません。15秒以内の部分を聞いてから録音できます。録音と同時には再生しません。</p>
+<p class="muted">自分が利用できるMP3を1つ選んでください（64MiB・60分まで）。曲全体を読み込んで解析しません。15秒以内の部分を聞いてから録音できます。10秒以内なら聞きながらの録音も試せます。</p>
 <label>MP3ファイル<input id="nativeMp3File" type="file" accept=".mp3,audio/mpeg"></label>
 <button id="loadNativeMp3" disabled>MP3を準備する</button>
 <p id="nativeMp3Status" role="status"></p>
@@ -33,8 +33,21 @@
 <label>聞く長さ（秒）<input id="nativeMp3Length" type="number" min="1" max="15" step="1" value="10" inputmode="numeric"></label>
 <button id="playNativeMp3" disabled>この部分を聞く</button>
 <button id="applyNativeMp3" class="secondary" disabled>この範囲で練習する</button>
-<p class="muted">曲の位置は目安です。練習範囲を準備しても音程バーや歌詞は自動登録されません。マイク録音と同時には鳴りません。</p>
+<p class="muted">曲の位置は目安です。練習範囲を準備しても音程バーや歌詞は自動登録されません。「この範囲で練習する」は音源を鳴らさない通常録音です。</p>
+<details id="nativeGuideSetup"><summary>この部分を聞きながら録音する（試用）</summary>
+<p class="muted">1〜10秒。イヤホンを使ってください。入力音程・音量は目安です。曲と声の時刻は別なので、見本バーと重ねたり採点したりしません。</p>
+<button id="startNativeGuide" disabled>聞きながら録音する</button><button id="cancelNativeGuide" class="secondary" hidden disabled>録音を中止</button>
+<p id="nativeGuideStatus" role="status"></p>
+<div id="nativeGuideLive" hidden>
+<p id="nativeGuidePitch">入力音程：—</p><label for="nativeGuideLevel">入力音量（目安）</label><meter id="nativeGuideLevel" min="0" max="100" value="0" style="width:100%"></meter>
+<p id="nativeGuideLevelText" class="muted"></p><p id="nativeGuidePosition" class="muted"></p>
+</div></details>
 <button id="clearNativeMp3" class="secondary" disabled>MP3を外す</button>
+</div><div id="nativeGuideResult" hidden>
+<h3>聞きながら録音した結果（試用）</h3><p id="nativeGuideResultInfo"></p>
+<p class="muted">今のタブだけに残ります。必要なら声のWebMを端末へ保存できます。履歴・音程比較にはまだ対応しません。音漏れを含む場合があります。</p>
+<button id="listenNativeGuide" class="secondary" disabled>試用録音を聞く</button><button id="stopNativeGuideListen" class="secondary" disabled>聴取を止める</button>
+<button id="saveNativeGuide" class="secondary" disabled>試用録音をWebM保存（任意）</button><button id="clearNativeGuide" class="secondary" disabled>試用録音を外す</button><p id="nativeGuideResultStatus" role="status"></p>
 </div><button id="stopNativeMp3" class="secondary" hidden disabled>試聴・準備を止める</button>
 </details>
 <details id="ownSource"><summary>自分の音源を使う</summary>

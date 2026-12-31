@@ -1,7 +1,9 @@
 // Unlinked technical pilot. Independent local MP3 player and microphone-only
 // recorder under one audio lease. Neither media.position nor event elapsed
 // time is a microphone sample timestamp. No scoring, persistence or UI.
-import {acquireGuideLease} from './guide-recorder.mjs?v=20261231-2200-a';
+import {acquireGuideLease} from './guide-recorder.mjs?v=20261231-2300-a';
+import {estimateLivePitch} from './live-pitch.mjs?v=20261231-2300-a';
+import {measureCaptureLevel} from './capture-level.mjs?v=20261231-2300-a';
 
 export const NATIVE_GUIDE_METHOD='native-media-recorder-pilot-v1';
 const MAX_BYTES=2*1024*1024,MIME='audio/webm;codecs=opus';
@@ -23,9 +25,9 @@ function covers(el,a,b){
 }
 export function createNativeGuideCapture({
  locks=globalThis.navigator?.locks,doc=globalThis.document,urls=URL,createAudio=()=>new Audio(),
- createDecodeContext=()=>new AudioContext(),
+ createDecodeContext=()=>new AudioContext(),createLiveContext=()=>new AudioContext(),
  getStream=()=>navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}}),
- onState=()=>{}
+ onState=()=>{},onObservation=null
 }={}){
  let job=null;
  const cancel=(message='cancelled')=>{if(!job)return false;job.ctrl.abort(fail(message));return true};
@@ -35,7 +37,7 @@ export function createNativeGuideCapture({
   if(!(file instanceof Blob)||typeof file.name!=='string'||!/\.mp3$/i.test(file.name)||file.size<10||file.size>64*1024*1024||
    !Number.isFinite(startSec)||!Number.isFinite(endSec)||startSec<0||length<.5||length>10)throw fail('invalid source or range');
   if(typeof MediaRecorder!=='function'||!MediaRecorder.isTypeSupported(MIME))throw fail('unsupported recorder');
-  const ctrl=new AbortController(),signal=ctrl.signal,j={ctrl,lease:null,el:null,url:null,stream:null,rec:null,decode:null,listeners:[]};
+  const ctrl=new AbortController(),signal=ctrl.signal,j={ctrl,lease:null,el:null,url:null,stream:null,rec:null,decode:null,live:null,input:null,analyser:null,listeners:[]};
   job=j;
   const listen=(target,event,fn)=>{target.addEventListener(event,fn);j.listeners.push([target,event,fn])};
   const observe=event=>new Promise(resolve=>listen(j.el,event,resolve));
@@ -67,6 +69,16 @@ export function createNativeGuideCapture({
    const tracks=j.stream.getAudioTracks();
    if(tracks.length!==1||tracks[0].readyState!=='live'||!tracks[0].enabled||tracks[0].muted)throw fail('microphone unavailable');
    abortOn(tracks[0],'ended','microphone ended');abortOn(tracks[0],'mute','microphone muted');
+   let frame=null,lastObservation=-Infinity;
+   if(typeof onObservation==='function'){
+    j.live=createLiveContext();
+    if(j.live.state!=='running')await wait(j.live.resume(),2000,'input display unavailable');
+    active();listen(j.live,'statechange',()=>{if(j.live.state!=='running'&&!j.finishing)ctrl.abort(fail('input display interrupted'))});
+    j.input=j.live.createMediaStreamSource(j.stream);j.analyser=j.live.createAnalyser();
+    j.analyser.fftSize=j.live.sampleRate>64000?16384:8192;
+    j.input.connect(j.analyser); // never connect mic input to the output
+    frame=new Float32Array(j.analyser.fftSize);
+   }
    const rec=j.rec=new MediaRecorder(j.stream,{mimeType:MIME}),chunks=[];let bytes=0,expectedStop=false,recordStartedAt=0;
    abortOn(rec,'error','recorder error');abortOn(rec,'pause','recorder paused');
    listen(rec,'dataavailable',e=>{if(!e.data?.size||signal.aborted)return;bytes+=e.data.size;if(bytes>MAX_BYTES)ctrl.abort(fail('capture too large'));else chunks.push(e.data)});
@@ -89,10 +101,17 @@ export function createNativeGuideCapture({
      if(pos>last+.001){advanced=true;last=pos;lastProgress=now}
      if(advanced&&pos>=endSec&&pos<=endSec+.2){resolve(pos);return}
      if(el.paused||el.ended||now-lastProgress>1500||pos>endSec+.2||now-recordStartedAt>14500){reject(fail('media interrupted or late'));return}
+     if(frame&&now-lastObservation>=75){
+      try{
+       lastObservation=now;j.analyser.getFloatTimeDomainData(frame);
+       const pitch=estimateLivePitch(frame,j.live.sampleRate),level=measureCaptureLevel(frame.subarray(frame.length-2048));
+       onObservation({hz:pitch&&pitch.q>=.95?pitch.f:null,level,elapsedMs:now-recordStartedAt,mediaPosition:pos});
+      }catch(e){reject(e);return}
+     }
      j.poll=setTimeout(tick,20);
     };tick();
    }),length*1000+2500,'media end timeout');
-   const mediaEndPosition=el.currentTime;el.pause();expectedStop=true;rec.stop();
+   const mediaEndPosition=el.currentTime;j.finishing=true;onState('finishing');el.pause();expectedStop=true;rec.stop();
    await wait(stopped,2000,'record stop timeout');active();stopTracks(j.stream);
    if(!bytes||bytes>MAX_BYTES)throw fail('empty capture');
    const blob=new Blob(chunks,{type:rec.mimeType||MIME});
@@ -112,7 +131,9 @@ export function createNativeGuideCapture({
    try{if(j.rec&&j.rec.state!=='inactive')j.rec.stop()}catch{}
    stopTracks(j.stream);
    if(j.el){try{j.el.removeAttribute('src');j.el.load()}catch{}}
-   if(j.url)urls.revokeObjectURL(j.url);
+   if(j.url)try{urls.revokeObjectURL(j.url)}catch{}
+   try{j.input?.disconnect();j.analyser?.disconnect()}catch{}
+   if(j.live)try{await j.live.close()}catch{}
    if(j.decode)try{await j.decode.close()}catch{}
    await j.lease?.release?.();
    job=null;
