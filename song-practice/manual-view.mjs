@@ -1,6 +1,6 @@
-import {readPhraseReference,clipPhraseReference,PHRASE_REFERENCE_LIMITS} from './phrase-reference.mjs';
-import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs';
-import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs';
+import {readPhraseReference,clipPhraseReference,PHRASE_REFERENCE_LIMITS} from './phrase-reference.mjs?v=20261231-1408-a';
+import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs?v=20261231-1408-a';
+import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs?v=20261231-1408-a';
 const $=id=>document.getElementById(id);
 const svgNs='http://www.w3.org/2000/svg',svg=(name,attrs={})=>{
  const el=document.createElementNS(svgNs,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;

@@ -1,18 +1,30 @@
-import {createLocalSongAssets} from './local-assets.mjs';
-import {createSongTransport} from './transport.mjs';
-import {acquireAudioLease} from './audio-lease.mjs';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs';
-import {createSilentRecorder} from './silent-recorder.mjs';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs';
-import {createManualView} from './manual-view.mjs';
-import {sameTakeReference,takeMatchesView} from './take-reference.mjs';
+import {createLocalSongAssets} from './local-assets.mjs?v=20261231-1408-a';
+import {createSongTransport} from './transport.mjs?v=20261231-1408-a';
+import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1408-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-1408-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-1408-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1408-a';
+import {createManualView} from './manual-view.mjs?v=20261231-1408-a';
+import {sameTakeReference,takeMatchesView} from './take-reference.mjs?v=20261231-1408-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-1408-a';
 
+const PREVIEW_SCHEMA='20261231-1408-a';
+function showVersionMismatch(){
+ const box=document.createElement('section');box.id='previewVersionNotice';
+ const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
+ title.textContent='画面と動作の版が合っていません。';
+ p.textContent='録音は開始されていません。下のリンクから新しい画面を開いてください。';
+ link.id='previewReload';link.textContent='最新版を開く';
+ const u=new URL('./prep.html',import.meta.url);u.searchParams.set('v',PREVIEW_SCHEMA+'-'+Date.now());link.href=u.href;
+ box.append(title,p,link);document.body.replaceChildren(box);
+}
+function boot(){
 const $=id=>document.getElementById(id);
 const ids=['mixFile','accompanimentFile','vocalFile','sourceMode','commonOrigin'];
 const labels={mix:'音源',accompaniment:'伴奏',vocal:'歌声'};
 const reference=createManualView({onChanged:()=>updateTakeControls()});
 let demoActive=false,context=null,assets=null,transport=null,playToken=0,starting=false,playing=false,frame=0,closing=false,playLease=null;
-let preparedDurationMs=0,externalOffsetMs=null,recorder=null,take=null,previousTake=null,reviewTransport=null,reviewing=false,pendingTake=null;
+let preparedDurationMs=0,externalOffsetMs=null,recorder=null,take=null,previousTake=null,reviewTransport=null,reviewing=false,pendingTake=null,visualOffset=0;
 function readRequest(){
  const mode=$('sourceMode').value,files={};
  if(mode==='mix'){if($('mixFile').files[0])files.mix=$('mixFile').files[0]}
@@ -33,11 +45,11 @@ function ensureContext(){
    $('recordStatus').textContent=message;
    if(status!=='armed'){$('recordCountdown').hidden=true;$('recordCountdown').textContent=''}
    if(status==='armed'){
-    $('compareTake').checked=false;reference.setTrace(pendingTake.range);$('livePitchText').textContent='入力音程：—';
+    visualOffset=0;$('compareTake').checked=false;reference.setTrace(pendingTake.range);$('livePitchText').textContent='入力音程：—';
    }
    if(['cancelled','error'].includes(status)){
     if(pendingTake){
-     reference.setTrace(pendingTake.previousRange,pendingTake.previousPoints);
+     visualOffset=pendingTake.previousOffset;reference.setTrace(pendingTake.previousRange,pendingTake.previousPoints);
      $('livePitchText').textContent='入力音程：—';
     }
     pendingTake=null;reference.position(null);
@@ -58,7 +70,7 @@ function ensureContext(){
    const buffer=context.createBuffer(1,result.frames,result.plan.sampleRate);
    buffer.copyToChannel(result.pcm,0);
    const next={buffer,range:pendingTake.range,points:reference.trace,part:result.partId,timeline:pendingTake.timeline,offsetMs:externalOffsetMs??0};
-   previousTake=take;take=next;
+   previousTake=take;take=next;visualOffset=0;
    const offset=externalOffsetMs??0,part=MANUAL_PARTS.find(p=>p.id===result.partId)?.label??'未選択';
    $('takeStatus').textContent='録音：'+(buffer.duration).toFixed(2)+'秒。録音時のパート：'+part+'、'+((offset+result.plan.clipStartMs)/1000).toFixed(2)+'〜'+((offset+result.plan.clipEndMs)/1000).toFixed(2)+'秒（参考位置）。端末内のみ。';
   }
@@ -74,15 +86,31 @@ function updateTakeControls(){
  $('previousTakeStatus').hidden=!previousTake;
  $('previousTakeStatus').textContent=previousTake?'前回の録音：'+describeTake(previousTake):'';
  $('compareTakePanel').hidden=!previousTake||!take;
- const matching=sameTakeReference(take,previousTake)&&takeMatchesView(take,{timeline:reference.timeline,part:reference.selected,scope:reference.scope});
+ const onView=takeMatchesView(take,{timeline:reference.timeline,part:reference.selected,scope:reference.scope});
+ if(!onView&&!recorder?.busy)visualOffset=0;
+ $('traceOffsetPanel').hidden=!take;
+ $('traceOffset').disabled=$('resetTraceOffset').disabled=busy||!onView;
+ $('traceOffset').value=String(visualOffset);
+ $('traceOffsetText').textContent=visualOffset===0?'調整なし':'黄色い点を'+(Math.abs(visualOffset)/1000).toFixed(1)+'秒'+(visualOffset<0?'前へ':'後ろへ')+'表示中（参考）';
+ const matching=visualOffset===0&&sameTakeReference(take,previousTake)&&onView;
  $('compareTake').disabled=busy||!matching;
  if(!matching)$('compareTake').checked=false;
- $('compareNotice').textContent=matching?'同じ区間・パート・登録見本の2回を参考表示できます。物理的な同期・音源混入は未確認で、品質や上達の判定はしません。':'見本・パート・区間が異なるか、グラフの範囲が変更されています。録音は聴き比べ可能ですが、音程の重ね表示は保留します。';
+ $('compareNotice').textContent=matching?'同じ区間・パート・登録見本の2回を参考表示できます。物理的な同期・音源混入は未確認で、品質や上達の判定はしません。':visualOffset!==0?'表示位置を手動調整しているため、重ね表示は保留します。':'見本・パート・区間が異なるか、グラフの範囲が変更されています。録音は聴き比べ可能ですが、音程の重ね表示は保留します。';
 }
 $('compareTake').onchange=()=>{
  if($('compareTake').disabled||!previousTake)return;
  reference.setComparison($('compareTake').checked?previousTake.points:[]);
 };
+function displayOffset(offset){
+ if($('traceOffset').disabled||!take)return;
+ try{
+  const points=shiftTraceForDisplay(take.points,offset,take.range);
+  visualOffset=offset;$('compareTake').checked=false;
+  reference.setTrace(take.range,points);updateTakeControls();
+ }catch{updateTakeControls()}
+}
+$('traceOffset').oninput=()=>displayOffset(Number($('traceOffset').value));
+$('resetTraceOffset').onclick=()=>displayOffset(0);
 function controls(){
  const busy=!!assets?.busy,recording=!!recorder?.busy,has=preparedDurationMs>0,blocked=busy||recording;
  $('referenceSection').inert=busy;
@@ -118,7 +146,7 @@ function stopPlayback(message='再生を止めました。',retainLease=false){
  $('position').textContent='停止中';reference.position(null);$('playStatus').textContent=message;controls();
 }
 function clearTake(){
- take=null;previousTake=null;pendingTake=null;$('compareTake').checked=false;$('manualRecordStart').checked=false;$('recordCountdown').hidden=true;$('takeStatus').textContent='';$('recordStatus').textContent='録音ボタンでマイクを使用します。';$('livePitchText').textContent='入力音程：—';
+ take=null;previousTake=null;pendingTake=null;visualOffset=0;$('compareTake').checked=false;$('manualRecordStart').checked=false;$('recordCountdown').hidden=true;$('takeStatus').textContent='';$('recordStatus').textContent='録音ボタンでマイクを使用します。';$('livePitchText').textContent='入力音程：—';
 }
 function renderLoaded(demo=false){
  externalOffsetMs=null;preparedDurationMs=0;clearTake();$('externalNotice').hidden=true;
@@ -249,7 +277,7 @@ $('recordSong').onclick=()=>{
  let selected;
  try{selected=range();if(selected.clipEndMs-selected.clipStartMs>15000)throw Error('録音する範囲は15秒以内にしてください。')}catch(e){$('recordStatus').textContent=e.message;return}
  const held=playLease;stopPlayback('',!!held);if(held)playLease=null;
- pendingTake={range:selected,timeline:reference.timeline,previousRange:reference.scope,previousPoints:reference.trace};
+ pendingTake={range:selected,timeline:reference.timeline,previousRange:reference.scope,previousPoints:reference.trace,previousOffset:visualOffset};
  recorder.start({...selected,partId:reference.selected,manualStart:$('manualRecordStart').checked},held);
 };
 $('cancelRecord').onclick=()=>recorder?.cancel();
@@ -285,3 +313,9 @@ window.addEventListener('pagehide',()=>{
 });
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 updateMode();controls();
+
+}
+if(document.documentElement.dataset.previewSchema!==PREVIEW_SCHEMA){showVersionMismatch()}
+else{
+ try{boot()}catch(e){showVersionMismatch();console.error('Preview initialization failed:',e)}
+}

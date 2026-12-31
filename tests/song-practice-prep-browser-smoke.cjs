@@ -11,10 +11,10 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
- if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});res.end(fs.readFileSync(path.join(root,p.slice(1))))}
+ if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
  else if(p==='/'||p==='/index.html'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(fs.readFileSync(path.join(root,'index.html')))}
  else if(p==='/release-version.json'){res.writeHead(200,{'Content-Type':'application/json'});res.end(fs.readFileSync(path.join(root,'release-version.json')))}
  else{res.writeHead(404);res.end()}
@@ -300,6 +300,15 @@ function wav(name,seconds,hz){
   const earlier=Number(await page.locator('#pitchChart [data-previous-hz]').first().getAttribute('data-previous-hz')),
    latest=Number(await page.locator('#pitchChart [data-input-hz]').first().getAttribute('data-input-hz'));
   assert.ok(Math.abs(earlier-220)<2);assert.ok(Math.abs(latest-261.625565)<2);
+  await $('traceOffsetPanel').locator('summary').click();
+  const initial=Number(await page.locator('#pitchChart [data-input-hz]').first().getAttribute('cx'));
+  await $('traceOffset').evaluate(el=>{el.value='300';el.dispatchEvent(new Event('input',{bubbles:true}))});
+  assert.match(await $('traceOffsetText').textContent(),/0.3秒後/);
+  assert.ok(Number(await page.locator('#pitchChart [data-input-hz]').first().getAttribute('cx'))>initial);
+  assert.equal(await $('compareTake').isDisabled(),true);assert.equal(await page.locator('#pitchChart [data-previous-hz]').count(),0);
+  await $('resetTraceOffset').click();assert.equal(await $('traceOffsetText').textContent(),'調整なし');
+  assert.equal(Number(await page.locator('#pitchChart [data-input-hz]').first().getAttribute('cx')),initial);
+  assert.equal(await $('compareTake').isDisabled(),false);
   await $('listenPrevious').click();await page.waitForFunction(()=>document.querySelector('#takeStatus').textContent.includes('前回の録音を再生中'));
   await $('listenTake').click();await page.waitForFunction(()=>/今回の録音を再生中|再生できません/.test(document.querySelector('#takeStatus').textContent));
   assert.match(await $('takeStatus').textContent(),/今回の録音を再生中/);
@@ -331,6 +340,15 @@ function wav(name,seconds,hz){
   await page.evaluate(async()=>window.__songInputContext.close());
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);
+  const stale=await context.newPage(),staleErrors=[];
+  stale.on('pageerror',e=>staleErrors.push(e.message));
+  await stale.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
+  await stale.goto(origin+'/song-practice/prep.html?stale=1');
+  await stale.waitForFunction(()=>!!document.getElementById('previewVersionNotice'));
+  assert.match(await stale.locator('#previewVersionNotice').textContent(),/版が合っていません/);
+  assert.equal(await stale.locator('#recordSong').count(),0);assert.deepEqual(staleErrors,[]);
+  assert.equal(await stale.locator('#previewReload').getAttribute('href').then(u=>new URL(u).origin),origin);
+  await stale.close();
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
   console.log('PASS native song preparation UI: 320px, explicit local import/play, range validation, aligned pair, mixing, failed replacement, stop/clear, cross-tab native microphone/playback lease, old recording retained, zero storage/network');
   await context.close();
