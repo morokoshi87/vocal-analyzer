@@ -34,5 +34,9 @@ export function createCaptureCollector(plan){
   if(reason!=='complete'||received!==pcm.length){fault=reason==='complete'?'incomplete-capture':reason;return null}
   return Object.freeze({plan,pcm,frames:received});
  }
- return Object.freeze({push,finish,get received(){return received},get fault(){return fault}});
+ function recent(count){
+  if(closed||!Number.isSafeInteger(count)||count<1||count>16384||received<count)return null;
+  return pcm.slice(received-count,received);
+ }
+ return Object.freeze({push,finish,recent,get received(){return received},get fault(){return fault}});
 }

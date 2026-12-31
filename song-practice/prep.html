@@ -11,11 +11,17 @@
 <script type="module" src="prep.mjs"></script>
 </head>
 <body>
-<header><h1>楽曲練習：音源準備</h1><p class="muted">試作版。まだ歌声の録音・音程比較・保存はできません。</p></header>
+<header><h1>楽曲練習：音源準備</h1><p class="muted">試作版。見本音と歌唱中の入力音程を確認できます。精密比較・保存はまだできません。</p></header>
 <section aria-labelledby="importHeading">
 <h2 id="importHeading">1. 音源を用意する</h2>
 <button id="loadDemo">音源なしで練習用サンプルを開く</button>
 <p class="muted">2つの見本音を使う8秒の基礎練習です。歌や原曲の録音ではありません。</p>
+<details id="externalSetup"><summary>別のプレイヤーで曲を聴いて練習する</summary>
+<p class="muted">このアプリでは曲を取得・再生しません。イヤホンで別プレイヤーの曲を聴き、開始位置を自分で合わせます。</p>
+<label>曲の開始位置（秒）<input id="externalStart" type="number" min="0" max="3600" step=".1" value="0" inputmode="decimal"></label>
+<label>練習する長さ（秒）<input id="externalLength" type="number" min="1" max="15" step="1" value="15" inputmode="decimal"></label>
+<button id="prepareExternal">この区間を練習する</button>
+</details>
 <details id="ownSource"><summary>自分の音源を使う</summary>
 <p>自分が利用できる短い音源を選びます。試作版はWAV・MP3（1ファイル60秒、12 MiBまで）に対応します。伴奏と歌声を同時に使う場合はWAVを2つ選んでください。音源は端末内で処理し、送信しません。</p>
 <label>音源の種類
@@ -37,12 +43,13 @@
 <div id="controls" hidden>
 <label>練習するパート<select id="targetPart"><option value="lead">主旋律</option><option value="upper">上ハモ</option><option value="lower">下ハモ</option></select></label>
 <div id="tracks"></div>
+<p id="externalNotice" hidden class="muted"></p>
 <p id="mixNote" class="muted">1つに混ざった音源の伴奏と歌声を別々に調整することはできません。</p>
 <div id="demoActions" hidden><button id="demoSolo">選んだ見本音だけにする</button><button id="demoBoth" class="secondary">2つの見本音にする</button><p class="muted">サンプルは主旋律・上ハモの見本音を独立に調整できます。下ハモの見本はありません。</p></div>
 <label>始める位置（秒）<input id="rangeStart" type="number" min="0" step=".001" inputmode="decimal"></label>
 <label>終わる位置（秒）<input id="rangeEnd" type="number" min="0" step=".001" inputmode="decimal"></label>
 <label><input id="loop" type="checkbox"> この範囲を繰り返す</label>
-<p class="muted">範囲の変更は、次に「選んだ範囲を再生」を押した時に反映されます。</p>
+<p class="muted">範囲の変更は次回の再生・録音に反映されます。録音は繰り返さず1回で終了します。</p>
 <button id="play" disabled>選んだ範囲を再生</button><button id="stop" class="secondary" disabled>再生を止める</button>
 <p id="position" aria-live="off">停止中</p>
 <p id="playStatus" role="status" aria-live="polite"></p>
@@ -57,6 +64,16 @@
 <p id="partLegend" class="muted">青：主旋律／桃：上ハモ／緑：下ハモ。選んだパートは太い線です。重なる音は一覧で確認できます。</p>
 <p id="currentPhrase">再生すると登録したフレーズを表示します。</p>
 <p id="currentTarget" class="muted"></p>
+<section id="captureControls" aria-label="録音練習">
+<h3>声を録音して音程を見る</h3>
+<p class="muted">上で選んだ範囲（15秒以内）を録音します。見本音・伴奏はこのアプリでは鳴らしません。別プレイヤーで聴く場合はイヤホンを使い、開始位置を手動で合わせてください。録音の遅延や音源混入は未確認です。</p>
+<button id="recordSong">録音する</button><button id="cancelRecord" class="secondary" disabled>録音を中止</button>
+<p id="recordStatus" role="status" aria-live="polite">録音ボタンでマイクを使用します。</p>
+<p id="livePitchText">入力音程：—</p>
+<p class="muted">黄点：入力の推定音程（時刻は参考）。曲との一致・歌唱力を判定しません。</p>
+<button id="listenTake" class="secondary" disabled>録音を聞く</button><button id="stopTake" class="secondary" disabled>聴取を止める</button>
+<p id="takeStatus" role="status"></p>
+</section>
 <details id="referenceEditor"><summary>音符・フレーズを追加する</summary>
 <label>登録するパート<select id="editPart"><option value="lead">主旋律</option><option value="upper">上ハモ</option><option value="lower">下ハモ</option></select></label>
 <label>開始（秒）<input id="noteStart" type="number" min="0" step=".001" inputmode="decimal"></label>
@@ -73,6 +90,6 @@
 </details>
 <details><summary>登録した音符・フレーズを見る</summary><ul id="manualRows"></ul></details>
 </section>
-<p class="muted">音源と設定はこのページを閉じると失われます。新しい音源への入れ替え・外す操作では見本の登録も消えます。このページでは録音・履歴の保存を行いません。最新版の基礎練習との同時録音・再生を防ぎます。旧版や他のアプリの音までは防げません。</p>
+<p class="muted">音源と設定はこのページを閉じると失われます。新しい音源への入れ替え・外す操作では見本の登録も消えます。録音はこのページを開いている間だけ保持し、履歴保存・外部送信は行いません。最新版の基礎練習との同時録音・再生を防ぎます。旧版や他のアプリの音までは防げません。</p>
 <p><a href="../">基礎練習へ戻る</a></p>
 </body></html>

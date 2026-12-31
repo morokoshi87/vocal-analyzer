@@ -6,16 +6,19 @@ const svgNs='http://www.w3.org/2000/svg',svg=(name,attrs={})=>{
 const sec=ms=>(ms/1000).toString();
 const setText=(el,text)=>{if(el.textContent!==text)el.textContent=text};
 export function createManualView(){
- let model=null,cursor=null;
+ let model=null,cursor=null,trace=[],scope=null,plot=null;
  const options=$('notePitch');
  for(let n=0;n<=127;n++){const o=document.createElement('option');o.value=String(n);o.textContent=noteName(n);options.append(o)}
  options.value='69';
  function draw(){
   const chart=$('pitchChart');chart.replaceChildren();if(!model)return;
   const t=model.timeline,left=32,right=290,top=10,bottom=145;
-  const x=ms=>left+(right-left)*ms/t.durationMs;
-  const values=t.parts.flatMap(p=>p.events.filter(e=>e.kind==='note').map(e=>e.midi));
-  let lo=values.length?Math.max(0,Math.min(...values)-2):57,hi=values.length?Math.min(127,Math.max(...values)+2):81;
+  const start=scope?.clipStartMs??0,end=scope?.clipEndMs??t.durationMs;
+  const x=ms=>left+(right-left)*(ms-start)/(end-start);
+  const visible=e=>e.kind==='note'&&e.endMs>start&&e.startMs<end;
+  const values=[...t.parts.flatMap(p=>p.events.filter(visible).map(e=>e.midi)),...trace.map(p=>p.midi)];
+
+  let lo=values.length?Math.max(0,Math.floor(Math.min(...values))-2):57,hi=values.length?Math.min(127,Math.ceil(Math.max(...values))+2):81;
   if(hi-lo<4){lo=Math.max(0,hi-4);hi=Math.min(127,lo+4)}
   const y=m=>bottom-(m-lo)*(bottom-top)/(hi-lo);
   const stride=Math.max(1,Math.ceil((hi-lo)/10));
@@ -24,15 +27,32 @@ export function createManualView(){
    const label=svg('text',{x:2,y:y(n)+3,fill:'#cbd5e1','font-size':9});label.textContent=noteName(n);chart.append(label);
   }
   const parts=[...t.parts].sort((a,b)=>Number(a.id===model.selected)-Number(b.id===model.selected));
-  for(const p of parts)for(const e of p.events.filter(e=>e.kind==='note')){
+  for(const p of parts)for(const e of p.events.filter(visible)){
    const selected=p.id===model.selected,color=MANUAL_PARTS.find(d=>d.id===p.id).color;
    // Exact common y/time coordinates, selected appears thick and solid.
    // Other parts remain dashed; exact unisons are inspectable in the list.
-   const line=svg('line',{x1:x(e.startMs),x2:x(e.endMs),y1:y(e.midi),y2:y(e.midi),stroke:color,'stroke-width':selected?6:3,'stroke-dasharray':selected?'none':'4 2','data-part':p.id,'data-midi':e.midi,'data-selected':selected});
+   const line=svg('line',{x1:x(Math.max(start,e.startMs)),x2:x(Math.min(end,e.endMs)),y1:y(e.midi),y2:y(e.midi),stroke:color,'stroke-width':selected?6:3,'stroke-dasharray':selected?'none':'4 2','data-part':p.id,'data-midi':e.midi,'data-selected':selected});
    const title=svg('title');title.textContent=p.label+' '+noteName(e.midi)+' '+sec(e.startMs)+'〜'+sec(e.endMs)+'秒';line.append(title);chart.append(line);
   }
-  for(let i=0;i<=4;i++){const ms=t.durationMs*i/4,l=svg('text',{x:x(ms),y:161,fill:'#cbd5e1','font-size':9,'text-anchor':i===0?'start':i===4?'end':'middle'});l.textContent=(ms/1000).toFixed(1)+'秒';chart.append(l)}
+  for(let i=0;i<=4;i++){const ms=start+(end-start)*i/4,l=svg('text',{x:x(ms),y:161,fill:'#cbd5e1','font-size':9,'text-anchor':i===0?'start':i===4?'end':'middle'});l.textContent=(ms/1000).toFixed(1)+'秒';chart.append(l)}
+  const group=svg('g',{'data-live-trace':'true'});chart.append(group);
+  plot={start,end,lo,hi,x,y,group};
+  for(const p of trace)drawPoint(p);
   cursor=svg('line',{x1:left,x2:left,y1:top,y2:bottom,stroke:'#fff','stroke-width':1,visibility:'hidden','data-cursor':'true'});chart.append(cursor);
+ }
+ function drawPoint(p){
+  if(!plot||p.ms<plot.start||p.ms>plot.end||p.midi<plot.lo||p.midi>plot.hi)return;
+  plot.group.append(svg('circle',{cx:plot.x(p.ms),cy:plot.y(p.midi),r:1.7,fill:'#fde047','data-input-hz':p.hz}));
+ }
+ function setTrace(range=null,points=[]){
+  scope=range;trace=points.slice();draw();position(lastMs);
+ }
+ function appendPitch({ms,hz}){
+  if(!model||!scope||!Number.isFinite(ms)||!Number.isFinite(hz)||hz<=0||ms<scope.clipStartMs||ms>=scope.clipEndMs)return;
+  const midi=69+12*Math.log2(hz/440);
+  if(midi<0||midi>127||trace.length>=300)return;
+  const p={ms,hz,midi};trace.push(p);
+  if(!plot||midi<plot.lo||midi>plot.hi){draw();position(lastMs)}else drawPoint(p);
  }
  function rows(){
   const list=$('manualRows');list.replaceChildren();
@@ -45,15 +65,16 @@ export function createManualView(){
  function position(ms){
   lastMs=ms;if(!model||!cursor)return;
   if(!Number.isFinite(ms)){$('currentPhrase').textContent='再生すると登録したフレーズを表示します。';$('currentTarget').textContent='';cursor.setAttribute('visibility','hidden');return}
-  const x=32+258*Math.min(1,Math.max(0,ms/model.timeline.durationMs));
-  cursor.setAttribute('x1',x);cursor.setAttribute('x2',x);cursor.setAttribute('visibility','visible');
+  const start=scope?.clipStartMs??0,end=scope?.clipEndMs??model.timeline.durationMs;
+  const x=32+258*Math.min(1,Math.max(0,(ms-start)/(end-start)));
+  cursor.setAttribute('x1',x);cursor.setAttribute('x2',x);cursor.setAttribute('visibility',ms>=start&&ms<=end?'visible':'hidden');
   const {phrase,target}=model.at(ms);
   setText($('currentPhrase'),phrase?'フレーズ：'+phrase.label:'登録したフレーズなし');
   setText($('currentTarget'),MANUAL_PARTS.find(p=>p.id===model.selected).label+'：'+(target.status==='note'?noteName(target.event.midi):target.status==='rest'?'休符':'見本なし・不明'));
  }
- function refresh(){draw();rows();position(lastMs)}
+ function refresh(){trace=[];scope=null;draw();rows();position(lastMs)}
  function reset(durationMs,populate=null){
-  model=durationMs?createManualTimeline(durationMs):null;$('referenceSection').hidden=!model;lastMs=null;
+  trace=[];scope=null;plot=null;model=durationMs?createManualTimeline(durationMs):null;$('referenceSection').hidden=!model;lastMs=null;
   $('targetPart').value=$('editPart').value='lead';$('manualStatus').textContent='';
   $('referenceEditor').open=false;$('eventKind').value='note';$('pitchLabel').hidden=false;options.value='69';
   for(const id of ['noteStart','noteEnd','phraseStart','phraseEnd','phraseText'])$(id).value='';
@@ -64,9 +85,9 @@ export function createManualView(){
   if(!model)return;
   try{fn();refresh();$('manualStatus').textContent='登録しました。'}catch(e){$('manualStatus').textContent=e.message}
  }
- $('targetPart').onchange=()=>{if(model){model.select($('targetPart').value);draw();position(lastMs)}};
+ $('targetPart').onchange=()=>{if(model){model.select($('targetPart').value);setTrace();}};
  $('eventKind').onchange=()=>{$('pitchLabel').hidden=$('eventKind').value!=='note'};
  $('addNote').onclick=()=>edit(()=>model.addEvent({partId:$('editPart').value,start:$('noteStart').value,end:$('noteEnd').value,kind:$('eventKind').value,midi:options.value}));
  $('addPhrase').onclick=()=>edit(()=>model.addPhrase({start:$('phraseStart').value,end:$('phraseEnd').value,label:$('phraseText').value}));
- return Object.freeze({reset,position,get selected(){return model?.selected},get hasEntries(){return !!model?.hasEntries}});
+ return Object.freeze({reset,position,setTrace,appendPitch,get trace(){return trace.slice()},get scope(){return scope},get timeline(){return model?.timeline},get selected(){return model?.selected},get hasEntries(){return !!model?.hasEntries}});
 }
