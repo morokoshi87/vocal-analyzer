@@ -1,19 +1,23 @@
 // Separate native MP3 guide history UI. The shared page owns microphone/
 // playback exclusion. This view never starts a microphone or loads a source.
-import {createNativeTakeStore} from './take-store.mjs?v=20270101-0030-a';
-import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT} from './native-take-metadata.mjs?v=20270101-0030-a';
-import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0030-a';
+import {createNativeTakeStore} from './take-store.mjs?v=20270101-0100-a';
+import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT} from './native-take-metadata.mjs?v=20270101-0100-a';
+import {makeReflection,sameReflection} from './self-review.mjs?v=20270101-0100-a';
+import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0100-a';
 
 export function createNativeHistoryView({getResult,blocked,runArchive,ensureContext,play,stop,playing,closing,download,resume}){
  const $=id=>document.getElementById(id),status=$('nativeGuideHistoryStatus'),saveStatus=$('nativeGuideSaveStatus');
- let store=null,rows=[],selected=null,renderedResult=null;
+ let store=null,rows=[],selected=null,renderedResult=null,editing=null;
  const archive=()=>store??=createNativeTakeStore();
  function controls(){
   const result=getResult(),disabled=blocked();
   if(renderedResult!==result){
    renderedResult=result;$('nativeHistoryLabel').value=result?nativeSourceLabel(result.name,80):'';saveStatus.textContent='';
+   $('nativeCurrentGood').value='';$('nativeCurrentNext').value='';$('nativeCurrentReflection').open=false;
   }
   $('nativeHistoryLabel').disabled=disabled||!result||!!result.archiveId;
+  $('nativeCurrentGood').disabled=$('nativeCurrentNext').disabled=disabled||!result||!!result.archiveId;
+  for(const name of ['nativeEditGood','nativeEditNext','nativeSaveReflection','nativeCancelReflection'])$(name).disabled=disabled||!editing;
   $('archiveNativeGuide').disabled=disabled||!result||!!result.archiveId;
   $('showNativeSaved').hidden=!result?.archiveId;$('showNativeSaved').disabled=disabled||!result?.archiveId;
   $('openNativeHistory').disabled=disabled;$('stopNativeHistory').disabled=!playing();
@@ -32,8 +36,11 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
    const date=document.createElement('p');date.className='muted';date.textContent=new Date(row.recordedAt).toLocaleString('ja-JP');
    const goal=document.createElement('p');goal.textContent=row.goal?'録音時の表現目標：'+row.goal.text:'録音時の表現目標なし';
    li.append(title,info,date,goal);
-   for(const [action,text] of [['listen','録音を聞く'],['resume','保存時の目標・範囲で練習'],['backup','端末間バックアップ'],['webm','録音をWebM保存'],['delete','記録を削除']]){
+   if(row.reflection){for(const [prefix,value] of [['よかったところ：',row.reflection.good],['次に試すこと：',row.reflection.next]]){if(value){const p=document.createElement('p');p.textContent=prefix+value;li.append(p)}}}
+   if(row.favorite){const p=document.createElement('p');p.textContent='★ 自分で選んだベスト候補';li.append(p)}
+   for(const [action,text] of [['listen','録音を聞く'],['favorite',row.favorite?'ベスト候補を外す':'ベスト候補にする'],['reflection','振り返りを編集'],['resume','保存時の目標・範囲で練習'],['backup','端末間バックアップ'],['webm','録音をWebM保存'],['delete','記録を削除']]){
     const button=document.createElement('button');button.type='button';button.className='secondary';button.dataset.nativeHistoryAction=action;button.textContent=text;
+    if(action==='favorite')button.setAttribute('aria-pressed',String(!!row.favorite));
     button.onclick=()=>act(row.id,action);li.append(button);
    }fragment.append(li);
   }
@@ -43,17 +50,35 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
  async function reload(){
   const entries=await archive().list();if(closing())return;
   rows=entries;if(selected&&!rows.some(row=>row.id===selected))selected=null;
-  const result=getResult();if(result?.archiveId&&!rows.some(row=>row.id===result.archiveId))result.archiveId=null;
+  const result=getResult();
+  if(result?.archiveId){const row=rows.find(r=>r.id===result.archiveId);
+   if(!row)result.archiveId=null;
+   else{$('nativeCurrentGood').value=row.reflection?.good??'';$('nativeCurrentNext').value=row.reflection?.next??''}
+  }
   render();
  }
  async function act(id,action){
   if(blocked()||closing()||!rows.some(row=>row.id===id))return;
+  if(action==='favorite'){
+   const row=rows.find(r=>r.id===id);
+   await runArchive(status,async()=>{await archive().setFavorite(id,!row.favorite);if(!closing()){try{await reload()}catch{status.textContent='ベスト候補を変更しました。一覧を開き直してください。'}}});return;
+  }
+  if(action==='reflection'){
+   if(editing?.id===id){$('nativeReflectionEditor').scrollIntoView({block:'start'});return}
+   if(editing&&reflectionDirty()&&!window.confirm('保存していない振り返りの変更を破棄しますか？'))return;
+   const row=rows.find(r=>r.id===id);editing={id,expected:row.reflection??null};
+   $('nativeReflectionTarget').textContent=row.label+'｜'+summary(row);
+   $('nativeEditGood').value=row.reflection?.good??'';$('nativeEditNext').value=row.reflection?.next??'';
+   $('nativeReflectionStatus').textContent='';$('nativeReflectionEditor').hidden=false;controls();
+   $('nativeReflectionEditor').scrollIntoView({block:'start'});$('nativeEditGood').focus({preventScroll:true});return;
+  }
   if(action==='delete'){
+   if(editing?.id===id&&reflectionDirty()&&!window.confirm('編集中の振り返りも失われます。続けますか？'))return;
    if(!window.confirm('この試用録音を履歴から削除しますか？'))return;
    await runArchive(status,async()=>{
     await archive().remove(id);if(closing())return;
     if(getResult()?.archiveId===id)getResult().archiveId=null;
-    if(selected===id)selected=null;
+    if(selected===id)selected=null;if(editing?.id===id)closeEditor();
     try{await reload()}catch{status.textContent='削除しました。一覧を開き直してください。'}
    });return;
   }
@@ -87,9 +112,28 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
   });
   if(buffer&&!closing()&&selected===id)await play(buffer,'保存した試用録音',status,'native-archive',()=>selected===id);
  }
+ function reflectionDirty(){
+  return !!editing&&($('nativeEditGood').value!==(editing.expected?.good??'')||$('nativeEditNext').value!==(editing.expected?.next??''));
+ }
+ function closeEditor(){editing=null;$('nativeReflectionEditor').hidden=true;$('nativeReflectionStatus').textContent='';controls()}
+ $('nativeCancelReflection').onclick=()=>{
+  if(blocked()||!editing)return;if(reflectionDirty()&&!window.confirm('保存していない振り返りを破棄しますか？'))return;closeEditor();
+ };
+ $('nativeSaveReflection').onclick=async()=>{
+  if(blocked()||!editing)return;
+  const chosen=editing,message=$('nativeReflectionStatus');let value;
+  try{value=makeReflection($('nativeEditGood').value,$('nativeEditNext').value,Date.now())}
+  catch(e){message.textContent=e.message;return}
+  if(sameReflection(value,chosen.expected)||(!reflectionDirty())){closeEditor();return}
+  await runArchive(message,async()=>{
+   const row=await archive().setReflection(chosen.id,chosen.expected,value);if(closing())return;
+   if(getResult()?.archiveId===row.id){$('nativeCurrentGood').value=row.reflection?.good??'';$('nativeCurrentNext').value=row.reflection?.next??''}
+   closeEditor();try{await reload();status.textContent='振り返りを保存しました。'}catch{status.textContent='保存しました。一覧を開き直してください。'}
+  });
+ };
  $('archiveNativeGuide').onclick=async()=>{
   const result=getResult();if(!result||result.archiveId||blocked())return;
-  let meta;try{meta=makeNativeTakeMetadata(result,$('nativeHistoryLabel').value.trim())}
+  let meta;try{meta=makeNativeTakeMetadata(result,$('nativeHistoryLabel').value.trim(),makeReflection($('nativeCurrentGood').value,$('nativeCurrentNext').value,Date.now()))}
   catch(e){saveStatus.textContent='名前や録音の形式を確認してください。元の録音は残っています。';return}
   await runArchive(saveStatus,async()=>{
    const channels=Array.from({length:result.buffer.numberOfChannels},(_,c)=>result.buffer.getChannelData(c));

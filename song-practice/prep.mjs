@@ -1,34 +1,34 @@
-import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20270101-0030-a';
-import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20270101-0030-a';
-import {createNativeHistoryView} from './native-history-view.mjs?v=20270101-0030-a';
-import {nativeSourceLabel} from './native-take-metadata.mjs?v=20270101-0030-a';
-import {createLocalSongAssets} from './local-assets.mjs?v=20270101-0030-a';
-import {createSongTransport} from './transport.mjs?v=20270101-0030-a';
-import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20270101-0030-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20270101-0030-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20270101-0030-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0030-a';
-import {createManualView} from './manual-view.mjs?v=20270101-0030-a';
-import {makeReflection} from './self-review.mjs?v=20270101-0030-a';
-import {nextExpressionGoal} from './expression-goal.mjs?v=20270101-0030-a';
-import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20270101-0030-a';
-import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20270101-0030-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20270101-0030-a';
+import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20270101-0100-a';
+import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20270101-0100-a';
+import {createNativeHistoryView} from './native-history-view.mjs?v=20270101-0100-a';
+import {nativeSourceLabel} from './native-take-metadata.mjs?v=20270101-0100-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20270101-0100-a';
+import {createSongTransport} from './transport.mjs?v=20270101-0100-a';
+import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20270101-0100-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20270101-0100-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20270101-0100-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0100-a';
+import {createManualView} from './manual-view.mjs?v=20270101-0100-a';
+import {makeReflection} from './self-review.mjs?v=20270101-0100-a';
+import {nextExpressionGoal} from './expression-goal.mjs?v=20270101-0100-a';
+import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20270101-0100-a';
+import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20270101-0100-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20270101-0100-a';
 
-import {encodeTakeWave} from './take-wave.mjs?v=20270101-0030-a';
+import {encodeTakeWave} from './take-wave.mjs?v=20270101-0100-a';
 
-import {serializeReference,readReferenceBackup,referenceBackupMatches} from './reference-backup.mjs?v=20270101-0030-a';
-import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20270101-0030-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches} from './reference-backup.mjs?v=20270101-0100-a';
+import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20270101-0100-a';
 
-import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270101-0030-a';
+import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270101-0100-a';
 
-import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270101-0030-a';
+import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270101-0100-a';
 
-import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20270101-0030-a';
+import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20270101-0100-a';
 
-import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0030-a';
+import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0100-a';
 
-const PREVIEW_SCHEMA='20270101-0030-a';
+const PREVIEW_SCHEMA='20270101-0100-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -715,7 +715,7 @@ function startPitchJob({pcm,sampleRate,kind,status,valid,onResult}){
  const subject=kind==='voice-reference'?'歌声音源':'録音',retained=kind==='voice-reference'?'音源・見本は残っています。':'録音は残っています。';
  let worker=null;
  try{
-  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20270101-0030-a',import.meta.url),{type:'module'});
+  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20270101-0100-a',import.meta.url),{type:'module'});
   const j={worker,kind,status,timer:null};pitchJob=j;
   function fail(){if(pitchJob!==j)return;cancelPitchJob(false);if(!closing&&valid()){status.textContent='解析できませんでした。'+retained;updateTakeControls()}}
   j.timer=setTimeout(fail,30000);
@@ -1208,7 +1208,7 @@ function resumeNativePractice(row){
  if(!window.confirm('保存時の音源名：'+row.sourceName+'\n現在の音源名：'+nativeSourceLabel(nativeFile.name)+'\n同じ音源かどうかを確認してください。現在の次回目標と範囲を、保存時の値に入れ替えますか？ 今までの録音は残ります。'))return '練習条件は変更しませんでした。';
  $('nativeMp3Start').value=String(start);$('nativeMp3Length').value=String(length);
  nativeGoalVersion=row.goal??null;$('nativeGuideGoalDraft').value=row.goal?.text??'';
- $('nativeGuideGoalNotice').textContent='保存時の目標を次の録音に使います。同じ音源・正確な時刻の一致は確認していません。';
+ $('nativeGuideGoalNotice').textContent='保存時の目標を次の録音に使います。同じ音源・正確な時刻の一致は確認していません。'+(row.reflection?.next?' 前回自分で書いた次に試すこと：'+row.reflection.next:'');
  $('nativeGuideSetup').open=true;$('nativeMp3Ready').scrollIntoView({block:'start'});
  $('nativeGuideStatus').textContent='保存時の範囲と目標を準備しました。録音はまだ始めていません。';controls();
  return '保存時の練習条件を準備しました。録音するかどうかは自分で選べます。';

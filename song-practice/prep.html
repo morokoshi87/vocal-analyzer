@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20270101-0030-a">
+<html lang="ja" data-preview-schema="20270101-0100-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 <style>
 [hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#phrasePicker{width:100%}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20270101-0030-a"></script>
+<script type="module" src="prep.mjs?v=20270101-0100-a"></script>
 </head>
 <body>
 <header><h1>楽曲練習（試作版）</h1><nav aria-label="練習モード"><a id="openBasicPractice" href="../index.html" target="_blank" rel="noopener noreferrer">基礎練習を開く（別タブ）</a><p id="openBasicPracticeStatus" role="status"></p></nav><p>1. 音源または曲の区間を用意<br>2. 練習する範囲・パートを選ぶ<br>3. 録音して、聞き直す</p><p class="muted">見本の登録は任意です。録音は端末内に保存できます。精密比較・採点はまだできません。</p></header>
@@ -50,16 +50,29 @@
 <p class="muted">保存するまでは今のタブだけに残ります。録音を保存するか、聞くだけで今回の練習を終えても大丈夫です。音漏れを含む場合があります。音程比較にはまだ対応しません。</p>
 <button id="listenNativeGuide" class="secondary" disabled>試用録音を聞く</button><button id="stopNativeGuideListen" class="secondary" disabled>聴取を止める</button>
 <button id="saveNativeGuide" class="secondary" disabled>試用録音をWebM保存（任意）</button><button id="clearNativeGuide" class="secondary" disabled>試用録音を外す</button><p id="nativeGuideResultStatus" role="status"></p>
+<details id="nativeCurrentReflection"><summary>今回の振り返りを書く（任意）</summary>
+<p class="muted">自分で感じたことを記録します。下の履歴保存を押すまで端末の履歴には残りません。</p>
+<label>よかったところ<input id="nativeCurrentGood" type="text" maxlength="160" style="width:100%"></label>
+<label>次に試すこと<input id="nativeCurrentNext" type="text" maxlength="160" style="width:100%"></label>
+</details>
 <label>記録の名前<input id="nativeHistoryLabel" type="text" maxlength="80" style="width:100%"></label>
 <button id="archiveNativeGuide" disabled>試用録音を履歴に残す（任意）</button><p id="nativeGuideSaveStatus" role="status"></p>
 <button id="showNativeSaved" class="secondary" hidden disabled>今回の保存した試用録音を見る</button>
 </div>
 <details id="nativeHistoryPanel"><summary>保存した長いMP3の試用録音を見る</summary>
-<p class="muted">声の録音と表現目標だけ。元のMP3は含みません。このブラウザに6件・36MiBまで保存でき、通常の録音履歴とは別です。</p>
+<p class="muted">声の録音、表現目標、任意の振り返り・参考範囲を記録します。元のMP3は含みません。このブラウザに6件・36MiBまで保存でき、通常の録音履歴とは別です。</p>
 <button id="openNativeHistory" class="secondary">試用録音の履歴を開く</button><button id="stopNativeHistory" class="secondary" disabled>履歴の聴取を止める</button>
 <p id="nativeGuideHistoryStatus" role="status"></p><ul id="nativeHistoryRows" style="overflow-wrap:anywhere;padding-left:20px"></ul>
+<div id="nativeReflectionEditor" hidden>
+<h3>保存した録音の振り返りを編集</h3><p id="nativeReflectionTarget"></p>
+<label>よかったところ<input id="nativeEditGood" type="text" maxlength="160" style="width:100%"></label>
+<label>次に試すこと<input id="nativeEditNext" type="text" maxlength="160" style="width:100%"></label>
+<p class="muted">両方を空にして保存すると振り返りだけを削除します。録音と録音時の目標は変わりません。</p>
+<button id="nativeSaveReflection">振り返りを保存</button><button id="nativeCancelReflection" class="secondary">編集をやめる</button>
+<p id="nativeReflectionStatus" role="status"></p>
+</div>
 <details id="nativeBackupPanel"><summary>別の端末から試用録音を移す（任意）</summary>
-<p class="muted">保存した試用録音の「端末間バックアップ」で作ったファイルを選びます。録音と目標・参考範囲のみ追加します。元のMP3は含まれず、自動で再生や録音は始まりません。</p>
+<p class="muted">保存した試用録音の「端末間バックアップ」で作ったファイルを選びます。録音と目標・振り返り・参考範囲などを追加します。元のMP3は含まれず、自動で再生や録音は始まりません。</p>
 <label>試用録音バックアップ<input id="nativeBackupFile" type="file" accept=".vatake,application/octet-stream"></label>
 <button id="restoreNativeBackup" disabled>試用録音を復元する</button><p id="nativeBackupStatus" role="status"></p>
 </details>

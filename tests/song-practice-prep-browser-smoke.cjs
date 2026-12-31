@@ -1019,6 +1019,8 @@ function wav(name,seconds,hz){
   // Explicit native history save uses the recorded goal snapshot (A), not
   // the later draft (B), and does not mutate the strict take.
   await $('nativeHistoryLabel').fill('長いMP3の数学録音');
+  await $('nativeCurrentReflection').locator('summary').click();
+  await $('nativeCurrentGood').fill('自分で書いた感想A');await $('nativeCurrentNext').fill('次の試行A');
   assert.equal(await page.evaluate(async()=>{const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');return (await createNativeTakeStore().list()).length}),0);
   await $('archiveNativeGuide').click();await page.waitForFunction(()=>document.querySelector('#nativeGuideSaveStatus').textContent.includes('保存しました'));
   assert.equal(await $('archiveNativeGuide').isDisabled(),true);
@@ -1032,6 +1034,25 @@ function wav(name,seconds,hz){
   },nativeId);
   assert.equal(savedNativeInfo.meta.goal.text,'長いMP3の表現目標A');assert.equal(savedNativeInfo.meta.requestedStartMs,61000);assert.equal(savedNativeInfo.meta.requestedEndMs,63000);
   assert.equal('referenceLeadMs' in savedNativeInfo.meta,false);assert.deepEqual(Buffer.from(savedNativeInfo.bytes),longGuideBytes);
+  assert.equal(savedNativeInfo.meta.reflection.good,'自分で書いた感想A');
+  assert.equal(savedNativeInfo.meta.reflection.next,'次の試行A');
+  await nativeRow.locator('[data-native-history-action="favorite"]').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeHistoryRows li').textContent.includes('自分で選んだベスト候補'));
+  assert.equal(await nativeRow.locator('[data-native-history-action="favorite"]').getAttribute('aria-pressed'),'true');
+  await nativeRow.locator('[data-native-history-action="reflection"]').click();
+  await $('nativeEditNext').fill('破棄する文章');page.once('dialog',d=>d.dismiss());await $('nativeCancelReflection').click();
+  assert.equal(await $('nativeReflectionEditor').isVisible(),true);
+  page.once('dialog',d=>d.accept());await $('nativeCancelReflection').click();assert.equal(await $('nativeReflectionEditor').isVisible(),false);
+  await nativeRow.locator('[data-native-history-action="reflection"]').click();
+  await $('nativeEditNext').fill('次の試行B');await $('nativeSaveReflection').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeHistoryRows li').textContent.includes('次の試行B'));
+  assert.equal(await $('nativeReflectionEditor').isVisible(),false);assert.equal(await $('nativeCurrentNext').inputValue(),'次の試行B');
+  // Simulate another tab updating only the reflection, then check a stale edit cannot overwrite it.
+  await nativeRow.locator('[data-native-history-action="reflection"]').click();await $('nativeEditNext').fill('上書き禁止');
+  await page.evaluate(async id=>{const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');const st=createNativeTakeStore(),r=await st.read(id);await st.setReflection(id,r.metadata.reflection,{good:'別タブの感想',next:'次の試行C',updatedAt:Date.now()})},nativeId);
+  await $('nativeSaveReflection').click();await page.waitForFunction(()=>document.querySelector('#nativeReflectionStatus').textContent.includes('別の画面'));
+  assert.equal(await $('nativeEditNext').inputValue(),'上書き禁止');page.once('dialog',d=>d.accept());await $('nativeCancelReflection').click();
+  await $('openNativeHistory').click();await page.waitForFunction(()=>document.querySelector('#nativeHistoryRows li').textContent.includes('次の試行C'));
   // Native V3 backup moves actual saved data, not the selected MP3.
   const nativeBackupEvent=page.waitForEvent('download');await nativeRow.locator('[data-native-history-action="backup"]').click();
   const nativeBackupFile=await nativeBackupEvent,nativePortable=fs.readFileSync(await nativeBackupFile.path());
@@ -1054,6 +1075,7 @@ function wav(name,seconds,hz){
   await nativeDest.waitForFunction(()=>document.querySelector('#nativeBackupStatus').textContent.includes('復元しました'));
   const restoredNativeRow=nd('nativeHistoryRows').locator('li');assert.equal(await restoredNativeRow.count(),1);
   assert.equal(await restoredNativeRow.getAttribute('data-native-history-id'),nativeId);assert.match(await restoredNativeRow.textContent(),/表現目標A/);
+  assert.match(await restoredNativeRow.textContent(),/別タブの感想.*次の試行C.*ベスト候補/s);
   assert.equal(await nd('nativeMp3Ready').isVisible(),false);assert.equal(await nd('nativeGuideResult').isVisible(),false);
   assert.equal(await nd('referenceSection').isVisible(),false);
   const nativeReExport=nativeDest.waitForEvent('download');await restoredNativeRow.locator('[data-native-history-action="backup"]').click();assert.deepEqual(fs.readFileSync(await (await nativeReExport).path()),nativePortable);
@@ -1074,7 +1096,15 @@ function wav(name,seconds,hz){
   nativeDest.once('dialog',d=>d.accept());await restoredNativeRow.locator('[data-native-history-action="resume"]').click();
   await nativeDest.waitForFunction(()=>document.querySelector('#nativeGuideHistoryStatus').textContent.includes('練習条件を準備'));
   assert.equal(await nd('nativeMp3Start').inputValue(),'61');assert.equal(await nd('nativeMp3Length').inputValue(),'2');assert.equal(await nd('nativeGuideGoalDraft').inputValue(),'長いMP3の表現目標A');
+  assert.match(await nd('nativeGuideGoalNotice').textContent(),/前回自分で書いた次に試すこと：次の試行C/);
   assert.equal(await nativeDest.evaluate(()=>window.__nativeDestMic+window.__nativeDestPlay),0);
+  await restoredNativeRow.locator('[data-native-history-action="reflection"]').click();await nd('nativeEditGood').fill('');await nd('nativeEditNext').fill('');await nd('nativeSaveReflection').click();
+  await nativeDest.waitForFunction(()=>document.querySelector('#nativeGuideHistoryStatus').textContent.includes('振り返りを保存'));
+  assert.doesNotMatch(await restoredNativeRow.textContent(),/次の試行C|別タブの感想/);
+  await restoredNativeRow.locator('[data-native-history-action="favorite"]').click();
+  await nativeDest.waitForFunction(()=>document.querySelector('[data-native-history-action="favorite"]').getAttribute('aria-pressed')==='false');
+  const nativeClearedRaw=nativeDest.waitForEvent('download');await restoredNativeRow.locator('[data-native-history-action="webm"]').click();
+  assert.deepEqual(fs.readFileSync(await (await nativeClearedRaw).path()),longGuideBytes);
   assert.equal(await nd('nativeGuideResult').isVisible(),false);assert.equal(await nd('referenceSection').isVisible(),false);
   assert.equal(await nativeDest.evaluate(async()=>{const {createTakeStore}=await import('/song-practice/take-store.mjs');return (await createTakeStore().list()).length}),0);
   await nativeDestContext.close();
