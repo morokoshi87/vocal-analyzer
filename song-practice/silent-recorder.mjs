@@ -1,6 +1,8 @@
-import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1520-a';
-import {createCaptureWindow,createCaptureCollector,captureSongTime} from './capture-window.mjs?v=20261231-1520-a';
-import {estimateLivePitch} from './live-pitch.mjs?v=20261231-1520-a';
+import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1540-a';
+import {createCaptureWindow,createCaptureCollector,captureSongTime} from './capture-window.mjs?v=20261231-1540-a';
+import {estimateLivePitch} from './live-pitch.mjs?v=20261231-1540-a';
+
+import {measureCaptureLevel} from './capture-level.mjs?v=20261231-1540-a';
 
 const stopTracks=stream=>{for(const t of stream?.getTracks?.()??[])try{t.stop()}catch{}};
 const bounded=(promise,ms,message)=>{
@@ -8,7 +10,7 @@ const bounded=(promise,ms,message)=>{
 };
 export function createSilentRecorder({
  context,locks,getStream=()=>navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}}),
- onState=()=>{},onPosition=()=>{},onCountdown=()=>{},onPitch=()=>{},onResult=()=>{}
+ onState=()=>{},onPosition=()=>{},onCountdown=()=>{},onPitch=()=>{},onLevel=()=>{},onResult=()=>{}
 }){
  let job=null,modulePromise=null;
  function cleanup(j){
@@ -42,7 +44,7 @@ export function createSilentRecorder({
    if(!context.audioWorklet||typeof AudioWorkletNode!=='function'){fail(j,'このブラウザでは試作録音に対応していません。');return false}
    if(context.state!=='running')await bounded(context.resume(),2000,'音声を準備できませんでした。');
    if(job!==j)return false;
-   if(!modulePromise)modulePromise=context.audioWorklet.addModule(new URL('./capture-window-worklet.mjs?v=20261231-1520-a',import.meta.url)).catch(e=>{modulePromise=null;throw e});
+   if(!modulePromise)modulePromise=context.audioWorklet.addModule(new URL('./capture-window-worklet.mjs?v=20261231-1540-a',import.meta.url)).catch(e=>{modulePromise=null;throw e});
    await bounded(modulePromise,4000,'録音処理を準備できませんでした。');if(job!==j)return false;
    // Once permission is requested, cancelling the job never permits an old
    // late grant to start recording. Stop that late stream immediately.
@@ -80,6 +82,7 @@ export function createSilentRecorder({
      if(m?.type==='samples'){
       if(!collector.push(m)){fail(j,'録音データの一部を取得できませんでした。');return}
       const frames=collector.received,need=plan.sampleRate>64000?16384:8192;
+      onLevel({...measureCaptureLevel(m.samples),frames,totalFrames:plan.frames,sampleRate:plan.sampleRate});
       if(frames-j.lastPitchFrames>=plan.sampleRate*.075||frames===plan.frames){
        const recent=collector.recent(need);
        if(recent){
