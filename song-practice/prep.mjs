@@ -1,25 +1,27 @@
-import {createLocalSongAssets} from './local-assets.mjs?v=20261231-1540-a';
-import {createSongTransport} from './transport.mjs?v=20261231-1540-a';
-import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1540-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-1540-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-1540-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1540-a';
-import {createManualView} from './manual-view.mjs?v=20261231-1540-a';
-import {sameTakeReference,takeMatchesView} from './take-reference.mjs?v=20261231-1540-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-1540-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20261231-1610-a';
+import {createSongTransport} from './transport.mjs?v=20261231-1610-a';
+import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1610-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-1610-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-1610-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1610-a';
+import {createManualView} from './manual-view.mjs?v=20261231-1610-a';
+import {sameTakeReference,takeMatchesView} from './take-reference.mjs?v=20261231-1610-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-1610-a';
 
-import {encodeTakeWave} from './take-wave.mjs?v=20261231-1540-a';
+import {encodeTakeWave} from './take-wave.mjs?v=20261231-1610-a';
 
-import {serializeReference,readReferenceBackup,referenceBackupMatches} from './reference-backup.mjs?v=20261231-1540-a';
-import {createTakeStore,TAKE_STORE_LIMIT} from './take-store.mjs?v=20261231-1540-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches} from './reference-backup.mjs?v=20261231-1610-a';
+import {createTakeStore,TAKE_STORE_LIMIT} from './take-store.mjs?v=20261231-1610-a';
 
-import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20261231-1540-a';
+import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20261231-1610-a';
 
-import {recordedClip,clipAround} from './recorded-clip.mjs?v=20261231-1540-a';
+import {recordedClip,clipAround} from './recorded-clip.mjs?v=20261231-1610-a';
 
-import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20261231-1540-a';
+import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20261231-1610-a';
 
-const PREVIEW_SCHEMA='20261231-1540-a';
+import {encodeTakeBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20261231-1610-a';
+
+const PREVIEW_SCHEMA='20261231-1610-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -179,6 +181,8 @@ function controls(){
  $('stopTake').disabled=!reviewing||reviewKind==='archive';
  $('stopArchive').disabled=!reviewing||reviewKind!=='archive';
  $('openArchive').disabled=blocked||starting;
+ $('takeBackupFile').disabled=blocked||starting;
+ $('restoreTakeBackup').disabled=blocked||starting||!$('takeBackupFile').files?.length;
  for(const el of $('archiveRows').querySelectorAll('button'))el.disabled=blocked||starting;
  for(const id of ['rangeStart','rangeEnd','loop'])$(id).disabled=blocked;
  for(const el of $('tracks').querySelectorAll('input'))el.disabled=blocked;
@@ -362,7 +366,7 @@ function startPitchJob({pcm,sampleRate,kind,status,valid,onResult}){
  cancelPitchJob();
  let worker=null;
  try{
-  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20261231-1540-a',import.meta.url),{type:'module'});
+  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20261231-1610-a',import.meta.url),{type:'module'});
   const j={worker,kind,status,timer:null};pitchJob=j;
   function fail(){if(pitchJob!==j)return;cancelPitchJob(false);if(!closing&&valid()){status.textContent='解析できませんでした。録音は残っています。';updateTakeControls()}}
   j.timer=setTimeout(fail,30000);
@@ -486,14 +490,14 @@ $('listenRecordedClip').onclick=()=>{
  }catch(e){$('recordedClipStatus').textContent=e.message}
 };
 $('stopRecordedClip').onclick=()=>{if(reviewKind==='clip'){stopPlayback('');$('recordedClipStatus').textContent='部分の聴取を止めました。'}};
-function downloadWave(pcm,rate,name){
+function downloadBytes(bytes,type,name){
  let url=null,a=null;
  try{
-  const bytes=encodeTakeWave(pcm,rate);
-  url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+  url=URL.createObjectURL(new Blob([bytes],{type}));
   a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();
  }finally{a?.remove();if(url){const release=url;setTimeout(()=>URL.revokeObjectURL(release),30000)}}
 }
+function downloadWave(pcm,rate,name){downloadBytes(encodeTakeWave(pcm,rate),'audio/wav',name)}
 function saveRecordingWave(which){
  const chosen=which==='previous'?previousTake:take;
  if(assets?.busy||recorder?.busy||archiveBusy||starting||closing||!chosen)return;
@@ -525,7 +529,7 @@ async function renderArchive(){
   const box=document.createElement('div'),p=document.createElement('p');
   p.textContent=row.label+'｜'+partLabel(row.part)+'・'+((row.offsetMs+row.startMs)/1000).toFixed(2)+'〜'+((row.offsetMs+row.endMs)/1000).toFixed(2)+'秒｜'+new Date(row.recordedAt).toLocaleString('ja-JP');
   box.dataset.archiveId=row.id;box.append(p);
-  for(const [action,title] of [['listen','聞く'],['analyze','音程を調べる'],['resume','この区間を練習する'],['download','WAV保存'],['remove','削除']]){
+  for(const [action,title] of [['listen','聞く'],['analyze','音程を調べる'],['resume','この区間を練習する'],['download','WAV保存'],['backup','バックアップ保存'],['remove','削除']]){
    const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=title;b.dataset.archiveAction=action;b.onclick=()=>archiveAction(row,action);box.append(b);
   }
   root.append(box);
@@ -577,6 +581,10 @@ async function archiveAction(row,action){
    $('archiveListStatus').textContent='保存した区間・パート・見本を復元しました。録音はまだ始めていません。';
    $('referenceHeading').scrollIntoView({block:'start'});return;
   }
+  if(action==='backup'){
+   downloadBytes(encodeTakeBackup(saved.metadata,saved.pcm),'application/octet-stream','vocal-analyzer-take.vatake');
+   $('archiveListStatus').textContent='選んだ録音のバックアップのダウンロードを開始しました。';return;
+  }
   if(action==='download'){
    downloadWave(saved.pcm,saved.metadata.sampleRate,'vocal-analyzer-saved-take.wav');$('archiveListStatus').textContent='選んだ録音のWAVダウンロードを開始しました。';return;
   }
@@ -587,6 +595,22 @@ async function archiveAction(row,action){
  if(pendingAnalysis&&!closing){$('archiveListStatus').textContent='選んだ録音を読み込みました。';runArchivePitch(pendingAnalysis)}
  if(pendingBuffer&&!closing)await listenBuffer(pendingBuffer,'保存した録音',$('archiveListStatus'),'archive');
 }
+$('takeBackupFile').onchange=()=>{$('takeBackupStatus').textContent='';controls()};
+$('restoreTakeBackup').onclick=()=>{
+ const file=$('takeBackupFile').files[0];if(!file||!archiveAvailable())return;
+ if(file.size<17||file.size>TAKE_BACKUP_MAX_BYTES){$('takeBackupStatus').textContent='対応する録音バックアップを選んでください。';return}
+ return archiveOperation($('takeBackupStatus'),async()=>{
+  $('takeBackupStatus').textContent='録音ファイルを確認しています。';
+  const bytes=await file.arrayBuffer();if(closing)return;
+  if(bytes.byteLength!==file.size)throw TypeError('ファイルを読み取れません。');
+  const saved=readTakeBackup(bytes);
+  try{await store().save(saved.metadata,saved.pcm)}
+  catch(e){if(e?.name==='ConstraintError'){$('takeBackupStatus').textContent='同じ録音がすでに保存されています。上書きしません。';return}throw e}
+  if(closing)return;
+  $('takeBackupFile').value='';$('takeBackupStatus').textContent='選んだ録音をこの端末の履歴に読み込みました。';
+  try{await renderArchive()}catch{$('archiveListStatus').textContent='読み込み済みです。「保存した録音を見る」で一覧を開き直してください。'}
+ });
+};
 $('archiveCurrent').onclick=()=>archiveChosen('current');$('archivePrevious').onclick=()=>archiveChosen('previous');
 $('openArchive').onclick=()=>archiveOperation($('archiveListStatus'),renderArchive);
 $('openSaveTake').onclick=()=>{if(!take||$('openSaveTake').disabled)return;$('saveTakePanel').open=true;$('saveTakePanel').scrollIntoView({block:'start'})};

@@ -11,7 +11,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -467,6 +467,33 @@ function wav(name,seconds,hz){
   const eventSaved=savedPage.waitForEvent('download');await row.locator('[data-archive-action="download"]').click();
   const savedDownload=await eventSaved;assert.equal(savedDownload.suggestedFilename(),'vocal-analyzer-saved-take.wav');
   const savedBytes=fs.readFileSync(await savedDownload.path());assert.equal(savedBytes.toString('ascii',0,4),'RIFF');
+  // Portable backup deliberately moved to an independent browser context,
+  // with exact captured float data and immutable recording reference.
+  const takeBackupEvent=savedPage.waitForEvent('download');await row.locator('[data-archive-action="backup"]').click();
+  const takeBackupDownload=await takeBackupEvent,portable=fs.readFileSync(await takeBackupDownload.path());
+  assert.equal(takeBackupDownload.suggestedFilename(),'vocal-analyzer-take.vatake');
+  const otherContext=await browser.newContext({viewport:{width:320,height:720}}),otherPage=await otherContext.newPage(),otherErrors=[];
+  otherPage.on('pageerror',e=>otherErrors.push(e.message));
+  await otherPage.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
+  await otherPage.goto(origin+'/song-practice/prep.html');await otherPage.locator('#takeBackupPanel summary').click();
+  const backupInput={name:'fixture.vatake',mimeType:'application/octet-stream',buffer:portable};
+  await otherPage.locator('#takeBackupFile').setInputFiles(backupInput);
+  await otherPage.locator('#restoreTakeBackup').click();
+  await otherPage.waitForFunction(()=>document.querySelector('#takeBackupStatus').textContent.includes('読み込みました')&&document.querySelectorAll('[data-archive-id]').length===1);
+  assert.equal(await otherPage.locator('#referenceSection').isVisible(),false);
+  const transferred=otherPage.locator('[data-archive-id]').filter({hasText:'数学の前回'});
+  const rew=otherPage.waitForEvent('download');await transferred.locator('[data-archive-action="download"]').click();
+  assert.deepEqual(fs.readFileSync(await (await rew).path()),savedBytes);
+  const repack=otherPage.waitForEvent('download');await transferred.locator('[data-archive-action="backup"]').click();
+  assert.deepEqual(fs.readFileSync(await (await repack).path()),portable);
+  await otherPage.locator('#takeBackupFile').setInputFiles(backupInput);await otherPage.locator('#restoreTakeBackup').click();
+  await otherPage.waitForFunction(()=>document.querySelector('#takeBackupStatus').textContent.includes('すでに保存'));
+  assert.equal(await otherPage.locator('[data-archive-id]').count(),1);
+  await otherPage.locator('#takeBackupFile').setInputFiles({name:'bad.vatake',mimeType:'application/octet-stream',buffer:portable.subarray(0,portable.length-1)});
+  await otherPage.locator('#restoreTakeBackup').click();
+  await otherPage.waitForFunction(()=>document.querySelector('#takeBackupStatus').textContent.includes('処理できません'));
+  assert.equal(await otherPage.locator('[data-archive-id]').count(),1);
+  assert.deepEqual(otherErrors,[]);await otherContext.close();
   await row.locator('[data-archive-action="listen"]').click();
   await savedPage.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('保存した録音を再生中'));
   await savedPage.locator('#stopArchive').click();assert.equal(await savedPage.locator('#stopArchive').isDisabled(),true);
