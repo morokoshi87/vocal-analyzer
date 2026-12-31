@@ -1,14 +1,19 @@
-import {createLocalSongAssets} from './local-assets.mjs?v=20261231-1412-a';
-import {createSongTransport} from './transport.mjs?v=20261231-1412-a';
-import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1412-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-1412-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-1412-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1412-a';
-import {createManualView} from './manual-view.mjs?v=20261231-1412-a';
-import {sameTakeReference,takeMatchesView} from './take-reference.mjs?v=20261231-1412-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-1412-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20261231-1440-a';
+import {createSongTransport} from './transport.mjs?v=20261231-1440-a';
+import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1440-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-1440-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-1440-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1440-a';
+import {createManualView} from './manual-view.mjs?v=20261231-1440-a';
+import {sameTakeReference,takeMatchesView} from './take-reference.mjs?v=20261231-1440-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-1440-a';
 
-const PREVIEW_SCHEMA='20261231-1412-a';
+import {encodeTakeWave} from './take-wave.mjs?v=20261231-1440-a';
+
+import {serializeReference} from './reference-backup.mjs?v=20261231-1440-a';
+import {createTakeStore,TAKE_STORE_LIMIT} from './take-store.mjs?v=20261231-1440-a';
+
+const PREVIEW_SCHEMA='20261231-1440-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -25,6 +30,7 @@ const labels={mix:'音源',accompaniment:'伴奏',vocal:'歌声'};
 const reference=createManualView({onChanged:()=>updateTakeControls(),backupContext:()=>({kind:externalOffsetMs!==null?'external':demoActive?'demo':'local',offsetMs:externalOffsetMs??0,durationMs:preparedDurationMs})});
 let demoActive=false,context=null,assets=null,transport=null,playToken=0,starting=false,playing=false,frame=0,closing=false,playLease=null;
 let preparedDurationMs=0,externalOffsetMs=null,recorder=null,take=null,previousTake=null,reviewTransport=null,reviewing=false,pendingTake=null,visualOffset=0;
+let archiveBusy=false,archiveStore=null,reviewKind=null;
 function readRequest(){
  const mode=$('sourceMode').value,files={};
  if(mode==='mix'){if($('mixFile').files[0])files.mix=$('mixFile').files[0]}
@@ -69,8 +75,8 @@ function ensureContext(){
    if(closing||!pendingTake)return;
    const buffer=context.createBuffer(1,result.frames,result.plan.sampleRate);
    buffer.copyToChannel(result.pcm,0);
-   const next={buffer,range:pendingTake.range,points:reference.trace,part:result.partId,timeline:pendingTake.timeline,offsetMs:externalOffsetMs??0};
-   previousTake=take;take=next;visualOffset=0;
+   const next={buffer,range:pendingTake.range,points:reference.trace,part:result.partId,timeline:pendingTake.timeline,offsetMs:externalOffsetMs??0,kind:externalOffsetMs!==null?'external':demoActive?'demo':'local',recordedAt:Date.now(),archiveId:null};
+   previousTake=take;take=next;visualOffset=0;$('saveWaveStatus').textContent='';$('archiveStatus').textContent='';
    const offset=externalOffsetMs??0,part=MANUAL_PARTS.find(p=>p.id===result.partId)?.label??'未選択';
    $('takeStatus').textContent='録音：'+(buffer.duration).toFixed(2)+'秒。録音時のパート：'+part+'、'+((offset+result.plan.clipStartMs)/1000).toFixed(2)+'〜'+((offset+result.plan.clipEndMs)/1000).toFixed(2)+'秒（参考位置）。端末内のみ。';
   }
@@ -81,7 +87,13 @@ function describeTake(value){
  return value.buffer.duration.toFixed(2)+'秒・'+part+'・'+((value.offsetMs+value.range.clipStartMs)/1000).toFixed(2)+'〜'+((value.offsetMs+value.range.clipEndMs)/1000).toFixed(2)+'秒（参考位置）';
 }
 function updateTakeControls(){
- const busy=!!assets?.busy||!!recorder?.busy||starting;
+ const busy=!!assets?.busy||!!recorder?.busy||starting||archiveBusy;
+ $('saveTakePanel').hidden=!take;
+ $('archiveCurrent').disabled=busy||!take||!!take.archiveId;
+ $('archivePrevious').hidden=!previousTake;$('archivePrevious').disabled=busy||!previousTake||!!previousTake.archiveId;
+ $('archiveLabel').disabled=busy;
+ $('saveCurrentWave').disabled=busy||!take;
+ $('savePreviousWave').hidden=!previousTake;$('savePreviousWave').disabled=busy||!previousTake;
  $('listenPrevious').hidden=!previousTake;$('listenPrevious').disabled=busy||!previousTake;
  $('previousTakeStatus').hidden=!previousTake;
  $('previousTakeStatus').textContent=previousTake?'前回の録音：'+describeTake(previousTake):'';
@@ -112,8 +124,8 @@ function displayOffset(offset){
 $('traceOffset').oninput=()=>displayOffset(Number($('traceOffset').value));
 $('resetTraceOffset').onclick=()=>displayOffset(0);
 function controls(){
- const busy=!!assets?.busy,recording=!!recorder?.busy,has=preparedDurationMs>0,blocked=busy||recording;
- $('referenceSection').inert=busy;
+ const busy=!!assets?.busy,recording=!!recorder?.busy,has=preparedDurationMs>0,blocked=busy||recording||archiveBusy;
+ $('referenceSection').inert=busy||archiveBusy;
  $('referenceEditor').inert=recording;
  $('targetPart').disabled=blocked;
  for(const el of $('manualRows').querySelectorAll('button'))el.disabled=recording;
@@ -130,7 +142,10 @@ function controls(){
  $('manualRecordStart').disabled=blocked;
  $('confirmRecord').hidden=!recorder?.ready;$('confirmRecord').disabled=!recorder?.ready;
  $('listenTake').disabled=blocked||starting||!take;
- $('stopTake').disabled=!reviewing;
+ $('stopTake').disabled=!reviewing||reviewKind==='archive';
+ $('stopArchive').disabled=!reviewing||reviewKind!=='archive';
+ $('openArchive').disabled=blocked||starting;
+ for(const el of $('archiveRows').querySelectorAll('button'))el.disabled=blocked||starting;
  for(const id of ['rangeStart','rangeEnd','loop'])$(id).disabled=blocked;
  for(const el of $('tracks').querySelectorAll('input'))el.disabled=blocked;
  updateTakeControls();
@@ -141,12 +156,12 @@ function updateMode(){
 }
 function releasePlayLease(){playLease?.release();playLease=null}
 function stopPlayback(message='再生を止めました。',retainLease=false){
- playToken++;starting=false;playing=false;reviewing=false;transport?.stop();reviewTransport?.stop();reviewTransport=null;if(!retainLease)releasePlayLease();
+ playToken++;starting=false;playing=false;reviewing=false;reviewKind=null;transport?.stop();reviewTransport?.stop();reviewTransport=null;if(!retainLease)releasePlayLease();
  if(frame)cancelAnimationFrame(frame);frame=0;
  $('position').textContent='停止中';reference.position(null);$('playStatus').textContent=message;controls();
 }
 function clearTake(){
- take=null;previousTake=null;pendingTake=null;visualOffset=0;$('compareTake').checked=false;$('manualRecordStart').checked=false;$('recordCountdown').hidden=true;$('takeStatus').textContent='';$('recordStatus').textContent='録音ボタンでマイクを使用します。';$('livePitchText').textContent='入力音程：—';
+ take=null;previousTake=null;pendingTake=null;visualOffset=0;$('saveWaveStatus').textContent='';$('archiveStatus').textContent='';$('compareTake').checked=false;$('manualRecordStart').checked=false;$('recordCountdown').hidden=true;$('takeStatus').textContent='';$('recordStatus').textContent='録音ボタンでマイクを使用します。';$('livePitchText').textContent='入力音程：—';
 }
 function renderLoaded(demo=false){
  externalOffsetMs=null;preparedDurationMs=0;clearTake();$('externalNotice').hidden=true;
@@ -273,7 +288,7 @@ $('prepareExternal').onclick=()=>{
  }catch{$('status').textContent='練習区間を準備できませんでした。'}
 };
 $('recordSong').onclick=()=>{
- if(assets?.busy||recorder?.busy||closing||!preparedDurationMs)return;
+ if(assets?.busy||recorder?.busy||archiveBusy||closing||!preparedDurationMs)return;
  let selected;
  try{selected=range();if(selected.clipEndMs-selected.clipStartMs>15000)throw Error('録音する範囲は15秒以内にしてください。')}catch(e){$('recordStatus').textContent=e.message;return}
  const held=playLease;stopPlayback('',!!held);if(held)playLease=null;
@@ -282,30 +297,116 @@ $('recordSong').onclick=()=>{
 };
 $('cancelRecord').onclick=()=>recorder?.cancel();
 $('confirmRecord').onclick=()=>recorder?.confirmStart();
-async function listenRecorded(which){
- const chosen=which==='previous'?previousTake:take;
- if(assets?.busy||recorder?.busy||starting||!chosen||closing)return;
- // A direct A/B switch already owns the shared lock. Keep it across
- // the synchronous stop/new start rather than racing an async lock release.
+async function listenBuffer(buffer,label,status,kind,valid=()=>true){
+ if(assets?.busy||recorder?.busy||archiveBusy||starting||!buffer||closing)return;
+ // Keep a held same-page lock across an explicit A/B switch.
  stopPlayback('',!!playLease);
  const token=++playToken;starting=true;controls();
  try{
   if(!playLease){
    const lease=await acquireAudioLease(navigator.locks);
-   if(token!==playToken||closing||(which==='previous'?previousTake:take)!==chosen){lease.release?.();return}
+   if(token!==playToken||closing||!valid()){lease.release?.();return}
    if(lease.status!=='acquired')throw Error('別タブの録音・再生を確認してください。');
    playLease=lease;
   }
   if(context.state!=='running')await waitResume(context);
   if(token!==playToken||closing)return;
-  reviewTransport=createSongTransport(context,[{id:'recorded-take',buffer:chosen.buffer}],{onPlaybackEnd:()=>{
-   if(token!==playToken)return;reviewing=false;reviewTransport=null;releasePlayLease();$('takeStatus').textContent='録音の再生終了。';controls()
+  reviewTransport=createSongTransport(context,[{id:'recorded-take',buffer}],{onPlaybackEnd:()=>{
+   if(token!==playToken)return;reviewing=false;reviewKind=null;reviewTransport=null;releasePlayLease();status.textContent='録音の再生終了。';controls()
   }});
-  reviewTransport.start();reviewing=true;$('takeStatus').textContent=(which==='previous'?'前回の録音':'今回の録音')+'を再生中。';
- }catch(e){if(token===playToken){reviewing=false;reviewTransport?.stop();reviewTransport=null;releasePlayLease();$('takeStatus').textContent='録音を再生できません。別タブや音量設定を確認してください。'}}
+  reviewTransport.start();reviewing=true;reviewKind=kind;status.textContent=label+'を再生中。';
+ }catch(e){if(token===playToken){reviewing=false;reviewKind=null;reviewTransport?.stop();reviewTransport=null;releasePlayLease();status.textContent='録音を再生できません。別タブや音量設定を確認してください。'}}
  finally{if(token===playToken){starting=false;controls()}}
 }
+function listenRecorded(which){
+ const chosen=which==='previous'?previousTake:take;
+ if(!chosen)return;
+ return listenBuffer(chosen.buffer,which==='previous'?'前回の録音':'今回の録音',$('takeStatus'),'take',()=> (which==='previous'?previousTake:take)===chosen);
+}
 $('listenTake').onclick=()=>listenRecorded('current');$('listenPrevious').onclick=()=>listenRecorded('previous');
+function downloadWave(pcm,rate,name){
+ let url=null,a=null;
+ try{
+  const bytes=encodeTakeWave(pcm,rate);
+  url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+  a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();
+ }finally{a?.remove();if(url){const release=url;setTimeout(()=>URL.revokeObjectURL(release),30000)}}
+}
+function saveRecordingWave(which){
+ const chosen=which==='previous'?previousTake:take;
+ if(assets?.busy||recorder?.busy||archiveBusy||starting||closing||!chosen)return;
+ try{
+  const b=chosen.buffer;
+  if(b.numberOfChannels!==1)throw TypeError('録音の形式を確認できません。');
+  downloadWave(b.getChannelData(0),b.sampleRate,'vocal-analyzer-'+(which==='previous'?'previous':'current')+'-take.wav');
+  $('saveWaveStatus').textContent=(which==='previous'?'前回':'今回')+'の録音のWAVダウンロードを開始しました。端末のダウンロード先を確認してください。';
+ }catch{$('saveWaveStatus').textContent='録音ファイルを作れませんでした。元の録音は残っています。'}
+
+}
+$('saveCurrentWave').onclick=()=>saveRecordingWave('current');$('savePreviousWave').onclick=()=>saveRecordingWave('previous');
+function archiveAvailable(){return !archiveBusy&&!assets?.busy&&!recorder?.busy&&!starting&&!closing}
+function store(){return archiveStore??=createTakeStore()}
+function partLabel(part){return MANUAL_PARTS.find(p=>p.id===part)?.label??'不明'}
+async function archiveOperation(status,operation){
+ if(!archiveAvailable())return;
+ archiveBusy=true;controls();
+ try{await operation()}catch(e){if(!closing)status.textContent='処理できませんでした。元の録音・他の記録は変更していません。'+(e?.name==='QuotaExceededError'?' 端末の空き容量を確認してください。':' '+(e?.message||''))}
+ finally{archiveBusy=false;if(!closing)controls()}
+}
+async function renderArchive(){
+ const rows=await store().list();if(closing)return;
+ const root=$('archiveRows');root.replaceChildren();
+ for(const t of [take,previousTake])if(t?.archiveId&&!rows.some(row=>row.id===t.archiveId))t.archiveId=null;
+ $('archiveListStatus').textContent=rows.length+' / '+TAKE_STORE_LIMIT+'件（端末内）';
+ for(const row of rows){
+  const box=document.createElement('div'),p=document.createElement('p');
+  p.textContent=row.label+'｜'+partLabel(row.part)+'・'+((row.offsetMs+row.startMs)/1000).toFixed(2)+'〜'+((row.offsetMs+row.endMs)/1000).toFixed(2)+'秒｜'+new Date(row.recordedAt).toLocaleString('ja-JP');
+  box.dataset.archiveId=row.id;box.append(p);
+  for(const [action,title] of [['listen','聞く'],['download','WAV保存'],['remove','削除']]){
+   const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=title;b.dataset.archiveAction=action;b.onclick=()=>archiveAction(row,action);box.append(b);
+  }
+  root.append(box);
+ }
+}
+async function archiveChosen(which){
+ const chosen=which==='previous'?previousTake:take;
+ if(!archiveAvailable()||!chosen||chosen.archiveId)return;
+ const label=$('archiveLabel').value.trim();if(!label){$('archiveStatus').textContent='記録の名前を入力してください。';return}
+ await archiveOperation($('archiveStatus'),async()=>{
+  const buf=chosen.buffer,id=crypto.randomUUID();
+  if(buf.numberOfChannels!==1)throw TypeError('録音の形式を確認できません。');
+  const referenceText=serializeReference({kind:chosen.kind,offsetMs:chosen.offsetMs,durationMs:chosen.timeline.durationMs,timeline:chosen.timeline,selectedPart:chosen.part});
+  await store().save({schema:'vocal-analyzer-song-take-v1',id,recordedAt:chosen.recordedAt,label,part:chosen.part,offsetMs:chosen.offsetMs,
+    startMs:chosen.range.clipStartMs,endMs:chosen.range.clipEndMs,sampleRate:buf.sampleRate,frames:buf.length,reference:referenceText},buf.getChannelData(0));
+  chosen.archiveId=id;if(closing)return;
+  $('archiveStatus').textContent='録音をこのブラウザの練習履歴に保存しました。';
+  try{await renderArchive()}catch{$('archiveListStatus').textContent='保存済みです。履歴一覧は「保存した録音を見る」で開き直してください。'}
+ });
+}
+async function archiveAction(row,action){
+ if(!archiveAvailable())return;
+ if(action==='remove'&&!window.confirm('選んだ録音だけを練習履歴から削除しますか？'))return;
+ let pendingBuffer=null;
+ await archiveOperation($('archiveListStatus'),async()=>{
+  if(action==='remove'){
+   if(reviewKind==='archive')stopPlayback('');
+   await store().remove(row.id);for(const t of [take,previousTake])if(t?.archiveId===row.id)t.archiveId=null;
+   if(!closing){try{await renderArchive();$('archiveListStatus').textContent+='。選んだ記録を削除しました。'}catch{$('archiveRows').replaceChildren();$('archiveListStatus').textContent='選んだ記録を削除しました。一覧を開き直してください。'}}return;
+  }
+  if(action==='listen')ensureContext();
+  const saved=await store().read(row.id);if(closing)return;
+  if(action==='download'){
+   downloadWave(saved.pcm,saved.metadata.sampleRate,'vocal-analyzer-saved-take.wav');$('archiveListStatus').textContent='選んだ録音のWAVダウンロードを開始しました。';return;
+  }
+  if(action==='listen'){
+   pendingBuffer=context.createBuffer(1,saved.pcm.length,saved.metadata.sampleRate);pendingBuffer.copyToChannel(saved.pcm,0);
+  }
+ });
+ if(pendingBuffer&&!closing)await listenBuffer(pendingBuffer,'保存した録音',$('archiveListStatus'),'archive');
+}
+$('archiveCurrent').onclick=()=>archiveChosen('current');$('archivePrevious').onclick=()=>archiveChosen('previous');
+$('openArchive').onclick=()=>archiveOperation($('archiveListStatus'),renderArchive);
+$('stopArchive').onclick=()=>{if(reviewKind==='archive'){stopPlayback('');$('archiveListStatus').textContent='保存した録音の聴取を止めました。'}};
 $('stopTake').onclick=()=>{stopPlayback('');$('takeStatus').textContent='録音の聴取を止めました。'};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&recorder?.busy)recorder.cancel('画面を離れたため録音を中止しました。前の録音は残っています。')});
 window.addEventListener('pagehide',()=>{

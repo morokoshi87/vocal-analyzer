@@ -11,7 +11,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -300,6 +300,23 @@ function wav(name,seconds,hz){
   const earlier=Number(await page.locator('#pitchChart [data-previous-hz]').first().getAttribute('data-previous-hz')),
    latest=Number(await page.locator('#pitchChart [data-input-hz]').first().getAttribute('data-input-hz'));
   assert.ok(Math.abs(earlier-220)<2);assert.ok(Math.abs(latest-261.625565)<2);
+  // Download only the selected take; decode the WAV header and verify the
+  // respective independent mathematical input frequency, not the reference.
+  await $('saveTakePanel').locator('summary').click();
+  const takeWave=async(id,which,expectedHz)=>{
+   const event=page.waitForEvent('download');await $(id).click();const d=await event,b=fs.readFileSync(await d.path());
+   assert.equal(d.suggestedFilename(),'vocal-analyzer-'+which+'-take.wav');
+   assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.readUInt16LE(20),1);assert.equal(b.readUInt16LE(22),1);
+   const rate=b.readUInt32LE(24),len=b.readUInt32LE(40)/2;
+   assert.equal(b.length,44+len*2);assert.equal(len,rate*2);
+   let crossings=0;for(let j=Math.floor(rate*.5)+1;j<Math.floor(rate*1.5);j++){if(b.readInt16LE(44+2*(j-1))<=0&&b.readInt16LE(44+2*j)>0)crossings++}
+   assert.ok(Math.abs(crossings-expectedHz)<3,'WAV zero-crossing frequency: '+crossings);return b;
+  };
+  const currentWav=await takeWave('saveCurrentWave','current',261.625565);
+  const previousWav=await takeWave('savePreviousWave','previous',220);
+  assert.notDeepEqual(currentWav,previousWav);assert.deepEqual(await takeWave('saveCurrentWave','current',261.625565),currentWav);
+  assert.ok(await page.locator('#pitchChart [data-previous-hz]').count()>5);
+  assert.equal(await $('listenTake').isDisabled(),false);await noLease();
   await $('traceOffsetPanel').locator('summary').click();
   const initial=Number(await page.locator('#pitchChart [data-input-hz]').first().getAttribute('cx'));
   await $('traceOffset').evaluate(el=>{el.value='300';el.dispatchEvent(new Event('input',{bubbles:true}))});
@@ -362,6 +379,53 @@ function wav(name,seconds,hz){
   assert.equal(await page.locator('#pitchChart [data-part="lead"]').count(),1);assert.equal(await $('listenTake').isDisabled(),false);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);
+  // No archive storage before an explicit save or open. Save current and
+  // previous independently; reload a new page without an audio source.
+  assert.equal(await page.evaluate(async()=> (await indexedDB.databases()).some(x=>x.name==='vocal-analyzer-song-takes-v1')),false);
+  if(!await $('saveTakePanel').evaluate(e=>e.open))await $('saveTakePanel').locator('summary').click();
+  await $('archiveCurrent').click();assert.match(await $('archiveStatus').textContent(),/名前を入力/);
+  await $('archiveLabel').fill('数学の今回');
+  await $('archiveCurrent').click();await page.waitForFunction(()=>document.querySelector('#archiveStatus').textContent.includes('練習履歴に保存'));
+  assert.equal(await $('archiveCurrent').isDisabled(),true);
+  await $('archiveLabel').fill('数学の前回');await $('archivePrevious').click();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===2);
+  assert.equal(await $('listenTake').isDisabled(),false);assert.equal(await $('archivePrevious').isDisabled(),true);
+  const savedPage=await context.newPage(),savedErr=[];
+  savedPage.on('pageerror',e=>savedErr.push(e.message));
+  await savedPage.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
+  await savedPage.goto(origin+'/song-practice/prep.html');
+  await savedPage.locator('#openArchive').click();
+  await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===2);
+  const row=savedPage.locator('[data-archive-id]').filter({hasText:'数学の前回'});
+  const eventSaved=savedPage.waitForEvent('download');await row.locator('[data-archive-action="download"]').click();
+  const savedDownload=await eventSaved;assert.equal(savedDownload.suggestedFilename(),'vocal-analyzer-saved-take.wav');
+  const savedBytes=fs.readFileSync(await savedDownload.path());assert.equal(savedBytes.toString('ascii',0,4),'RIFF');
+  await row.locator('[data-archive-action="listen"]').click();
+  await savedPage.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('保存した録音を再生中'));
+  await savedPage.locator('#stopArchive').click();assert.equal(await savedPage.locator('#stopArchive').isDisabled(),true);
+  // A duplicate ID must atomically fail without replacing audio. A full
+  // archive must fail without evicting existing recordings.
+  const txResult=await savedPage.evaluate(async()=>{
+   const {createTakeStore,TAKE_STORE_LIMIT}=await import('/song-practice/take-store.mjs');
+   const store=createTakeStore(),[first]=await store.list(),original=await store.read(first.id);
+   let duplicateRejected=false,fullRejected=false;
+   try{await store.save(first,new Float32Array(first.frames).fill(.9))}catch{duplicateRejected=true}
+   const unchanged=(await store.read(first.id)).pcm.every((x,i)=>x===original.pcm[i]);
+   const ids=[];for(let i=0;i<TAKE_STORE_LIMIT-2;i++){const id=crypto.randomUUID();ids.push(id);await store.save({...first,id,label:'数学の容量テスト'},new Float32Array(first.frames))}
+   try{await store.save({...first,id:crypto.randomUUID()},new Float32Array(first.frames))}catch{fullRejected=true}
+   const count=(await store.list()).length;
+   for(const id of ids)await store.remove(id);
+   return {duplicateRejected,unchanged,fullRejected,count,left:(await store.list()).length};
+  });
+  assert.deepEqual(txResult,{duplicateRejected:true,unchanged:true,fullRejected:true,count:12,left:2});
+  savedPage.once('dialog',d=>d.dismiss());await row.locator('[data-archive-action="remove"]').click();
+  assert.equal(await savedPage.locator('[data-archive-id]').count(),2);
+  savedPage.once('dialog',d=>d.accept());await row.locator('[data-archive-action="remove"]').click();
+  await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===1);
+  await savedPage.reload();await savedPage.locator('#openArchive').click();
+  await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===1);
+  assert.match(await savedPage.locator('#archiveRows').textContent(),/数学の今回/);
+  assert.deepEqual(savedErr,[]);await savedPage.close();
   const stale=await context.newPage(),staleErrors=[];
   stale.on('pageerror',e=>staleErrors.push(e.message));
   await stale.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});

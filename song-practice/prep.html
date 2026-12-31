@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20261231-1412-a">
+<html lang="ja" data-preview-schema="20261231-1440-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>楽曲練習：音源準備の試作 | Vocal Analyzer</title>
 <style>
-:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#tracks p,#manualStatus,#currentPhrase,#manualRows{overflow-wrap:anywhere}#pitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
+:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20261231-1412-a"></script>
+<script type="module" src="prep.mjs?v=20261231-1440-a"></script>
 </head>
 <body>
-<header><h1>楽曲練習：音源準備</h1><p class="muted">試作版。見本音と歌唱中の入力音程を確認できます。精密比較・保存はまだできません。</p></header>
+<header><h1>楽曲練習：音源準備</h1><p class="muted">試作版。見本音と歌唱中の入力音程を確認できます。録音を端末に保存できます。精密比較・採点はまだできません。</p></header>
 <section aria-labelledby="importHeading">
 <h2 id="importHeading">1. 音源を用意する</h2>
 <button id="loadDemo">音源なしで練習用サンプルを開く</button>
@@ -75,6 +75,14 @@
 <p class="muted">黄点：入力の推定音程（時刻は参考）。曲との一致・歌唱力を判定しません。</p>
 <button id="listenTake" class="secondary" disabled>今回の録音を聞く</button><button id="listenPrevious" class="secondary" disabled hidden>前回の録音を聞く</button><button id="stopTake" class="secondary" disabled>聴取を止める</button>
 <p id="takeStatus" role="status"></p>
+<details id="saveTakePanel" hidden><summary>録音を端末に保存する（任意）</summary>
+<p class="muted">選んだ録音だけをWAVファイルにします。録音時の音をそのまま16bitに変換し、見本音や設定は追加しません。マイクに入った周囲の音も含まれます。個人用として管理し、外部送信は行いません。</p>
+<button id="saveCurrentWave" disabled>今回の録音をWAV保存</button><button id="savePreviousWave" class="secondary" hidden disabled>前回の録音をWAV保存</button>
+<p id="saveWaveStatus" role="status"></p>
+<label>記録の名前<input id="archiveLabel" type="text" maxlength="80" placeholder="曲名や練習した区間"></label>
+<button id="archiveCurrent" disabled>今回を練習履歴に残す</button><button id="archivePrevious" class="secondary" hidden disabled>前回を練習履歴に残す</button>
+<p id="archiveStatus" role="status"></p>
+</details>
 <details id="traceOffsetPanel" hidden><summary>録音の表示位置を合わせる（任意）</summary>
 <p class="muted">曲の位置とずれて見える場合、黄色い点の表示だけを前後2秒までずらせます。録音そのものや元の測定値は変わりません。</p>
 <label>表示位置<input id="traceOffset" type="range" min="-2000" max="2000" step="100" value="0"></label>
@@ -123,6 +131,13 @@
 </details>
 <details><summary>登録した音符・フレーズを見る</summary><ul id="manualRows"></ul></details>
 </section>
-<p class="muted">音源と設定はこのページを閉じると失われます。新しい音源への入れ替え・外す操作では見本の登録も消えます。録音はこのページを開いている間だけ保持し、履歴保存・外部送信は行いません。最新版の基礎練習との同時録音・再生を防ぎます。旧版や他のアプリの音までは防げません。</p>
+<section aria-labelledby="archiveHeading">
+<h2 id="archiveHeading">保存した録音</h2>
+<p class="muted">録音とその時の見本・区間をこのブラウザだけに保存します（12件まで）。削除するまでは残りますが、ブラウザのデータ消去や容量整理で消えることがあります。大事な録音はWAVでも保存してください。</p>
+<button id="openArchive">保存した録音を見る</button>
+<p id="archiveListStatus" role="status"></p><div id="archiveRows"></div>
+<button id="stopArchive" class="secondary" disabled>保存した録音の聴取を止める</button>
+</section>
+<p class="muted">音源と設定はこのページを閉じると失われます。新しい音源への入れ替え・外す操作では見本の登録も消えます。録音は記録またはWAV保存を選ばない限り、ページを閉じると消えます。自動保存・外部送信は行いません。最新版の基礎練習との同時録音・再生を防ぎます。旧版や他のアプリの音までは防げません。</p>
 <p><a href="../">基礎練習へ戻る</a></p>
 </body></html>
