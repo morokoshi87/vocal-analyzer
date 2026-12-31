@@ -5,13 +5,14 @@ import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs';
 import {createSilentRecorder} from './silent-recorder.mjs';
 import {noteName,MANUAL_PARTS} from './manual-timeline.mjs';
 import {createManualView} from './manual-view.mjs';
+import {sameTakeReference,takeMatchesView} from './take-reference.mjs';
 
 const $=id=>document.getElementById(id);
 const ids=['mixFile','accompanimentFile','vocalFile','sourceMode','commonOrigin'];
 const labels={mix:'音源',accompaniment:'伴奏',vocal:'歌声'};
-const reference=createManualView();
+const reference=createManualView({onChanged:()=>updateTakeControls()});
 let demoActive=false,context=null,assets=null,transport=null,playToken=0,starting=false,playing=false,frame=0,closing=false,playLease=null;
-let preparedDurationMs=0,externalOffsetMs=null,recorder=null,take=null,reviewTransport=null,reviewing=false,pendingTake=null;
+let preparedDurationMs=0,externalOffsetMs=null,recorder=null,take=null,previousTake=null,reviewTransport=null,reviewing=false,pendingTake=null;
 function readRequest(){
  const mode=$('sourceMode').value,files={};
  if(mode==='mix'){if($('mixFile').files[0])files.mix=$('mixFile').files[0]}
@@ -31,7 +32,7 @@ function ensureContext(){
    if(closing)return;
    $('recordStatus').textContent=message;
    if(status==='armed'){
-    reference.setTrace(pendingTake.range);$('livePitchText').textContent='入力音程：—';
+    $('compareTake').checked=false;reference.setTrace(pendingTake.range);$('livePitchText').textContent='入力音程：—';
    }
    if(['cancelled','error'].includes(status)){
     if(pendingTake){
@@ -54,12 +55,32 @@ function ensureContext(){
    if(closing||!pendingTake)return;
    const buffer=context.createBuffer(1,result.frames,result.plan.sampleRate);
    buffer.copyToChannel(result.pcm,0);
-   take={buffer,range:pendingTake.range,points:reference.trace,part:result.partId,timeline:pendingTake.timeline};
+   const next={buffer,range:pendingTake.range,points:reference.trace,part:result.partId,timeline:pendingTake.timeline,offsetMs:externalOffsetMs??0};
+   previousTake=take;take=next;
    const offset=externalOffsetMs??0,part=MANUAL_PARTS.find(p=>p.id===result.partId)?.label??'未選択';
    $('takeStatus').textContent='録音：'+(buffer.duration).toFixed(2)+'秒。録音時のパート：'+part+'、'+((offset+result.plan.clipStartMs)/1000).toFixed(2)+'〜'+((offset+result.plan.clipEndMs)/1000).toFixed(2)+'秒（参考位置）。端末内のみ。';
   }
  });
 }
+function describeTake(value){
+ const part=MANUAL_PARTS.find(p=>p.id===value.part)?.label??'未選択';
+ return value.buffer.duration.toFixed(2)+'秒・'+part+'・'+((value.offsetMs+value.range.clipStartMs)/1000).toFixed(2)+'〜'+((value.offsetMs+value.range.clipEndMs)/1000).toFixed(2)+'秒（参考位置）';
+}
+function updateTakeControls(){
+ const busy=!!assets?.busy||!!recorder?.busy||starting;
+ $('listenPrevious').hidden=!previousTake;$('listenPrevious').disabled=busy||!previousTake;
+ $('previousTakeStatus').hidden=!previousTake;
+ $('previousTakeStatus').textContent=previousTake?'前回の録音：'+describeTake(previousTake):'';
+ $('compareTakePanel').hidden=!previousTake||!take;
+ const matching=sameTakeReference(take,previousTake)&&takeMatchesView(take,{timeline:reference.timeline,part:reference.selected,scope:reference.scope});
+ $('compareTake').disabled=busy||!matching;
+ if(!matching)$('compareTake').checked=false;
+ $('compareNotice').textContent=matching?'同じ区間・パート・登録見本の2回を参考表示できます。物理的な同期・音源混入は未確認で、品質や上達の判定はしません。':'見本・パート・区間が異なるか、グラフの範囲が変更されています。録音は聴き比べ可能ですが、音程の重ね表示は保留します。';
+}
+$('compareTake').onchange=()=>{
+ if($('compareTake').disabled||!previousTake)return;
+ reference.setComparison($('compareTake').checked?previousTake.points:[]);
+};
 function controls(){
  const busy=!!assets?.busy,recording=!!recorder?.busy,has=preparedDurationMs>0,blocked=busy||recording;
  $('referenceSection').inert=busy;
@@ -80,6 +101,7 @@ function controls(){
  $('stopTake').disabled=!reviewing;
  for(const id of ['rangeStart','rangeEnd','loop'])$(id).disabled=blocked;
  for(const el of $('tracks').querySelectorAll('input'))el.disabled=blocked;
+ updateTakeControls();
 }
 function updateMode(){
  const mix=$('sourceMode').value==='mix';
@@ -92,7 +114,7 @@ function stopPlayback(message='再生を止めました。'){
  $('position').textContent='停止中';reference.position(null);$('playStatus').textContent=message;controls();
 }
 function clearTake(){
- take=null;pendingTake=null;$('takeStatus').textContent='';$('recordStatus').textContent='録音ボタンでマイクを使用します。';$('livePitchText').textContent='入力音程：—';
+ take=null;previousTake=null;pendingTake=null;$('compareTake').checked=false;$('takeStatus').textContent='';$('recordStatus').textContent='録音ボタンでマイクを使用します。';$('livePitchText').textContent='入力音程：—';
 }
 function renderLoaded(demo=false){
  externalOffsetMs=null;preparedDurationMs=0;clearTake();$('externalNotice').hidden=true;
@@ -227,13 +249,14 @@ $('recordSong').onclick=()=>{
  recorder.start({...selected,partId:reference.selected});
 };
 $('cancelRecord').onclick=()=>recorder?.cancel();
-$('listenTake').onclick=async()=>{
- if(assets?.busy||recorder?.busy||starting||!take||closing)return;
+async function listenRecorded(which){
+ const chosen=which==='previous'?previousTake:take;
+ if(assets?.busy||recorder?.busy||starting||!chosen||closing)return;
  stopPlayback('');
- const chosen=take,token=++playToken;starting=true;controls();
+ const token=++playToken;starting=true;controls();
  try{
   const lease=await acquireAudioLease(navigator.locks);
-  if(token!==playToken||closing||take!==chosen){lease.release?.();return}
+  if(token!==playToken||closing||(which==='previous'?previousTake:take)!==chosen){lease.release?.();return}
   if(lease.status!=='acquired')throw Error('別タブの録音・再生を確認してください。');
   playLease=lease;
   if(context.state!=='running')await waitResume(context);
@@ -241,10 +264,11 @@ $('listenTake').onclick=async()=>{
   reviewTransport=createSongTransport(context,[{id:'recorded-take',buffer:chosen.buffer}],{onPlaybackEnd:()=>{
    if(token!==playToken)return;reviewing=false;reviewTransport=null;releasePlayLease();$('takeStatus').textContent='録音の再生終了。';controls()
   }});
-  reviewTransport.start();reviewing=true;$('takeStatus').textContent='録音を再生中。';
+  reviewTransport.start();reviewing=true;$('takeStatus').textContent=(which==='previous'?'前回の録音':'今回の録音')+'を再生中。';
  }catch(e){if(token===playToken){reviewing=false;reviewTransport?.stop();reviewTransport=null;releasePlayLease();$('takeStatus').textContent='録音を再生できません。別タブや音量設定を確認してください。'}}
  finally{if(token===playToken){starting=false;controls()}}
-};
+}
+$('listenTake').onclick=()=>listenRecorded('current');$('listenPrevious').onclick=()=>listenRecorded('previous');
 $('stopTake').onclick=()=>{stopPlayback('');$('takeStatus').textContent='録音の聴取を止めました。'};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&recorder?.busy)recorder.cancel('画面を離れたため録音を中止しました。前の録音は残っています。')});
 window.addEventListener('pagehide',()=>{
