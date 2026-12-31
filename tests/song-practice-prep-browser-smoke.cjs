@@ -5,13 +5,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
 const {chromium}=require('playwright-core');
 const crypto=require('node:crypto');
 const mathMp3=require('./fixtures/song-math-mp3.json');
+const longMp3=require('./fixtures/song-long-mp3-math.json'),{inflateSync}=require('node:zlib');
 function mp3Fixture(name){
  const f=mathMp3.fixtures[name.replace('.mp3','')],buffer=Buffer.from(f.base64,'base64');
  assert.equal(buffer.length,f.bytes);assert.equal(crypto.createHash('sha256').update(buffer).digest('hex'),f.sha256);
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs','/song-practice/native-mp3-preview.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -935,6 +936,47 @@ function wav(name,seconds,hz){
   await baseTab.waitForLoadState('domcontentloaded');await baseTab.locator('#quickPractice').waitFor();
   assert.equal(new URL(baseTab.url()).pathname,'/index.html');assert.equal(await baseTab.evaluate(()=>window.opener),null);
   assert.equal(await $('manualRows').locator('li').count(),2);await baseTab.close();
+  // The longer MP3 file is heard locally using the media element. It
+  // remains separate from current recording and registered reference.
+  await $('nativeMp3Setup').locator('summary').click();
+  const fLong=longMp3.fixtures.cbr,longData=inflateSync(Buffer.from(fLong.zlibBase64,'base64'));
+  assert.equal(crypto.createHash('sha256').update(longData).digest('hex'),fLong.sha256);
+  await page.evaluate(()=>{
+   window.__nativePlayCalls=0;window.__nativeDeny=true;window.__nativeMedia=[];
+   const original=HTMLMediaElement.prototype.play;
+   HTMLMediaElement.prototype.play=function(){window.__nativePlayCalls++;window.__nativeMedia.push(this);if(window.__nativeDeny)return Promise.reject(new DOMException('fixture autoplay restricted','NotAllowedError'));return original.call(this)};
+  });
+  const beforeNativeMics=await page.evaluate(()=>window.__songMicCalls);
+  const beforeNativeStarts=(await events()).starts;
+  await $('nativeMp3File').setInputFiles({name:'long-math.mp3',mimeType:'audio/mpeg',buffer:longData});
+  await $('loadNativeMp3').click();await page.waitForFunction(()=>document.querySelector('#nativeMp3Status').textContent.includes('準備ができました'));
+  assert.match(await $('nativeMp3Info').textContent(),/65.00秒/);
+  assert.equal(await page.evaluate(()=>window.__nativePlayCalls),0);
+  assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);
+  await $('nativeMp3Start').fill('61');await $('nativeMp3Length').fill('1');
+  await $('playNativeMp3').click();await page.waitForFunction(()=>document.querySelector('#nativeMp3Status').textContent.includes('再生できませんでした'));
+  await noLease();assert.equal(await $('listenTake').isDisabled(),false);
+  await page.evaluate(()=>window.__nativeDeny=false);await $('playNativeMp3').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeMp3Status').textContent.includes('試聴中'));
+  assert.equal(await $('recordSong').isDisabled(),true);assert.equal(await $('loadDemo').isDisabled(),true);
+  assert.equal(await $('applyNativeMp3').isDisabled(),true);
+  await $('stopNativeMp3').click();await noLease();assert.equal(await page.evaluate(()=>window.__nativeMedia.every(el=>el.paused)),true);
+  await $('nativeMp3File').setInputFiles({name:'broken.mp3',mimeType:'audio/mpeg',buffer:Buffer.alloc(32)});
+  await $('loadNativeMp3').click();await page.waitForFunction(()=>document.querySelector('#nativeMp3Status').textContent.includes('準備できませんでした'));
+  assert.match(await $('nativeMp3Info').textContent(),/long-math.mp3/);
+  assert.equal(await $('nativeMp3Start').inputValue(),'61');assert.equal(await $('nativeMp3Length').inputValue(),'1');
+  page.once('dialog',d=>d.dismiss());await $('applyNativeMp3').click();
+  assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);assert.equal(await $('listenTake').isDisabled(),false);
+  page.once('dialog',d=>d.accept());await $('applyNativeMp3').click();
+  assert.match(await $('readyText').textContent(),/長いMP3で選んだ練習範囲：曲の61〜62秒/);
+  assert.match(await $('recordModeGuide').textContent(),/見本を鳴らさず録音/);assert.match(await $('recordSelectionSummary').textContent(),/61.000〜62.000秒/);
+  assert.equal(await $('captureGuidePanel').isVisible(),false);assert.equal(await $('listenTake').isDisabled(),true);
+  assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeNativeMics);assert.equal((await events()).starts,beforeNativeStarts);
+  assert.equal(await page.evaluate(()=>window.__nativePlayCalls),2);
+  await intentTake();assert.match(await $('takeStatus').textContent(),/61.00〜62.00秒/);
+  await $('clearNativeMp3').click();assert.equal(await $('nativeMp3Ready').isVisible(),false);
+  assert.equal(await $('listenTake').isDisabled(),false);assert.match(await $('readyText').textContent(),/61〜62秒/);
+
   const stale=await context.newPage(),staleErrors=[];
   stale.on('pageerror',e=>staleErrors.push(e.message));
   await stale.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});

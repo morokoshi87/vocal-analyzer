@@ -1,30 +1,31 @@
-import {createLocalSongAssets} from './local-assets.mjs?v=20261231-2100-a';
-import {createSongTransport} from './transport.mjs?v=20261231-2100-a';
-import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20261231-2100-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-2100-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-2100-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-2100-a';
-import {createManualView} from './manual-view.mjs?v=20261231-2100-a';
-import {makeReflection} from './self-review.mjs?v=20261231-2100-a';
-import {nextExpressionGoal} from './expression-goal.mjs?v=20261231-2100-a';
-import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20261231-2100-a';
-import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20261231-2100-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-2100-a';
+import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20261231-2200-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20261231-2200-a';
+import {createSongTransport} from './transport.mjs?v=20261231-2200-a';
+import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20261231-2200-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-2200-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-2200-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-2200-a';
+import {createManualView} from './manual-view.mjs?v=20261231-2200-a';
+import {makeReflection} from './self-review.mjs?v=20261231-2200-a';
+import {nextExpressionGoal} from './expression-goal.mjs?v=20261231-2200-a';
+import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20261231-2200-a';
+import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20261231-2200-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-2200-a';
 
-import {encodeTakeWave} from './take-wave.mjs?v=20261231-2100-a';
+import {encodeTakeWave} from './take-wave.mjs?v=20261231-2200-a';
 
-import {serializeReference,readReferenceBackup,referenceBackupMatches} from './reference-backup.mjs?v=20261231-2100-a';
-import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20261231-2100-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches} from './reference-backup.mjs?v=20261231-2200-a';
+import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20261231-2200-a';
 
-import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20261231-2100-a';
+import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20261231-2200-a';
 
-import {recordedClip,clipAround} from './recorded-clip.mjs?v=20261231-2100-a';
+import {recordedClip,clipAround} from './recorded-clip.mjs?v=20261231-2200-a';
 
-import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20261231-2100-a';
+import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20261231-2200-a';
 
-import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20261231-2100-a';
+import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20261231-2200-a';
 
-const PREVIEW_SCHEMA='20261231-2100-a';
+const PREVIEW_SCHEMA='20261231-2200-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -45,7 +46,9 @@ let voiceCandidate=null,phrasePickerTimeline=null,rangePreviewActive=false;
 let expressionScope=null,expressionVersion=null;
 let renderedReviewTake=null,renderedReviewValue=null,renderedReviewSaved=false,historyReview=null;
 let archiveComparison=null,archiveFilterId=null;
+let nativePlayer=null,nativePending=false,nativeCancelled=false,nativeManualPractice=false;
 let archiveBusy=false,archiveStore=null,reviewKind=null,pitchJob=null,archivePitchSelected=null,offlineCompareEnabled=false,archiveLoaded=false,guideEndCallback=null;
+function nativeActivity(){return nativePending||!!nativePlayer?.busy||!!nativePlayer?.playing}
 function sourceContext(){return {kind:externalOffsetMs!==null?'external':demoActive?'demo':localOffsetMs!==null?'local-window':'local',offsetMs:externalOffsetMs??localOffsetMs??0,durationMs:preparedDurationMs}}
 function readRequest(){
  const mode=$('sourceMode').value,files={};
@@ -154,7 +157,7 @@ function describeTake(value){
  return (isGuideTake(value)?'音源同時再生（参考）・':'')+value.buffer.duration.toFixed(2)+'秒・'+part+'・'+((value.offsetMs+value.range.clipStartMs)/1000).toFixed(2)+'〜'+((value.offsetMs+value.range.clipEndMs)/1000).toFixed(2)+'秒（参考位置）';
 }
 function updateTakeControls(){
- const busy=!!assets?.busy||!!recorder?.busy||starting||archiveBusy;
+ const busy=!!assets?.busy||!!recorder?.busy||starting||archiveBusy||nativeActivity();
  $('recordedPitchPanel').hidden=!take||!!recorder?.busy;
  const canCompare=sameRecordedPitchTake(take,previousTake),panel=!!take?.analysis&&!!previousTake;
  $('recordedComparePanel').hidden=!panel;
@@ -212,14 +215,14 @@ function displayOffset(offset){
 $('traceOffset').oninput=()=>displayOffset(Number($('traceOffset').value));
 $('resetTraceOffset').onclick=()=>displayOffset(0);
 function controls(){
- const busy=!!assets?.busy,recording=!!recorder?.busy,has=preparedDurationMs>0,blocked=busy||recording||archiveBusy;
- $('referenceSection').inert=busy||archiveBusy;
- $('referenceEditor').inert=recording||archiveBusy;
+ const busy=!!assets?.busy,recording=!!recorder?.busy,has=preparedDurationMs>0,native=nativeActivity(),blocked=busy||recording||archiveBusy||native;
+ $('referenceSection').inert=busy||archiveBusy||native;
+ $('referenceEditor').inert=recording||archiveBusy||native;
  $('targetPart').disabled=blocked;$('onlySelectedPart').disabled=blocked;
  $('goToRange').hidden=!has;$('goToRange').disabled=blocked||!has||starting;
  $('goToRecording').disabled=blocked||!has||starting;
  $('shortenForRecording').disabled=blocked||!has||starting;
- for(const el of $('manualRows').querySelectorAll('button'))el.disabled=recording;
+ for(const el of $('manualRows').querySelectorAll('button'))el.disabled=recording||native;
  $('load').disabled=$('loadDemo').disabled=$('prepareExternal').disabled=blocked;
  $('externalStart').disabled=$('externalLength').disabled=blocked;
  $('demoSolo').disabled=$('demoBoth').disabled=blocked||starting||!demoActive;for(const id of ids)$(id).disabled=blocked;
@@ -242,7 +245,7 @@ function controls(){
  for(const el of $('archiveRows').querySelectorAll('button'))el.disabled=blocked||starting;
  for(const id of ['rangeStart','rangeEnd','loop'])$(id).disabled=blocked;
  for(const el of $('tracks').querySelectorAll('input'))el.disabled=blocked;
- updateTakeControls();
+ updateTakeControls();updateNativeControls();
 }
 function updateMode(){
  const mix=$('sourceMode').value==='mix';
@@ -261,7 +264,7 @@ function clearTake(){
  cancelPitchJob(pitchJob?.kind==='archive');take=null;previousTake=null;pendingTake=null;offlineCompareEnabled=false;visualOffset=0;resetRecordedClip();$('saveWaveStatus').textContent='';$('archiveStatus').textContent='';$('compareTake').checked=false;$('manualRecordStart').checked=false;$('captureGuide').checked=false;$('recordCountdown').hidden=true;$('takeStatus').textContent='';$('recordStatus').textContent='録音ボタンでマイクを使用します。';$('livePitchText').textContent='入力音程：—';showRecordedPitch();
 }
 function renderLoaded(demo=false){
- externalOffsetMs=null;localOffsetMs=null;preparedDurationMs=0;clearTake();resetExpressionGoal();clearVoiceCandidate('');$('voiceCandidateConfirm').checked=false;$('voiceCandidateChannel').value='0';$('voiceCandidatePart').value='lead';$('voiceCandidatePanel').open=false;$('externalNotice').hidden=true;
+ externalOffsetMs=null;localOffsetMs=null;nativeManualPractice=false;preparedDurationMs=0;clearTake();resetExpressionGoal();clearVoiceCandidate('');$('voiceCandidateConfirm').checked=false;$('voiceCandidateChannel').value='0';$('voiceCandidatePart').value='lead';$('voiceCandidatePanel').open=false;$('externalNotice').hidden=true;
 
  const snapshot=assets?.current;demoActive=demo&&!!snapshot?.tracks.length;
  $('demoActions').hidden=!demoActive;$('mixNote').hidden=demoActive;
@@ -297,7 +300,7 @@ $('useWaveWindow').onchange=()=>updateMode();
 $('sourceMode').onchange=()=>{$('commonOrigin').checked=false;updateMode()};
 for(const id of ['accompanimentFile','vocalFile'])$(id).onchange=()=>{$('commonOrigin').checked=false};
 async function loadSource(demo=false){
- if(assets?.busy||recorder?.busy||archiveBusy||closing)return;
+ if(assets?.busy||recorder?.busy||archiveBusy||nativeActivity()||closing)return;
  const request=demo?makeBasicDemoRequest():readRequest();if(!Object.keys(request.files).length){$('status').textContent='先に音源ファイルを選んでください。';return}
  try{
   if((reference.hasEntries||take||$('expressionGoalDraft').value.trim())&&!window.confirm('音源を入れ替えると、今の見本・未保存の録音・入力した目標は外れます。入れ替えますか？'))return;
@@ -334,7 +337,7 @@ function range(){
 // summaries separate so navigation cannot imply that an old take was updated.
 function updatePracticeSummary(){
  const guided=!!transport&&$('captureGuide').checked;
- $('recordModeGuide').textContent=externalOffsetMs!==null?'別プレイヤーで曲を聞き、開始位置を自分で合わせます。イヤホンを使ってください。時刻・音源混入は未確認です。':
+ $('recordModeGuide').textContent=nativeManualPractice?'上でMP3の部分を聞いた後に、見本を鳴らさず録音します。MP3との時刻は手動の参考位置です。':externalOffsetMs!==null?'別プレイヤーで曲を聞き、開始位置を自分で合わせます。イヤホンを使ってください。時刻・音源混入は未確認です。':
  guided?'用意した音源を聞きながら録音します（時刻は参考）。イヤホンを使ってください。':
  '見本音・伴奏を鳴らさず録音します。音源を聞きながら練習したい場合は、下の試用録音を選べます。';
  try{
@@ -463,7 +466,7 @@ function adjacentPhrase(direction){
 $('previousPracticePhrase').onclick=()=>{if(!$('previousPracticePhrase').disabled)adjacentPhrase(-1)};
 $('nextPracticePhrase').onclick=()=>{if(!$('nextPracticePhrase').disabled)adjacentPhrase(1)};
 for(const [link,status] of [['openBasicPractice','openBasicPracticeStatus'],['openBasicPracticeFooter','openBasicPracticeFooterStatus']])$(link).onclick=e=>{
- if(assets?.busy||recorder?.busy||archiveBusy||starting||playing||reviewing||pitchJob){
+ if(assets?.busy||recorder?.busy||archiveBusy||nativeActivity()||starting||playing||reviewing||pitchJob){
   e.preventDefault();$(status).textContent='録音・再生・処理を終えてから基礎練習を開いてください。';return;
  }
  $(status).textContent='基礎練習を別タブで開きます。この画面の録音は残ります。';
@@ -484,7 +487,7 @@ function waitResume(ctx){
  return Promise.race([ctx.resume(),timeout]).finally(()=>clearTimeout(timer));
 }
 $('play').onclick=async()=>{
- if(assets?.busy||recorder?.busy||archiveBusy||starting||!transport||closing)return;
+ if(assets?.busy||recorder?.busy||archiveBusy||nativeActivity()||starting||!transport||closing)return;
  let selected;
  try{selected=range()}catch(e){$('playStatus').textContent=e.message;return}
  if(reviewing)stopPlayback('',!!playLease);
@@ -509,25 +512,82 @@ $('play').onclick=async()=>{
 };
 $('stop').onclick=()=>stopPlayback();
 $('clear').onclick=()=>{
- if(assets?.busy||recorder?.busy||archiveBusy)return;
+ if(assets?.busy||recorder?.busy||archiveBusy||nativeActivity())return;
  if((reference.hasEntries||take||$('expressionGoalDraft').value.trim())&&!window.confirm('音源と今の見本・未保存の録音・入力した目標を外しますか？'))return;
  stopPlayback('');assets?.clear();renderLoaded();$('status').textContent='準備した音源を外しました。';
 };
-function prepareExternalRange(start,length){
+function prepareExternalRange(start,length,nativeManual=false){
  if(!Number.isFinite(start)||start<0||start>3600||!Number.isInteger(length)||length<1||length>15)throw TypeError('曲の開始位置と、1〜15秒の長さを確認してください。');
  ensureContext();stopPlayback('');assets.clear();renderLoaded();
- externalOffsetMs=Math.round(start*1000);preparedDurationMs=length*1000;reference.reset(preparedDurationMs,null,externalOffsetMs);
+ nativeManualPractice=nativeManual;externalOffsetMs=Math.round(start*1000);preparedDurationMs=length*1000;reference.reset(preparedDurationMs,null,externalOffsetMs);
  $('externalStart').value=String(start);$('externalLength').value=String(length);
- $('readyText').textContent='別プレイヤーで練習：曲の'+start+'〜'+(start+length)+'秒（手動同期の目安）';
+ $('readyText').textContent=(nativeManual?'長いMP3で選んだ練習範囲：曲の':'別プレイヤーで練習：曲の')+start+'〜'+(start+length)+'秒（手動同期の目安）';
  $('externalNotice').hidden=false;$('externalNotice').textContent='下の秒数と音程バーは選んだ区間の先頭を0秒とします。原曲の音程・フレーズは未登録です。';
  $('mixNote').hidden=true;
  $('shortenForRecording').hidden=true;$('recordRangeNotice').textContent='';
  $('rangeStart').max=$('rangeEnd').max=String(length);$('rangeStart').value='0';$('rangeEnd').value=String(length);$('loop').checked=false;
- $('status').textContent='練習区間を準備しました。別のプレイヤーで曲を聞き、下の録音ボタンを使用できます。';
+ $('status').textContent=nativeManual?'MP3の参考区間を準備しました。先に試聴してから、下の録音ボタンで声を録音できます。':'練習区間を準備しました。別のプレイヤーで曲を聞き、下の録音ボタンを使用できます。';
  controls();
 }
+function nativeOtherBusy(){return closing||!!assets?.busy||!!recorder?.busy||archiveBusy||starting||playing||reviewing||!!pitchJob}
+function nativeRange(){
+ const startText=$('nativeMp3Start').value.trim(),lengthText=$('nativeMp3Length').value.trim(),start=Math.round(Number(startText)*1000)/1000,length=Number(lengthText),source=nativePlayer?.current;
+ if(!source||!startText||!lengthText||!Number.isFinite(start)||start<0||!Number.isInteger(length)||length<1||length>15||start+length>source.duration)
+  throw Error('曲の位置と長さを確認してください（1〜15秒、音源の長さ以内）。');
+ return {start,length};
+}
+function updateNativeControls(){
+ const source=nativePlayer?.current,busy=nativeActivity(),blocked=nativeOtherBusy()||busy;
+ $('nativeMp3Ready').hidden=!source;
+ $('nativeMp3File').disabled=blocked;$('loadNativeMp3').disabled=blocked||!$('nativeMp3File').files?.length;
+ for(const id of ['nativeMp3Start','nativeMp3Length','playNativeMp3','applyNativeMp3','clearNativeMp3'])$(id).disabled=blocked||!source;
+ $('stopNativeMp3').hidden=!busy;$('stopNativeMp3').disabled=!busy;
+ $('nativeMp3Info').textContent=source?source.name+'・'+source.duration.toFixed(2)+'秒（試聴用）':'';
+}
+function nativeStatus(message){$('nativeMp3Status').textContent=message}
+function getNativePlayer(){
+ return nativePlayer??=createNativeMp3Preview({onState(state,detail){
+  if(closing)return;
+  if(state==='playing')nativeStatus('試聴中（曲の位置は目安）。いつでも止められます。');
+  else if(state==='ended')nativeStatus('この部分の試聴が終わりました。');
+  else if(state==='hidden')nativeStatus('画面を離れたため試聴を止めました。');
+  else if(state==='timeout')nativeStatus('再生を確認できなかったため止めました。');
+  controls();
+ }});
+}
+$('nativeMp3File').onchange=updateNativeControls;
+$('loadNativeMp3').onclick=async()=>{
+ if($('loadNativeMp3').disabled||nativeActivity()||nativeOtherBusy())return;
+ const file=$('nativeMp3File').files?.[0];if(!file)return;
+ nativePending=true;nativeCancelled=false;nativeStatus('MP3の長さを調べています。');controls();
+ try{
+  const info=await getNativePlayer().prepare(file);
+  if(closing)return;
+  $('nativeMp3Start').value='0';$('nativeMp3Start').max=String(Math.floor(info.duration*1000)/1000);
+  $('nativeMp3Length').value=String(Math.min(10,Math.floor(info.duration)));
+  nativeStatus('MP3の準備ができました。聞く部分の位置と長さを選んでください。');
+ }catch(e){if(!closing)nativeStatus(nativeCancelled?'準備を中止しました。前の準備は残っています。':'MP3を準備できませんでした。前の準備は残っています。'+(e?.message??''))}
+ finally{nativePending=false;if(!closing)controls()}
+};
+$('playNativeMp3').onclick=async()=>{
+ if($('playNativeMp3').disabled||nativeActivity()||nativeOtherBusy())return;
+ let r;try{r=nativeRange()}catch(e){nativeStatus(e.message);return}
+ nativePending=true;nativeCancelled=false;nativeStatus('試聴を準備しています。');controls();
+ try{await nativePlayer.play(r.start,r.start+r.length)}
+ catch(e){if(!closing)nativeStatus(nativeCancelled?'試聴を止めました。':'再生できませんでした。もう一度ボタンを押してみてください。'+(e?.message??''))}
+ finally{nativePending=false;if(!closing)controls()}
+};
+$('stopNativeMp3').onclick=()=>{if(!nativeActivity())return;nativeCancelled=true;nativePlayer?.stop();nativeStatus('試聴・準備を止めました。');controls()};
+$('clearNativeMp3').onclick=()=>{if(nativeActivity()||nativeOtherBusy())return;nativePlayer?.close();nativePlayer=null;$('nativeMp3File').value='';nativeStatus('MP3を外しました。現在の練習や録音は残っています。');controls()};
+$('applyNativeMp3').onclick=()=>{
+ if($('applyNativeMp3').disabled||nativeActivity()||nativeOtherBusy())return;
+ let r;try{r=nativeRange()}catch(e){nativeStatus(e.message);return}
+ if((reference.hasEntries||take||$('expressionGoalDraft').value.trim())&&!window.confirm('練習区間を入れ替えると、今の見本・未保存の録音・入力した目標は外れます。入れ替えますか？'))return;
+ try{prepareExternalRange(r.start,r.length,true);nativeStatus('練習範囲を準備しました。録音と同時にMP3は鳴りません。');$('playHeading').scrollIntoView({block:'start'})}
+ catch{nativeStatus('練習範囲を準備できませんでした。')}
+};
 $('prepareExternal').onclick=()=>{
- if(assets?.busy||recorder?.busy||archiveBusy||closing)return;
+ if(assets?.busy||recorder?.busy||archiveBusy||nativeActivity()||closing)return;
  const startText=$('externalStart').value.trim(),lengthText=$('externalLength').value.trim();
  const start=Number(startText),length=Number(lengthText);
  if(!startText||!lengthText||!Number.isFinite(start)||start<0||start>3600||!Number.isInteger(length)||length<1||length>15){$('status').textContent='曲の開始位置と、1〜15秒の長さを確認してください。';return}
@@ -535,7 +595,7 @@ $('prepareExternal').onclick=()=>{
  try{prepareExternalRange(start,length)}catch{$('status').textContent='練習区間を準備できませんでした。'}
 };
 $('recordSong').onclick=()=>{
- if(assets?.busy||recorder?.busy||archiveBusy||closing||!preparedDurationMs)return;
+ if(assets?.busy||recorder?.busy||archiveBusy||nativeActivity()||closing||!preparedDurationMs)return;
  let selected;const guided=!!transport&&$('captureGuide').checked;
  try{selected=range();if(guided&&(selected.clipEndMs-selected.clipStartMs<500||selected.clipEndMs-selected.clipStartMs>GUIDE_MAX_SECONDS*1000))throw Error('同時再生の試用は0.5〜14秒の範囲を選んでください。');if(selected.clipEndMs-selected.clipStartMs>15000)throw Error('録音する範囲は15秒以内にしてください。')}catch(e){$('recordStatus').textContent=e.message;return}
  let goal;try{goal=expressionGoalForRecording(selected)}catch(e){$('recordStatus').textContent=e.message;return}
@@ -575,7 +635,7 @@ function startPitchJob({pcm,sampleRate,kind,status,valid,onResult}){
  const subject=kind==='voice-reference'?'歌声音源':'録音',retained=kind==='voice-reference'?'音源・見本は残っています。':'録音は残っています。';
  let worker=null;
  try{
-  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20261231-2100-a',import.meta.url),{type:'module'});
+  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20261231-2200-a',import.meta.url),{type:'module'});
   const j={worker,kind,status,timer:null};pitchJob=j;
   function fail(){if(pitchJob!==j)return;cancelPitchJob(false);if(!closing&&valid()){status.textContent='解析できませんでした。'+retained;updateTakeControls()}}
   j.timer=setTimeout(fail,30000);
@@ -703,7 +763,7 @@ function runArchivePitch(saved){
 }
 $('cancelArchivePitch').onclick=()=>{if(pitchJob?.kind==='archive')cancelPitchJob()};
 async function listenBuffer(buffer,label,status,kind,valid=()=>true,options={}){
- if(assets?.busy||recorder?.busy||archiveBusy||starting||!buffer||closing)return;
+ if(assets?.busy||recorder?.busy||archiveBusy||nativeActivity()||starting||!buffer||closing)return;
  // Keep a held same-page lock across an explicit A/B switch.
  stopPlayback('',!!playLease);
  const token=++playToken;starting=true;controls();
@@ -788,7 +848,7 @@ function saveRecordingWave(which){
 
 }
 $('saveCurrentWave').onclick=()=>saveRecordingWave('current');$('savePreviousWave').onclick=()=>saveRecordingWave('previous');
-function archiveAvailable(){return !archiveBusy&&!assets?.busy&&!recorder?.busy&&!starting&&!closing}
+function archiveAvailable(){return !archiveBusy&&!assets?.busy&&!recorder?.busy&&!nativeActivity()&&!starting&&!closing}
 function store(){return archiveStore??=createTakeStore()}
 function partLabel(part){return MANUAL_PARTS.find(p=>p.id===part)?.label??'不明'}
 async function archiveOperation(status,operation){
@@ -1054,7 +1114,7 @@ $('stopArchive').onclick=()=>{if(reviewKind==='archive'){stopPlayback('');$('arc
 $('stopTake').onclick=()=>{stopPlayback('');$('takeStatus').textContent='録音の聴取を止めました。'};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&recorder?.busy)recorder.cancel('画面を離れたため録音を中止しました。前の録音は残っています。')});
 window.addEventListener('pagehide',()=>{
- closing=true;cancelPitchJob(false);recorder?.cancel();assets?.cancel();stopPlayback('');context?.close().catch(()=>{});
+ closing=true;nativePlayer?.close();cancelPitchJob(false);recorder?.cancel();assets?.cancel();stopPlayback('');context?.close().catch(()=>{});
 });
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 updateMode();controls();
