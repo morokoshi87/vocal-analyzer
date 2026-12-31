@@ -1,8 +1,9 @@
 // Native local MP3 guide capture is a third recording method. The media
 // position and event delay are observations on distinct clocks, not offset
 // corrections or source identity. Keep it out of old strict/guide schemas.
-import {validateExpressionGoal} from './expression-goal.mjs?v=20270101-0430-a';
-import {validateReflection} from './self-review.mjs?v=20270101-0430-a';
+import {validateExpressionGoal} from './expression-goal.mjs?v=20270101-0500-a';
+import {readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-0500-a';
+import {validateReflection} from './self-review.mjs?v=20270101-0500-a';
 
 export const NATIVE_TAKE_SCHEMA='vocal-analyzer-native-guide-take-v1';
 export const NATIVE_TAKE_LIMIT=6;
@@ -10,7 +11,7 @@ export const NATIVE_TAKE_BYTES_LIMIT=36*1024*1024;
 const int=Number.isSafeInteger,within=(n,a,b)=>int(n)&&n>=a&&n<=b;
 const safeText=(s,max)=>typeof s==='string'&&s.length>0&&s===s.trim()&&s.length<=max&&!/[\u0000-\u001f\u007f]/.test(s);
 const keys=new Set(['schema','id','recordedAt','label','sourceName','requestedStartMs','requestedEndMs','seekPositionMs','mediaEndPositionMs',
- 'playingEventDelayMs','sampleRate','frames','channelCount','blobBytes','favorite','goal','reflection']);
+ 'playingEventDelayMs','sampleRate','frames','channelCount','blobBytes','favorite','goal','reflection','referenceJson']);
 function invalid(){throw TypeError('長いMP3の試用録音の形式を確認できません。')}
 export function validateNativeTakeMetadata(m){
  if(!m||typeof m!=='object'||Array.isArray(m)||Object.keys(m).some(k=>!keys.has(k))||m.schema!==NATIVE_TAKE_SCHEMA||
@@ -25,13 +26,15 @@ export function validateNativeTakeMetadata(m){
     (Object.hasOwn(m,'favorite')&&typeof m.favorite!=='boolean'))invalid();
  const planned=(m.requestedEndMs-m.requestedStartMs)/1000,actual=m.frames/m.sampleRate;
  if(actual<planned-.25||actual>Math.min(15,planned+4))invalid();
+ if(Object.hasOwn(m,'referenceJson'))readNativeReferenceSnapshot(m.referenceJson,{start:m.requestedStartMs/1000,length:planned});
  return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,sourceName:m.sourceName,
   requestedStartMs:m.requestedStartMs,requestedEndMs:m.requestedEndMs,seekPositionMs:m.seekPositionMs,
   mediaEndPositionMs:m.mediaEndPositionMs,playingEventDelayMs:m.playingEventDelayMs,
   sampleRate:m.sampleRate,frames:m.frames,channelCount:m.channelCount,blobBytes:m.blobBytes,
   ...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{}),
   ...(Object.hasOwn(m,'goal')?{goal:validateExpressionGoal(m.goal)}:{}),
-  ...(Object.hasOwn(m,'reflection')?{reflection:validateReflection(m.reflection)}:{})};
+  ...(Object.hasOwn(m,'reflection')?{reflection:validateReflection(m.reflection)}:{}),
+  ...(Object.hasOwn(m,'referenceJson')?{referenceJson:m.referenceJson}:{})};
 }
 
 // Only the user's local file name is recorded as a display hint. Never use
@@ -45,5 +48,5 @@ export function makeNativeTakeMetadata(t,label,reflection=null){
  return validateNativeTakeMetadata({schema:NATIVE_TAKE_SCHEMA,id:t.id,recordedAt:t.recordedAt,label,
   sourceName:nativeSourceLabel(t.name),requestedStartMs:Math.round(t.requestedStart*1000),requestedEndMs:Math.round(t.requestedEnd*1000),
   seekPositionMs:Math.round(t.seekPosition*1000),mediaEndPositionMs:Math.round(t.mediaEndPosition*1000),playingEventDelayMs:Math.round(t.mediaPlayingEventDelayMs),
-  sampleRate:t.buffer.sampleRate,frames:t.buffer.length,channelCount:t.buffer.numberOfChannels,blobBytes:t.blob.size,...(t.goal?{goal:t.goal}:{}),...(reflection?{reflection}:{})});
+  sampleRate:t.buffer.sampleRate,frames:t.buffer.length,channelCount:t.buffer.numberOfChannels,blobBytes:t.blob.size,...(t.goal?{goal:t.goal}:{}),...(reflection?{reflection}:{}),...(t.referenceJson?{referenceJson:t.referenceJson}:{})});
 }

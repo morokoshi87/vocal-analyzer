@@ -1,15 +1,5 @@
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0430-a';
-import {phraseAt} from './timeline.mjs?v=20270101-0430-a';
-import {referenceBackupMatches} from './reference-backup.mjs?v=20270101-0430-a';
-
-// Only an explicitly provided, already validated segment reference can be
-// attached, and only to the exact selected absolute time range.
-export function matchesNativeReference(data,range){
- if(!range||!data)return false;
- const offsetMs=Math.round(range.start*1000),durationMs=range.length*1000;
- return ['external','local-window'].some(kind=>referenceBackupMatches(data,{kind,offsetMs,durationMs}))&&
- (data.timeline.parts.some(p=>p.events.some(e=>e.kind==='note'))||data.timeline.phrases.length>0);
-}
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0500-a';
+import {phraseAt} from './timeline.mjs?v=20270101-0500-a';
 export function nativeReferencePosition(data,mediaSeconds){
  if(!data||!Number.isFinite(mediaSeconds))return null;
  const ms=mediaSeconds*1000-data.offsetMs;

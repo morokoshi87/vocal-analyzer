@@ -1,37 +1,38 @@
-import {matchesNativeReference,createNativeReferenceView} from './native-reference-view.mjs?v=20270101-0430-a';
-import {appendNativeLivePoint,renderNativeLiveTrace} from './native-live-trace.mjs?v=20270101-0430-a';
-import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20270101-0430-a';
-import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20270101-0430-a';
-import {createNativePitchObservation} from './native-pitch-observation.mjs?v=20270101-0430-a';
-import {createNativeHistoryView} from './native-history-view.mjs?v=20270101-0430-a';
-import {nativeSourceLabel} from './native-take-metadata.mjs?v=20270101-0430-a';
-import {createLocalSongAssets} from './local-assets.mjs?v=20270101-0430-a';
-import {createSongTransport} from './transport.mjs?v=20270101-0430-a';
-import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20270101-0430-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20270101-0430-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20270101-0430-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0430-a';
-import {createManualView} from './manual-view.mjs?v=20270101-0430-a';
-import {makeReflection} from './self-review.mjs?v=20270101-0430-a';
-import {nextExpressionGoal} from './expression-goal.mjs?v=20270101-0430-a';
-import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20270101-0430-a';
-import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20270101-0430-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20270101-0430-a';
+import {matchesNativeReference,nativeReferenceSnapshot,readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-0500-a';
+import {createNativeReferenceView} from './native-reference-view.mjs?v=20270101-0500-a';
+import {appendNativeLivePoint,renderNativeLiveTrace} from './native-live-trace.mjs?v=20270101-0500-a';
+import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20270101-0500-a';
+import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20270101-0500-a';
+import {createNativePitchObservation} from './native-pitch-observation.mjs?v=20270101-0500-a';
+import {createNativeHistoryView} from './native-history-view.mjs?v=20270101-0500-a';
+import {nativeSourceLabel} from './native-take-metadata.mjs?v=20270101-0500-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20270101-0500-a';
+import {createSongTransport} from './transport.mjs?v=20270101-0500-a';
+import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20270101-0500-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20270101-0500-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20270101-0500-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0500-a';
+import {createManualView} from './manual-view.mjs?v=20270101-0500-a';
+import {makeReflection} from './self-review.mjs?v=20270101-0500-a';
+import {nextExpressionGoal} from './expression-goal.mjs?v=20270101-0500-a';
+import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20270101-0500-a';
+import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20270101-0500-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20270101-0500-a';
 
-import {encodeTakeWave} from './take-wave.mjs?v=20270101-0430-a';
+import {encodeTakeWave} from './take-wave.mjs?v=20270101-0500-a';
 
-import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-0430-a';
-import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20270101-0430-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-0500-a';
+import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20270101-0500-a';
 
-import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270101-0430-a';
+import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270101-0500-a';
 
-import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270101-0430-a';
+import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270101-0500-a';
 
-import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20270101-0430-a';
+import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20270101-0500-a';
 
-import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0430-a';
+import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0500-a';
 
-const PREVIEW_SCHEMA='20270101-0430-a';
+const PREVIEW_SCHEMA='20270101-0500-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -583,6 +584,7 @@ function updateNativeControls(){
  $('listenNativeGuide').disabled=$('saveNativeGuide').disabled=$('clearNativeGuide').disabled=$('nextNativePractice').disabled=blocked||!nativeGuideResult;
  $('stopNativeGuideListen').disabled=!reviewing||reviewKind!=='native-guide';
  $('nativeGuideResultInfo').textContent=nativeGuideResult?nativeGuideResult.name+'｜曲の'+nativeGuideResult.requestedStart.toFixed(2)+'〜'+nativeGuideResult.requestedEnd.toFixed(2)+'秒（参考位置）・声の録音 '+nativeGuideResult.buffer.duration.toFixed(2)+'秒':'';
+ $('nativeGuideResultRef').textContent=nativeGuideResult?.referenceJson?'録音時の登録見本あり（曲との一致は自分で確認）':'録音時の登録見本なし';
  $('nativeGuideResultGoal').textContent=nativeGuideResult?.goal?'録音時の表現目標：'+nativeGuideResult.goal.text:'録音時の表現目標なし';
  $('nativeMp3Info').textContent=source?source.name+'・'+source.duration.toFixed(2)+'秒（試聴用）':'';
  nativeHistoryView?.controls();nativePitchView?.controls();nativeArchivePitchView?.controls();updateNativeArchiveObserveControls(blocked);
@@ -727,14 +729,14 @@ function getNativeGuide(){
 }
 $('startNativeGuide').onclick=async()=>{
  if($('startNativeGuide').disabled||nativeActivity()||nativeOtherBusy()||!nativeFile)return;
- let range,goal;try{range=nativeRange();if(range.length>10)throw Error('聞きながら録音する場合は、1〜10秒を選んでください。');goal=nextExpressionGoal($('nativeGuideGoalDraft').value,nativeGoalVersion,()=>({id:crypto.randomUUID(),createdAt:Date.now()}))}
+ let range,goal,referenceJson;try{range=nativeRange();if(range.length>10)throw Error('聞きながら録音する場合は、1〜10秒を選んでください。');goal=nextExpressionGoal($('nativeGuideGoalDraft').value,nativeGoalVersion,()=>({id:crypto.randomUUID(),createdAt:Date.now()}));if(nativeRef)referenceJson=nativeReferenceSnapshot(nativeRef,range)}
  catch(e){$('nativeGuideStatus').textContent=e.message;return}
  if(nativeGuideResult&&!window.confirm('今の試用録音は、新しい録音が成功したときだけ入れ替わります。録音を始めますか？'))return;
  const source=nativeFile,id=crypto.randomUUID(),recordedAt=Date.now();nativeGoalVersion=goal;nativeGuidePending=true;nativeGuideCancelled=false;resetNativeGuideLive();controls();
  try{
   const result=await getNativeGuide().start(source,range.start,range.start+range.length);
   if(closing)return;
-  nativeGuideResult={...result,name:source.name,id,recordedAt,...(goal?{goal}:{})};
+  nativeGuideResult={...result,name:source.name,id,recordedAt,...(goal?{goal}:{}),...(referenceJson?{referenceJson}:{})};
   $('nativeGuideStatus').textContent='録音が終わりました。下の結果から聞き直せます。';
   $('nativeGuideResultStatus').textContent='ここで練習を終えて大丈夫です。';
  }catch(e){
@@ -809,7 +811,7 @@ function startPitchJob({pcm,sampleRate,kind,status,valid,onResult}){
  const subject=kind==='voice-reference'?'歌声音源':'録音',retained=kind==='voice-reference'?'音源・見本は残っています。':'録音は残っています。';
  let worker=null;
  try{
-  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20270101-0430-a',import.meta.url),{type:'module'});
+  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20270101-0500-a',import.meta.url),{type:'module'});
   const j={worker,kind,status,timer:null};pitchJob=j;
   function fail(){if(pitchJob!==j)return;cancelPitchJob(false);if(!closing&&valid()){status.textContent='解析できませんでした。'+retained;controls()}}
   j.timer=setTimeout(fail,30000);
@@ -1344,12 +1346,15 @@ function resumeNativePractice(row){
  }
  const start=row.requestedStartMs/1000,length=(row.requestedEndMs-row.requestedStartMs)/1000;
  if(!Number.isInteger(length)||length<1||length>10||start+length>nativePlayer.current.duration)return '保存時の範囲は今の音源で選べません。MP3と長さを確認してください。';
- if(!window.confirm('保存時の音源名：'+row.sourceName+'\n現在の音源名：'+nativeSourceLabel(nativeFile.name)+'\n同じ音源かどうかを確認してください。現在の次回目標と範囲を、保存時の値に入れ替えますか？ 今までの録音は残ります。'))return '練習条件は変更しませんでした。';
+ let savedReference=null;
+ try{if(row.referenceJson)savedReference=readNativeReferenceSnapshot(row.referenceJson,{start,length})}
+ catch{return '保存時の見本を確認できません。現在の練習は変わりません。'}
+ if(!window.confirm('保存時の音源名：'+row.sourceName+'\n現在の音源名：'+nativeSourceLabel(nativeFile.name)+'\n同じ音源かどうかを確認してください。現在の次回目標・見本・範囲を、保存時の値に入れ替えますか？ 今までの録音は残ります。'))return '練習条件は変更しませんでした。';
  $('nativeMp3Start').value=String(start);$('nativeMp3Length').value=String(length);
- resetNativeReference();nativeGoalVersion=row.goal??null;$('nativeGuideGoalDraft').value=row.goal?.text??'';
+ resetNativeReference();if(savedReference){applyNativeReferenceData(savedReference);$('nativeRefSetup').open=true}nativeGoalVersion=row.goal??null;$('nativeGuideGoalDraft').value=row.goal?.text??'';
  $('nativeGuideGoalNotice').textContent='保存時の目標を次の録音に使います。同じ音源・正確な時刻の一致は確認していません。'+(row.reflection?.next?' 前回自分で書いた次に試すこと：'+row.reflection.next:'');
  $('nativeMp3Setup').open=true;$('nativeGuideSetup').open=true;$('nativeMp3Ready').scrollIntoView({block:'start'});
- $('nativeGuideStatus').textContent='保存時の範囲と目標を準備しました。録音はまだ始めていません。';controls();
+ $('nativeGuideStatus').textContent='保存時の範囲・見本・目標を準備しました。録音はまだ始めていません。';controls();
  return '保存時の練習条件を準備しました。録音するかどうかは自分で選べます。';
 }
 nativePitchView=makeNativePitchView({chart:'nativeRecordedPitchChart',counts:'nativeRecordedPitchCounts',clipPanel:'nativePitchClipPanel',status:'nativeRecordedPitchStatus',clipStatus:'nativeClipStatus',start:'nativeClipStart',end:'nativeClipEnd',run:'analyzeNativePitch',cancelButton:'cancelNativePitch',listenButton:'listenNativeClip',stopButton:'stopNativeClip'},()=>nativeGuideResult,'native-current','native-clip',()=>{$('nativeRecordedPitchPanel').open=false});

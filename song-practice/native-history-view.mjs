@@ -1,9 +1,9 @@
 // Separate native MP3 guide history UI. The shared page owns microphone/
 // playback exclusion. This view never starts a microphone or loads a source.
-import {createNativeTakeStore} from './take-store.mjs?v=20270101-0430-a';
-import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT} from './native-take-metadata.mjs?v=20270101-0430-a';
-import {makeReflection,sameReflection} from './self-review.mjs?v=20270101-0430-a';
-import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0430-a';
+import {createNativeTakeStore} from './take-store.mjs?v=20270101-0500-a';
+import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT} from './native-take-metadata.mjs?v=20270101-0500-a';
+import {makeReflection,sameReflection} from './self-review.mjs?v=20270101-0500-a';
+import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0500-a';
 
 export function createNativeHistoryView({getResult,blocked,runArchive,ensureContext,play,stop,playing,closing,download,resume,observe,pruneObserved}){
  const $=id=>document.getElementById(id),status=$('nativeGuideHistoryStatus'),saveStatus=$('nativeGuideSaveStatus');
@@ -35,7 +35,7 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
    const info=document.createElement('p');info.textContent=summary(row);
    const date=document.createElement('p');date.className='muted';date.textContent=new Date(row.recordedAt).toLocaleString('ja-JP');
    const goal=document.createElement('p');goal.textContent=row.goal?'録音時の表現目標：'+row.goal.text:'録音時の表現目標なし';
-   li.append(title,info,date,goal);
+   const ref=document.createElement('p');ref.textContent=row.referenceJson?'録音時の見本あり':'録音時の見本なし';li.append(title,info,date,goal,ref);
    if(row.reflection){for(const [prefix,value] of [['よかったところ：',row.reflection.good],['次に試すこと：',row.reflection.next]]){if(value){const p=document.createElement('p');p.textContent=prefix+value;li.append(p)}}}
    if(row.favorite){const p=document.createElement('p');p.textContent='★ 自分で選んだベスト候補';li.append(p)}
    for(const [action,text] of [['listen','録音を聞く'],['observe','音程・聴き比べを確認'],['favorite',row.favorite?'ベスト候補を外す':'ベスト候補にする'],['reflection','振り返りを編集'],['resume','保存時の目標・範囲で練習'],['backup','端末間バックアップ'],['webm','録音をWebM保存'],['delete','記録を削除']]){

@@ -421,8 +421,9 @@ const assert=require('node:assert/strict');
  let nativeDense=[];for(let i=0;i<=300;i++)nativeDense=appendNativeLivePoint(nativeDense,i,440);assert.equal(nativeDense.length,LIVE_POINT_LIMIT);
  const nativeEarly=nativeLiveWindow(appendNativeLivePoint([],20,440));assert.equal(nativeEarly.start,0);assert.equal(nativeEarly.end,5000);
  const nativeEdges=nativeLiveWindow(appendNativeLivePoint(appendNativeLivePoint([],20,9),100,12500));assert.ok(nativeEdges.lo<=nativeEdges.points[0].midi&&nativeEdges.hi>=nativeEdges.points.at(-1).midi);
- const {matchesNativeReference,nativeReferencePosition}=await import('../song-practice/native-reference-view.mjs');
- const nativeRefTest={kind:'external',offsetMs:61000,durationMs:2400,timeline:t};
+ const {nativeReferencePosition}=await import('../song-practice/native-reference-view.mjs');
+ const {matchesNativeReference,nativeReferenceSnapshot,readNativeReferenceSnapshot}=await import('../song-practice/native-reference-data.mjs');
+ const nativeRefTest={kind:'external',offsetMs:61000,durationMs:2400,timeline:t,selectedPart:'lead'};
  assert.ok(matchesNativeReference(nativeRefTest,{start:61,length:2.4}));
  assert.equal(matchesNativeReference(nativeRefTest,{start:60,length:2.4}),false);
  assert.equal(matchesNativeReference({...nativeRefTest,kind:'demo'},{start:61,length:2.4}),false);
@@ -430,5 +431,20 @@ const assert=require('node:assert/strict');
  assert.equal(nativeReferencePosition(nativeRefTest,63.4),null);
  assert.deepEqual(nativeReferencePosition(nativeRefTest,61),{ms:0,phrase:'区間1'});
  assert.equal(nativeReferencePosition(nativeRefTest,62.3).phrase,null);
+ const referenceJson=nativeReferenceSnapshot(nativeRefTest,{start:61,length:2.4});
+ assert.equal(readNativeReferenceSnapshot(referenceJson,{start:61,length:2.4}).selectedPart,'lead');
+ assert.throws(()=>readNativeReferenceSnapshot(referenceJson,{start:61,length:1}));
+ assert.throws(()=>readNativeReferenceSnapshot(referenceJson+' ',{start:61,length:2.4}));
+ assert.throws(()=>readNativeReferenceSnapshot('x'.repeat(131073),{start:61,length:2.4}));
+ const snapshotBase={...nm,requestedEndMs:63400,mediaEndPositionMs:63402,frames:48000*3,referenceJson};
+ assert.deepEqual(validateNativeTakeMetadata(snapshotBase),snapshotBase);
+ for(const value of [null,'{}',referenceJson+' ',JSON.stringify({...JSON.parse(referenceJson),offsetMs:60000})])
+  assert.throws(()=>validateNativeTakeMetadata({...snapshotBase,referenceJson:value}));
+ // A separate one-second reference round trips in the original V3
+ // container, while old reference-less records remain unchanged.
+ const oneSecond=createSongTimeline({durationMs:1000,parts:[{id:'lead',label:'主旋律',events:[note(0,1000,60)]},{id:'upper',label:'上ハモ',events:[]},{id:'lower',label:'下ハモ',events:[]}],phrases:[{id:'math',label:'数学区間',startMs:0,endMs:1000}]});
+ const refMeta={...nm,referenceJson:nativeReferenceSnapshot({kind:'external',offsetMs:61000,durationMs:1000,selectedPart:'lead',timeline:oneSecond},{start:61,length:1})};
+ const packRef=await encodeNativeTakeBackup(refMeta,channels,blob),unpackRef=readNativeTakeBackup(packRef);
+ assert.deepEqual(unpackRef.metadata,refMeta);assert.deepEqual(new Uint8Array(await encodeNativeTakeBackup(unpackRef.metadata,unpackRef.channels,unpackRef.blob)),new Uint8Array(packRef));
  console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
 })().catch(e=>{console.error(e);process.exitCode=1});

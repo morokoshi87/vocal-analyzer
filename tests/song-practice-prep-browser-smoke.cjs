@@ -12,7 +12,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs','/song-practice/native-mp3-preview.mjs','/song-practice/native-guide-capture.mjs','/song-practice/native-take-metadata.mjs','/song-practice/native-history-view.mjs','/song-practice/native-pitch-observation.mjs','/song-practice/native-live-trace.mjs','/song-practice/native-reference-view.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs','/song-practice/native-mp3-preview.mjs','/song-practice/native-guide-capture.mjs','/song-practice/native-take-metadata.mjs','/song-practice/native-history-view.mjs','/song-practice/native-pitch-observation.mjs','/song-practice/native-live-trace.mjs','/song-practice/native-reference-view.mjs','/song-practice/native-reference-data.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -1059,6 +1059,7 @@ function wav(name,seconds,hz){
   assert.equal(await $('takeStatus').textContent(),priorStrict);assert.equal(await $('listenTake').isDisabled(),false);
   const guideResultText=await $('nativeGuideResultInfo').textContent();assert.match(guideResultText,/61.00〜63.00秒/);
   assert.match(await $('nativeGuideResultGoal').textContent(),/表現目標A/);
+  assert.match(await $('nativeGuideResultRef').textContent(),/録音時の登録見本あり/);
   await page.locator('#nativeGuideResult .basicPracticeBridge summary').click();
   const nativeBaseEvent=context.waitForEvent('page');await page.locator('#nativeGuideResult [data-basic-mode="periodic"]').click();const nativeBase=await nativeBaseEvent;
   await nativeBase.waitForLoadState('domcontentloaded');assert.equal(await nativeBase.locator('#quickMode').inputValue(),'periodic');
@@ -1119,6 +1120,10 @@ function wav(name,seconds,hz){
   // Explicit native history save uses the recorded goal snapshot (A), not
   // the later draft (B), and does not mutate the strict take.
   await $('nativeHistoryLabel').fill('長いMP3の数学録音');
+  // Clear the current draft reference after recording; the recorded
+  // snapshot must still be saved, not the current editor.
+  await $('clearNativeRef').click();assert.equal(await $('nativeRefDisplay').isVisible(),false);
+  assert.match(await $('nativeGuideResultRef').textContent(),/録音時の登録見本あり/);
   await $('nativeCurrentReflection').locator('summary').click();
   await $('nativeCurrentGood').fill('自分で書いた感想A');await $('nativeCurrentNext').fill('次の試行A');
   assert.equal(await page.evaluate(async()=>{const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');return (await createNativeTakeStore().list()).length}),0);
@@ -1176,7 +1181,7 @@ function wav(name,seconds,hz){
   await nd('restoreNativeBackup').click();
   await nativeDest.waitForFunction(()=>document.querySelector('#nativeBackupStatus').textContent.includes('復元しました'));
   const restoredNativeRow=nd('nativeHistoryRows').locator('li');assert.equal(await restoredNativeRow.count(),1);
-  assert.equal(await restoredNativeRow.getAttribute('data-native-history-id'),nativeId);assert.match(await restoredNativeRow.textContent(),/表現目標A/);
+  assert.equal(await restoredNativeRow.getAttribute('data-native-history-id'),nativeId);assert.match(await restoredNativeRow.textContent(),/表現目標A/);assert.match(await restoredNativeRow.textContent(),/録音時の見本あり/);
   assert.match(await restoredNativeRow.textContent(),/別タブの感想.*次の試行C.*ベスト候補/s);
   assert.equal(await nd('nativeMp3Ready').isVisible(),false);assert.equal(await nd('nativeGuideResult').isVisible(),false);
   assert.equal(await nd('referenceSection').isVisible(),false);
@@ -1214,6 +1219,7 @@ function wav(name,seconds,hz){
   nativeDest.once('dialog',d=>d.accept());await restoredNativeRow.locator('[data-native-history-action="resume"]').click();
   await nativeDest.waitForFunction(()=>document.querySelector('#nativeGuideHistoryStatus').textContent.includes('練習条件を準備'));
   assert.equal(await nd('nativeMp3Start').inputValue(),'61');assert.equal(await nd('nativeMp3Length').inputValue(),'2');assert.equal(await nd('nativeGuideGoalDraft').inputValue(),'長いMP3の表現目標A');
+  assert.equal(await nd('nativeRefDisplay').isVisible(),true);assert.equal(await nativeDest.locator('#nativeReferenceChart [data-native-reference-part]').count(),2);
   assert.match(await nd('nativeGuideGoalNotice').textContent(),/前回自分で書いた次に試すこと：次の試行C/);
   assert.equal(await nativeDest.evaluate(()=>window.__nativeDestMic+window.__nativeDestPlay),0);
   await restoredNativeRow.locator('[data-native-history-action="reflection"]').click();await nd('nativeEditGood').fill('');await nd('nativeEditNext').fill('');await nd('nativeSaveReflection').click();
@@ -1235,7 +1241,7 @@ function wav(name,seconds,hz){
   // but a distinct explicit recording ID and range; no acoustic difference is inferred.
   const otherId=await page.evaluate(async id=>{
    const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');const st=createNativeTakeStore(),r=await st.read(id);
-   const meta={...r.metadata,id:crypto.randomUUID(),label:'別テスト録音',requestedStartMs:50000,requestedEndMs:52000,seekPositionMs:50000,mediaEndPositionMs:52000};
+   const meta={...r.metadata,id:crypto.randomUUID(),label:'別テスト録音',requestedStartMs:50000,requestedEndMs:52000,seekPositionMs:50000,mediaEndPositionMs:52000};delete meta.referenceJson;
    await st.save(meta,{channels:r.channels,blob:r.blob});return meta.id;
   },nativeId);
   await $('openNativeHistory').click();await page.waitForFunction(()=>document.querySelectorAll('#nativeHistoryRows li').length===2);
