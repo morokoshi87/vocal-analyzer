@@ -11,7 +11,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -300,6 +300,23 @@ function wav(name,seconds,hz){
   const earlier=Number(await page.locator('#pitchChart [data-previous-hz]').first().getAttribute('data-previous-hz')),
    latest=Number(await page.locator('#pitchChart [data-input-hz]').first().getAttribute('data-input-hz'));
   assert.ok(Math.abs(earlier-220)<2);assert.ok(Math.abs(latest-261.625565)<2);
+  // Download only the selected take; decode the WAV header and verify the
+  // respective independent mathematical input frequency, not the reference.
+  await $('saveTakePanel').locator('summary').click();
+  const takeWave=async(id,which,expectedHz)=>{
+   const event=page.waitForEvent('download');await $(id).click();const d=await event,b=fs.readFileSync(await d.path());
+   assert.equal(d.suggestedFilename(),'vocal-analyzer-'+which+'-take.wav');
+   assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.readUInt16LE(20),1);assert.equal(b.readUInt16LE(22),1);
+   const rate=b.readUInt32LE(24),len=b.readUInt32LE(40)/2;
+   assert.equal(b.length,44+len*2);assert.equal(len,rate*2);
+   let crossings=0;for(let j=Math.floor(rate*.5)+1;j<Math.floor(rate*1.5);j++){if(b.readInt16LE(44+2*(j-1))<=0&&b.readInt16LE(44+2*j)>0)crossings++}
+   assert.ok(Math.abs(crossings-expectedHz)<3,'WAV zero-crossing frequency: '+crossings);return b;
+  };
+  const currentWav=await takeWave('saveCurrentWave','current',261.625565);
+  const previousWav=await takeWave('savePreviousWave','previous',220);
+  assert.notDeepEqual(currentWav,previousWav);assert.deepEqual(await takeWave('saveCurrentWave','current',261.625565),currentWav);
+  assert.ok(await page.locator('#pitchChart [data-previous-hz]').count()>5);
+  assert.equal(await $('listenTake').isDisabled(),false);await noLease();
   await $('traceOffsetPanel').locator('summary').click();
   const initial=Number(await page.locator('#pitchChart [data-input-hz]').first().getAttribute('cx'));
   await $('traceOffset').evaluate(el=>{el.value='300';el.dispatchEvent(new Event('input',{bubbles:true}))});

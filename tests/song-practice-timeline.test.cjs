@@ -201,5 +201,19 @@ const assert=require('node:assert/strict');
   const bad=structuredClone(rawBackup);alter(bad);assert.throws(()=>readReferenceBackup(bytes(JSON.stringify(bad))));
  }
  assert.equal(Object.hasOwn(rawBackup,'recording'),false);assert.equal(Object.hasOwn(rawBackup,'audio'),false);
+ const {encodeTakeWave}=await import('../song-practice/take-wave.mjs');
+ const wavePCM=new Float32Array([-2,-1,-.5,0,.5,1,2,1/32768,-1/32768]), beforeWave=wavePCM.slice();
+ for(const rate of [8000,44100,48000,96000]){
+  const wav=Buffer.from(encodeTakeWave(wavePCM,rate));
+  assert.equal(wav.toString('ascii',0,4),'RIFF');assert.equal(wav.readUInt32LE(4),wav.length-8);
+  assert.equal(wav.toString('ascii',8,16),'WAVEfmt ');assert.equal(wav.readUInt32LE(16),16);
+  assert.equal(wav.readUInt16LE(20),1);assert.equal(wav.readUInt16LE(22),1);assert.equal(wav.readUInt32LE(24),rate);
+  assert.equal(wav.readUInt32LE(28),rate*2);assert.equal(wav.readUInt16LE(32),2);assert.equal(wav.readUInt16LE(34),16);
+  assert.equal(wav.toString('ascii',36,40),'data');assert.equal(wav.readUInt32LE(40),wavePCM.length*2);
+  assert.deepEqual(Array.from(wavePCM,(_,i)=>wav.readInt16LE(44+i*2)),[-32768,-32768,-16384,0,16384,32767,32767,1,-1]);
+ }
+ assert.deepEqual(wavePCM,beforeWave);
+ assert.equal(encodeTakeWave(new Float32Array(96000*15),96000).byteLength,44+2*96000*15);
+ for(const [pcm,rate] of [[new Float32Array(0),48000],[new Float32Array(8000*15+1),8000],[new Float32Array([NaN]),48000],[new Float32Array([Infinity]),48000],[wavePCM,7999],[wavePCM,96001]])assert.throws(()=>encodeTakeWave(pcm,rate));
  console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
 })().catch(e=>{console.error(e);process.exitCode=1});

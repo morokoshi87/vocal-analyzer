@@ -1,14 +1,16 @@
-import {createLocalSongAssets} from './local-assets.mjs?v=20261231-1412-a';
-import {createSongTransport} from './transport.mjs?v=20261231-1412-a';
-import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1412-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-1412-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-1412-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1412-a';
-import {createManualView} from './manual-view.mjs?v=20261231-1412-a';
-import {sameTakeReference,takeMatchesView} from './take-reference.mjs?v=20261231-1412-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-1412-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20261231-1430-a';
+import {createSongTransport} from './transport.mjs?v=20261231-1430-a';
+import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1430-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20261231-1430-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20261231-1430-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20261231-1430-a';
+import {createManualView} from './manual-view.mjs?v=20261231-1430-a';
+import {sameTakeReference,takeMatchesView} from './take-reference.mjs?v=20261231-1430-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20261231-1430-a';
 
-const PREVIEW_SCHEMA='20261231-1412-a';
+import {encodeTakeWave} from './take-wave.mjs?v=20261231-1430-a';
+
+const PREVIEW_SCHEMA='20261231-1430-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -70,7 +72,7 @@ function ensureContext(){
    const buffer=context.createBuffer(1,result.frames,result.plan.sampleRate);
    buffer.copyToChannel(result.pcm,0);
    const next={buffer,range:pendingTake.range,points:reference.trace,part:result.partId,timeline:pendingTake.timeline,offsetMs:externalOffsetMs??0};
-   previousTake=take;take=next;visualOffset=0;
+   previousTake=take;take=next;visualOffset=0;$('saveWaveStatus').textContent='';
    const offset=externalOffsetMs??0,part=MANUAL_PARTS.find(p=>p.id===result.partId)?.label??'未選択';
    $('takeStatus').textContent='録音：'+(buffer.duration).toFixed(2)+'秒。録音時のパート：'+part+'、'+((offset+result.plan.clipStartMs)/1000).toFixed(2)+'〜'+((offset+result.plan.clipEndMs)/1000).toFixed(2)+'秒（参考位置）。端末内のみ。';
   }
@@ -82,6 +84,9 @@ function describeTake(value){
 }
 function updateTakeControls(){
  const busy=!!assets?.busy||!!recorder?.busy||starting;
+ $('saveTakePanel').hidden=!take;
+ $('saveCurrentWave').disabled=busy||!take;
+ $('savePreviousWave').hidden=!previousTake;$('savePreviousWave').disabled=busy||!previousTake;
  $('listenPrevious').hidden=!previousTake;$('listenPrevious').disabled=busy||!previousTake;
  $('previousTakeStatus').hidden=!previousTake;
  $('previousTakeStatus').textContent=previousTake?'前回の録音：'+describeTake(previousTake):'';
@@ -146,7 +151,7 @@ function stopPlayback(message='再生を止めました。',retainLease=false){
  $('position').textContent='停止中';reference.position(null);$('playStatus').textContent=message;controls();
 }
 function clearTake(){
- take=null;previousTake=null;pendingTake=null;visualOffset=0;$('compareTake').checked=false;$('manualRecordStart').checked=false;$('recordCountdown').hidden=true;$('takeStatus').textContent='';$('recordStatus').textContent='録音ボタンでマイクを使用します。';$('livePitchText').textContent='入力音程：—';
+ take=null;previousTake=null;pendingTake=null;visualOffset=0;$('saveWaveStatus').textContent='';$('compareTake').checked=false;$('manualRecordStart').checked=false;$('recordCountdown').hidden=true;$('takeStatus').textContent='';$('recordStatus').textContent='録音ボタンでマイクを使用します。';$('livePitchText').textContent='入力音程：—';
 }
 function renderLoaded(demo=false){
  externalOffsetMs=null;preparedDurationMs=0;clearTake();$('externalNotice').hidden=true;
@@ -306,6 +311,21 @@ async function listenRecorded(which){
  finally{if(token===playToken){starting=false;controls()}}
 }
 $('listenTake').onclick=()=>listenRecorded('current');$('listenPrevious').onclick=()=>listenRecorded('previous');
+function saveRecordingWave(which){
+ const chosen=which==='previous'?previousTake:take;
+ if(assets?.busy||recorder?.busy||starting||closing||!chosen)return;
+ let url=null,a=null;
+ try{
+  const b=chosen.buffer;
+  if(b.numberOfChannels!==1)throw TypeError('録音の形式を確認できません。');
+  const bytes=encodeTakeWave(b.getChannelData(0),b.sampleRate);
+  url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+  a=document.createElement('a');a.href=url;a.download='vocal-analyzer-'+(which==='previous'?'previous':'current')+'-take.wav';document.body.append(a);a.click();
+  $('saveWaveStatus').textContent=(which==='previous'?'前回':'今回')+'の録音のWAVダウンロードを開始しました。端末のダウンロード先を確認してください。';
+ }catch{$('saveWaveStatus').textContent='録音ファイルを作れませんでした。元の録音は残っています。'}
+ finally{a?.remove();if(url){const release=url;setTimeout(()=>URL.revokeObjectURL(release),30000)}}
+}
+$('saveCurrentWave').onclick=()=>saveRecordingWave('current');$('savePreviousWave').onclick=()=>saveRecordingWave('previous');
 $('stopTake').onclick=()=>{stopPlayback('');$('takeStatus').textContent='録音の聴取を止めました。'};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&recorder?.busy)recorder.cancel('画面を離れたため録音を中止しました。前の録音は残っています。')});
 window.addEventListener('pagehide',()=>{
