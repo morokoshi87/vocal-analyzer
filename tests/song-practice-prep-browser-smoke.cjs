@@ -696,6 +696,7 @@ function wav(name,seconds,hz){
   assert.equal(await $('takeStatus').textContent(),strictTakeStatus);await page.evaluate(async()=>window.__songInputContext.close());
   await $('manualRecordStart').uncheck();
   if(!await $('expressionGoalPanel').evaluate(e=>e.open))await $('expressionGoalPanel').locator(':scope > summary').click();
+  assert.match(await $('expressionTip').textContent(),/どう聞こえてほしいかを1つ決め/);assert.equal(await $('expressionTip').isVisible(),true);
   await $('expressionGoalDraft').fill('数学用の表現目標');guideStarts=(await events()).starts;await $('recordSong').click();
   await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.startsWith('録音中'));
   assert.match(await $('recordStatus').textContent(),/目安/);await page.waitForFunction(expected=>window.__audioEvents.starts===expected,guideStarts+2);
@@ -1081,6 +1082,7 @@ function wav(name,seconds,hz){
   assert.equal(await $('nativeRefReturnPanel').isVisible(),false);assert.equal(await $('returnNativeRef').isDisabled(),true);
   await $('nativeRefFile').setInputFiles({name:'math-two.json',mimeType:'application/json',buffer:nativeRefFixture(2000)});
   page.once('dialog',d=>d.accept());await $('loadNativeRef').click();await page.waitForFunction(()=>document.querySelector('#nativeRefStatus').textContent.includes('表示しました'));
+  assert.match(await $('nativeExpressionTip').textContent(),/どう聞こえてほしいかを1つ決め/);assert.equal(await $('nativeExpressionTip').isVisible(),true);
   await $('nativeGuideGoalDraft').fill('長いMP3の表現目標A');
   await page.evaluate(()=>{window.__nativeDeny=true});
   await $('startNativeGuide').click();await page.waitForFunction(()=>document.querySelector('#nativeGuideStatus').textContent.includes('許可されませんでした'));
