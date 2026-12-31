@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20261231-2030-a">
+<html lang="ja" data-preview-schema="20261231-2100-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 <style>
 [hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#phrasePicker{width:100%}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20261231-2030-a"></script>
+<script type="module" src="prep.mjs?v=20261231-2100-a"></script>
 </head>
 <body>
 <header><h1>楽曲練習（試作版）</h1><nav aria-label="練習モード"><a id="openBasicPractice" href="../index.html" target="_blank" rel="noopener noreferrer">基礎練習を開く（別タブ）</a><p id="openBasicPracticeStatus" role="status"></p></nav><p>1. 音源または曲の区間を用意<br>2. 練習する範囲・パートを選ぶ<br>3. 録音して、聞き直す</p><p class="muted">見本の登録は任意です。録音は端末内に保存できます。精密比較・採点はまだできません。</p></header>
@@ -42,6 +42,7 @@
 </div>
 <button id="load">音源を読み込む</button></details><button id="cancel" class="secondary" hidden>読み込みを中止</button>
 <p id="status" role="status" aria-live="polite">ファイルを選んでから読み込みます。</p>
+<button id="goToRange" hidden disabled>練習する範囲を選ぶ</button>
 </section>
 <section aria-labelledby="playHeading">
 <h2 id="playHeading">2. 音量と練習する範囲を選ぶ</h2>
@@ -61,6 +62,7 @@
 <label>始める位置（秒）<input id="rangeStart" type="number" min="0" step=".001" inputmode="decimal"></label>
 <label>終わる位置（秒）<input id="rangeEnd" type="number" min="0" step=".001" inputmode="decimal"></label>
 <label><input id="loop" type="checkbox"> この範囲を繰り返す</label>
+<p id="rangeSummary" class="muted"></p>
 <p class="muted">範囲の変更は次回の再生・録音に反映されます。録音は繰り返さず1回で終了します。</p>
 <button id="play" disabled>選んだ範囲を再生</button><button id="stop" class="secondary" disabled>再生を止める</button>
 <p id="position" aria-live="off">停止中</p>
@@ -83,13 +85,14 @@
 <p id="resumeReflectionNotice" class="muted" hidden></p>
 <section id="captureControls" aria-label="録音練習">
 <h3>声を録音して音程を見る</h3>
+<p id="recordSelectionSummary"></p>
 <details id="expressionGoalPanel"><summary>自分の表現目標を決める（任意）</summary>
 <p class="muted">この区間をどんなふうに歌いたいか、自分で短く書きます。次の録音に残す目標です。範囲やパートを変えると空欄になります。数値で採点しません。</p>
 <label>今回の目標<input id="expressionGoalDraft" type="text" maxlength="120" style="width:100%" placeholder="例：優しく入り、最後を自然に弱くする"></label>
 <button id="clearExpressionGoal" class="secondary" disabled>目標を空欄にする</button>
 <p id="expressionGoalStatus" role="status"></p>
 </details>
-<p class="muted">上で選んだ範囲（15秒以内）を録音します。通常は見本音・伴奏を鳴らさずに録音します。下の同時再生の試用は任意です。別プレイヤーで聴く場合はイヤホンを使い、開始位置を手動で合わせてください。録音の遅延や音源混入は未確認です。</p>
+<p id="recordModeGuide" class="muted">通常は見本音・伴奏を鳴らさずに録音します。</p>
 <div id="captureGuidePanel" hidden><label><input id="captureGuide" type="checkbox"> 用意した音源を聞きながら録音する（試用）</label>
 <p class="muted">イヤホンを使ってください。試用範囲は0.5〜14秒です。録音と再生は別の時計を使うため、音程の表示時刻は目安です。録音はWebMと端末内の履歴に保存できます。精密比較にはまだ対応しません。端末間バックアップは保存した録音から行えます。</p></div>
 <label><input id="manualRecordStart" type="checkbox"> 曲に合わせて録音開始を自分で決める</label>
@@ -106,6 +109,20 @@
 <p class="muted">黄点：入力の推定音程（時刻は参考）。曲との一致・歌唱力を判定しません。</p>
 <button id="listenTake" class="secondary" disabled>今回の録音を聞く</button><button id="listenPrevious" class="secondary" disabled hidden>前回の録音を聞く</button><button id="stopTake" class="secondary" disabled>聴取を止める</button>
 <p id="takeStatus" role="status"></p><p id="takeExpressionGoal" class="muted" hidden></p>
+<div id="finishTakePanel" hidden>
+<p>今回の練習はここで終えて大丈夫です。録音を聞き、必要なら保存しましょう。もう一度録音するのも自由です。</p>
+<button id="openSaveTake" class="secondary">録音を保存する（任意）</button><button id="nextPractice" class="secondary">別の練習を選ぶ</button>
+</div>
+<details id="saveTakePanel" hidden><summary>録音を端末に保存する（任意）</summary>
+<p id="saveTakeHelp" class="muted">通常の録音はWAV、音源を聞きながらの試用録音は収録した元のWebMファイルで保存します。マイクに入った周囲の音を含む場合があります。個人用に管理し、外部送信は行いません。</p>
+<button id="saveCurrentWave" disabled>今回の録音をWAV保存</button><button id="savePreviousWave" class="secondary" hidden disabled>前回の録音をWAV保存</button>
+<p id="saveWaveStatus" role="status"></p>
+<p id="guideArchiveNotice" class="muted" hidden>同時再生の試用録音は別の録音方式として履歴に保存します。端末間バックアップにも対応しています。必要なら元のWebMファイルも保存してください。</p>
+<label>記録の名前<input id="archiveLabel" type="text" maxlength="80" placeholder="曲名や練習した区間"></label>
+<button id="archiveCurrent" disabled>今回を練習履歴に残す</button><button id="archivePrevious" class="secondary" hidden disabled>前回を練習履歴に残す</button>
+<p id="archiveStatus" role="status"></p>
+<button id="showSavedTake" class="secondary" hidden disabled>今回の保存した録音を見る</button>
+</details>
 <section id="archiveComparePanel" hidden aria-labelledby="archiveCompareHeading">
 <h3 id="archiveCompareHeading">保存した録音と聴き比べる</h3><p id="archiveCompareName"></p>
 <p class="muted">前に保存した録音を聞き直し、今回の録音と交互に聴けます。保存した録音を前回の音程グラフに重ねたり、正確な同期・上達を判定したりはしません。</p>
@@ -135,19 +152,6 @@
 <label>次に試すこと<input id="currentReflectionNext" type="text" maxlength="160" style="width:100%" placeholder="例：最後の音を急がずに伸ばす"></label>
 <p id="currentReflectionStatus" role="status"></p>
 <button id="editSavedCurrentReflection" class="secondary" hidden>保存した録音の振り返りを編集</button>
-</details>
-<div id="finishTakePanel" hidden>
-<p>ここで今回の練習を終えて大丈夫です。続ける場合は同じ区間をもう一度録音できます。</p>
-<button id="openSaveTake" class="secondary">録音を保存する（任意）</button><button id="nextPractice" class="secondary">別の練習を選ぶ</button>
-</div>
-<details id="saveTakePanel" hidden><summary>録音を端末に保存する（任意）</summary>
-<p id="saveTakeHelp" class="muted">通常の録音はWAV、音源を聞きながらの試用録音は収録した元のWebMファイルで保存します。マイクに入った周囲の音を含む場合があります。個人用に管理し、外部送信は行いません。</p>
-<button id="saveCurrentWave" disabled>今回の録音をWAV保存</button><button id="savePreviousWave" class="secondary" hidden disabled>前回の録音をWAV保存</button>
-<p id="saveWaveStatus" role="status"></p>
-<p id="guideArchiveNotice" class="muted" hidden>同時再生の試用録音は別の録音方式として履歴に保存します。端末間バックアップにも対応しています。必要なら元のWebMファイルも保存してください。</p>
-<label>記録の名前<input id="archiveLabel" type="text" maxlength="80" placeholder="曲名や練習した区間"></label>
-<button id="archiveCurrent" disabled>今回を練習履歴に残す</button><button id="archivePrevious" class="secondary" hidden disabled>前回を練習履歴に残す</button>
-<p id="archiveStatus" role="status"></p>
 </details>
 <details id="traceOffsetPanel" hidden><summary>録音の表示位置を合わせる（任意）</summary>
 <p class="muted">曲の位置とずれて見える場合、黄色い点の表示だけを前後2秒までずらせます。録音そのものや元の測定値は変わりません。</p>

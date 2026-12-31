@@ -236,6 +236,13 @@ function wav(name,seconds,hz){
   // window, not an inferred transcription of any song.
   await $('externalSetup').locator('summary').click();await $('externalStart').fill('32');await $('externalLength').fill('2');
   await $('prepareExternal').click();assert.match(await $('readyText').textContent(),/32〜34秒/);
+  assert.equal(await $('goToRange').isVisible(),true);await $('goToRange').click();
+  assert.match(await $('rangeSummary').textContent(),/32.000〜34.000秒/);
+  assert.match(await $('recordSelectionSummary').textContent(),/主旋律・32.000〜34.000秒/);
+  await $('rangeEnd').fill('1.5');assert.match(await $('recordSelectionSummary').textContent(),/32.000〜33.500秒/);
+  await $('rangeEnd').fill('0');assert.match(await $('recordSelectionSummary').textContent(),/練習範囲が決まっていません/);
+  await $('rangeEnd').fill('2');assert.match(await $('recordModeGuide').textContent(),/別プレイヤー/);
+
   assert.equal(await $('play').isDisabled(),true);assert.equal(await page.locator('#pitchChart [data-part]').count(),0);
   await $('referenceEditor').locator(':scope > summary').click();
   await entry('lead','0','2','57');
@@ -483,6 +490,13 @@ function wav(name,seconds,hz){
   await $('archiveLabel').fill('数学の今回');
   await $('archiveCurrent').click();await page.waitForFunction(()=>document.querySelector('#archiveStatus').textContent.includes('練習履歴に保存'));
   assert.equal(await $('archiveCurrent').isDisabled(),true);
+  assert.equal(await $('showSavedTake').isVisible(),true);
+  const beforeShowSavedStarts=(await events()).starts,beforeShowSavedMics=await page.evaluate(()=>window.__songMicCalls);
+  await $('showSavedTake').click();await page.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('今回の保存した録音を表示'));
+  assert.match(await page.locator('[data-archive-id]').textContent(),/数学の今回/);
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.archiveAction),'listen');
+  assert.equal((await events()).starts,beforeShowSavedStarts);assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeShowSavedMics);
+
   await $('archiveLabel').fill('数学の前回');await $('archivePrevious').click();
   await page.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===2);
   assert.equal(await $('listenTake').isDisabled(),false);assert.equal(await $('archivePrevious').isDisabled(),true);
