@@ -998,6 +998,21 @@ function wav(name,seconds,hz){
   assert.equal(await $('captureGuidePanel').isVisible(),false);assert.equal(await $('listenTake').isDisabled(),true);
   assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeNativeMics);assert.equal((await events()).starts,beforeNativeStarts);
   assert.equal(await page.evaluate(()=>window.__nativePlayCalls),2);
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
+  // Edit the same explicitly linked segment without resetting its reference,
+  // then copy an immutable snapshot back to the native MP3 view.
+  await $('editNativeRef').click();
+  assert.equal(await $('referenceEditor').evaluate(e=>e.open),true);
+  assert.equal(await $('returnNativeRef').isDisabled(),false);
+  await $('editPart').selectOption('lower');await $('noteStart').fill('0');await $('noteEnd').fill('1');await $('notePitch').selectOption('55');await $('addNote').click();
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),3);
+  assert.equal(await page.locator('#nativeReferenceChart [data-native-reference-part]').count(),2);
+  page.once('dialog',d=>d.dismiss());await $('returnNativeRef').click();
+  assert.equal(await page.locator('#nativeReferenceChart [data-native-reference-part]').count(),2);
+  page.once('dialog',d=>d.accept());await $('returnNativeRef').click();
+  assert.equal(await page.locator('#nativeReferenceChart [data-native-reference-part]').count(),3);
+  assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeNativeMics);
+  assert.equal(await page.evaluate(()=>window.__nativePlayCalls),2);
   await intentTake();assert.match(await $('takeStatus').textContent(),/61.00〜62.00秒/);
   // Independent long MP3 guided recording. The result is temporary,
   // distinct from the current strict take and its registered timeline.
@@ -1009,6 +1024,7 @@ function wav(name,seconds,hz){
   assert.match(await $('nativeGuideStatus').textContent(),/1〜10秒/);assert.equal(await page.evaluate(()=>window.__songMicCalls),guideMicBefore);
   await $('nativeMp3Start').fill('61');await $('nativeMp3Length').fill('2');
   assert.equal(await $('nativeRefDisplay').isVisible(),false);
+  assert.equal(await $('nativeRefReturnPanel').isVisible(),false);assert.equal(await $('returnNativeRef').isDisabled(),true);
   await $('nativeRefFile').setInputFiles({name:'math-two.json',mimeType:'application/json',buffer:nativeRefFixture(2000)});
   page.once('dialog',d=>d.accept());await $('loadNativeRef').click();await page.waitForFunction(()=>document.querySelector('#nativeRefStatus').textContent.includes('表示しました'));
   await $('nativeGuideGoalDraft').fill('長いMP3の表現目標A');
