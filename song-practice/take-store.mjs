@@ -1,9 +1,11 @@
 // Explicit device-only take archive. Separate metadata/audio stores, one
 // atomic transaction per write. No automatic eviction and no network.
-import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1700-a';
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1700-a';
+import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1715-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1715-a';
 const DB='vocal-analyzer-song-takes-v1',META='metadata',AUDIO='audio';
 export const TAKE_STORE_LIMIT=12;
+export const GUIDE_TAKE_SCHEMA='vocal-analyzer-song-guide-take-v1';
+const MAX_AUDIO_BYTES=72*1024*1024,MAX_GUIDE_BLOB=2*1024*1024;
 const partIds=['lead','upper','lower'],int=Number.isSafeInteger;
 export function validateTakeMetadata(m){
  if(!m||m.schema!=='vocal-analyzer-song-take-v1'||typeof m.id!=='string'||!/^[a-f0-9-]{36}$/.test(m.id)||
@@ -18,6 +20,45 @@ export function validateTakeMetadata(m){
  if(ref.offsetMs!==m.offsetMs||ref.selectedPart!==m.part||m.endMs>ref.durationMs)throw TypeError('録音時の見本を確認できません。');
  return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,part:m.part,offsetMs:m.offsetMs,
   startMs:m.startMs,endMs:m.endMs,sampleRate:m.sampleRate,frames:m.frames,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{})};
+}
+// Approximate-clock recordings deliberately use a separate schema. The
+// nominal guide interval and actual decoded sample count are not equated.
+export function validateGuideMetadata(m){
+ if(!m||m.schema!==GUIDE_TAKE_SCHEMA||typeof m.id!=='string'||!/^[a-f0-9-]{36}$/.test(m.id)||
+    !int(m.recordedAt)||m.recordedAt<0||m.recordedAt>8640000000000000||
+    typeof m.label!=='string'||!m.label.trim()||m.label.length>80||
+    !partIds.includes(m.part)||m.offsetMs!==0||!int(m.startMs)||!int(m.endMs)||m.startMs<0||m.endMs-m.startMs<500||m.endMs-m.startMs>14000||
+    !int(m.sampleRate)||m.sampleRate<8000||m.sampleRate>96000||!int(m.frames)||m.frames<1||m.frames>m.sampleRate*15||
+    ![1,2].includes(m.channelCount)||!int(m.blobBytes)||m.blobBytes<1||m.blobBytes>MAX_GUIDE_BLOB||
+    !Number.isFinite(m.referenceLeadMs)||Math.abs(m.referenceLeadMs-200)>1||
+    typeof m.reference!=='string'||m.reference.length>REFERENCE_LIMIT||(Object.hasOwn(m,'favorite')&&typeof m.favorite!=='boolean')||
+    !Array.isArray(m.playbackVolumes)||m.playbackVolumes.length<1||m.playbackVolumes.length>2)throw TypeError('試用録音の形式を確認できません。');
+ const planned=(m.endMs-m.startMs+m.referenceLeadMs)/1000;
+ if(m.frames/m.sampleRate<planned-.12||m.frames/m.sampleRate>planned+.45)throw TypeError('試用録音の長さを確認できません。');
+ const ref=readReferenceBackup(new TextEncoder().encode(m.reference).buffer);
+ if(!['local','demo'].includes(ref.kind)||ref.offsetMs!==0||ref.selectedPart!==m.part||m.endMs>ref.durationMs)throw TypeError('録音時の見本を確認できません。');
+ const playbackVolumes=m.playbackVolumes.map(t=>{
+  if(!t||!['mix','vocal','accompaniment'].includes(t.id)||!int(t.volume)||t.volume<0||t.volume>100)throw TypeError('録音時の音量を確認できません。');
+  return {id:t.id,volume:t.volume};
+ }).sort((a,b)=>a.id.localeCompare(b.id));
+ if(new Set(playbackVolumes.map(t=>t.id)).size!==playbackVolumes.length||playbackVolumes.length>1&&playbackVolumes.some(t=>t.id==='mix'))throw TypeError('録音時の音源を確認できません。');
+ return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,part:m.part,offsetMs:0,startMs:m.startMs,endMs:m.endMs,
+  sampleRate:m.sampleRate,frames:m.frames,channelCount:m.channelCount,blobBytes:m.blobBytes,referenceLeadMs:m.referenceLeadMs,
+  playbackVolumes,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{})};
+}
+function validateArchiveMetadata(m){return m?.schema===GUIDE_TAKE_SCHEMA?validateGuideMetadata(m):validateTakeMetadata(m)}
+function audioBytes(m){return m.frames*4*(m.channelCount??1)+(m.blobBytes??0)}
+function validateGuideAudio(data,meta){
+ if(!data||!Array.isArray(data.channels)||data.channels.length!==meta.channelCount||
+    !(data.blob instanceof Blob)||data.blob.size!==meta.blobBytes||!/^audio\/webm(?:;codecs=opus)?$/i.test(data.blob.type))throw TypeError('保存した試用録音を読み取れません。');
+ for(const pcm of data.channels)validatePCM(pcm,meta);
+ return {channels:data.channels,blob:data.blob};
+}
+async function validateCapacity(m,meta){
+ const rows=await request(m.getAll(null,TAKE_STORE_LIMIT+1));
+ if(rows.length>=TAKE_STORE_LIMIT)throw Error('録音履歴は12件までです。必要な録音を保存してから、不要な記録を削除してください。');
+ const bytes=rows.map(validateArchiveMetadata).reduce((sum,row)=>sum+audioBytes(row),0);
+ if(bytes+audioBytes(meta)>MAX_AUDIO_BYTES)throw Error('録音履歴の容量上限です。必要な録音ファイルを保存してから、不要な記録を削除してください。');
 }
 function validatePCM(pcm,meta){
  if(!(pcm instanceof Float32Array)||pcm.length!==meta.frames||pcm.some(x=>!Number.isFinite(x)))throw TypeError('保存した録音を読み取れません。');
@@ -53,19 +94,26 @@ export function createTakeStore(factory=globalThis.indexedDB){
   async save(metadata,pcm){
    const meta=validateTakeMetadata(metadata);validatePCM(pcm,meta);
    return use('readwrite',async(m,a)=>{
-    if(await request(m.count())>=TAKE_STORE_LIMIT)throw Error('録音履歴は12件までです。必要な録音をWAV保存してから、不要な記録を削除してください。');
+    await validateCapacity(m,meta);
     await Promise.all([request(m.add(meta)),request(a.add({id:meta.id,pcm}))]);return meta;
+   });
+  },
+  async saveGuide(metadata,data){
+   const meta=validateGuideMetadata(metadata),audio=validateGuideAudio(data,meta);
+   return use('readwrite',async(m,a)=>{
+    await validateCapacity(m,meta);
+    await Promise.all([request(m.add(meta)),request(a.add({id:meta.id,...audio}))]);return meta;
    });
   },
   async list(){return use('readonly',async(m)=>{
    const rows=await request(m.getAll(null,TAKE_STORE_LIMIT+1));
    if(rows.length>TAKE_STORE_LIMIT)throw Error('保存件数を確認できません。');
-   return rows.map(validateTakeMetadata).sort((a,b)=>b.recordedAt-a.recordedAt||a.id.localeCompare(b.id));
+   return rows.map(validateArchiveMetadata).sort((a,b)=>b.recordedAt-a.recordedAt||a.id.localeCompare(b.id));
   })},
   async read(id){return use('readonly',async(m,a)=>{
    const [row,data]=await Promise.all([request(m.get(id)),request(a.get(id))]);
    if(!row||!data||row.id!==id||data.id!==id)throw Error('記録が見つかりません。');
-   const metadata=validateTakeMetadata(row);return {metadata,pcm:validatePCM(data.pcm,metadata)};
+   const metadata=validateArchiveMetadata(row);return metadata.schema===GUIDE_TAKE_SCHEMA?{metadata,...validateGuideAudio(data,metadata)}:{metadata,pcm:validatePCM(data.pcm,metadata)};
   })},
   async setFavorite(id,value){
    if(typeof value!=='boolean')throw TypeError('ベスト候補の設定を確認できません。');
@@ -74,7 +122,7 @@ export function createTakeStore(factory=globalThis.indexedDB){
     if(!raw||audioKey!==id||raw.id!==id)throw Error('記録が見つかりません。');
     // Update only the user's mark; keep all original metadata, including
     // fields that a newer version may already have saved.
-    const changed={...raw,favorite:value};const meta=validateTakeMetadata(changed);
+    const changed={...raw,favorite:value};const meta=validateArchiveMetadata(changed);
     await request(m.put(changed));return meta;
    });
   },

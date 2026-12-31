@@ -592,7 +592,7 @@ function wav(name,seconds,hz){
   await page.waitForFunction(()=>{const t=document.querySelector('#recordStatus').textContent;return t.includes('録音が終わりました')||t.includes('前の録音は残っています')});
   assert.match(await $('recordStatus').textContent(),/録音が終わりました/);await noLease();
   assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
-  assert.match(await $('takeStatus').textContent(),/開始前の余白/);assert.equal(await $('archiveCurrent').isDisabled(),true);
+  assert.match(await $('takeStatus').textContent(),/開始前の余白/);assert.equal(await $('archiveCurrent').isDisabled(),false);
   assert.equal(await $('archivePrevious').isDisabled(),false);assert.equal(await $('compareTake').isDisabled(),true);
   assert.equal(await $('traceOffsetPanel').isVisible(),false);
   assert.ok(await page.locator('#pitchChart [data-input-hz]').count()>0);
@@ -607,6 +607,33 @@ function wav(name,seconds,hz){
   assert.match(await $('recordedPitchHelp').textContent(),/見本バーは表示しません/);
   assert.equal(await $('compareRecordedPitch').isDisabled(),true);
   await noLease();
+  // Explicit guide archive: preserve original WebM bytes AND decoded
+  // channels, actual duration separate from nominal guide range.
+  await $('openSaveTake').click();await $('archiveLabel').fill('試用同時再生');await $('archiveCurrent').click();
+  await page.waitForFunction(()=>document.querySelector('#archiveStatus').textContent.includes('練習履歴に保存'));
+  const guidedSaved=await page.evaluate(async()=>{
+   const {createTakeStore,GUIDE_TAKE_SCHEMA}=await import('/song-practice/take-store.mjs');const store=createTakeStore(),meta=(await store.list()).find(x=>x.label==='試用同時再生');
+   const saved=await store.read(meta.id);return {schema:meta.schema,guideSchema:GUIDE_TAKE_SCHEMA,duration:meta.frames/meta.sampleRate,nominal:(meta.endMs-meta.startMs)/1000,channels:saved.channels.length,bytes:saved.blob.size,volumes:meta.playbackVolumes};
+  });
+  assert.equal(guidedSaved.schema,guidedSaved.guideSchema);assert.equal(guidedSaved.nominal,1.5);assert.ok(guidedSaved.duration>1.59&&guidedSaved.duration<2.16);
+  assert.equal(guidedSaved.bytes,rawBytes.length);assert.ok(guidedSaved.channels===1||guidedSaved.channels===2);
+  assert.deepEqual(guidedSaved.volumes,[{id:'accompaniment',volume:0},{id:'vocal',volume:100}]);
+  const guideReview=await context.newPage(),guideReviewErrors=[];
+  guideReview.on('pageerror',e=>guideReviewErrors.push(e.message));await guideReview.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+  await guideReview.goto(origin+'/song-practice/prep.html');await guideReview.locator('#openArchive').click();
+  const guideRow=guideReview.locator('[data-archive-id]').filter({hasText:'試用同時再生'});await guideRow.waitFor();
+  assert.match(await guideRow.textContent(),/同時再生試用/);
+  assert.equal(await guideRow.locator('[data-archive-action="backup"]').isVisible(),false);
+  const reread=guideReview.waitForEvent('download');await guideRow.locator('[data-archive-action="download"]').click();
+  assert.deepEqual(fs.readFileSync(await (await reread).path()),rawBytes);
+  await guideRow.locator('[data-archive-action="listen"]').click();await guideReview.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('保存した録音を再生中'));
+  await guideReview.locator('#stopArchive').click();
+  await guideRow.locator('[data-archive-action="analyze"]').click();
+  await guideReview.waitForFunction(()=>document.querySelector('#archivePitchStatus').textContent.includes('音程を調べました'));
+  assert.equal(await guideReview.locator('#archivePitchChart [data-recorded-target]').count(),0);
+  assert.match(await guideReview.locator('#archivePitchName').textContent(),/見本バーなし/);
+  assert.equal(await guideReview.locator('#referenceSection').isVisible(),false);
+  assert.deepEqual(guideReviewErrors,[]);await guideReview.close();
   const stale=await context.newPage(),staleErrors=[];
   stale.on('pageerror',e=>staleErrors.push(e.message));
   await stale.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
