@@ -1,6 +1,6 @@
-import {acquireAudioLease} from './audio-lease.mjs?v=20270101-0500-a';
-import {estimateLivePitch} from './live-pitch.mjs?v=20270101-0500-a';
-import {measureCaptureLevel} from './capture-level.mjs?v=20270101-0500-a';
+import {acquireAudioLease} from './audio-lease.mjs?v=20270101-0530-a';
+import {estimateLivePitch} from './live-pitch.mjs?v=20270101-0530-a';
+import {measureCaptureLevel} from './capture-level.mjs?v=20270101-0530-a';
 
 export const GUIDE_CAPTURE_METHOD='mediarecorder-approx-v1';
 export const GUIDE_MAX_SECONDS=14;

@@ -1,9 +1,9 @@
 // Unlinked technical pilot. Independent local MP3 player and microphone-only
 // recorder under one audio lease. Neither media.position nor event elapsed
 // time is a microphone sample timestamp. No scoring, persistence or UI.
-import {acquireGuideLease} from './guide-recorder.mjs?v=20270101-0500-a';
-import {estimateLivePitch} from './live-pitch.mjs?v=20270101-0500-a';
-import {measureCaptureLevel} from './capture-level.mjs?v=20270101-0500-a';
+import {acquireGuideLease} from './guide-recorder.mjs?v=20270101-0530-a';
+import {estimateLivePitch} from './live-pitch.mjs?v=20270101-0530-a';
+import {measureCaptureLevel} from './capture-level.mjs?v=20270101-0530-a';
 
 export const NATIVE_GUIDE_METHOD='native-media-recorder-pilot-v1';
 const MAX_BYTES=2*1024*1024,MIME='audio/webm;codecs=opus';

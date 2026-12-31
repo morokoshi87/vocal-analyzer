@@ -1,7 +1,7 @@
 // Portable, explicit reference backup only. No recording, audio buffer,
 // analysis trace, credential, network operation or source-file contents.
-import {createSongTimeline} from './timeline.mjs?v=20270101-0500-a';
-import {MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0500-a';
+import {createSongTimeline} from './timeline.mjs?v=20270101-0530-a';
+import {MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0530-a';
 export const REFERENCE_SCHEMA='vocal-analyzer-song-reference-v1';
 export const REFERENCE_LIMIT=128*1024;
 const fail=message=>{throw TypeError(message||'見本ファイルの形式を確認できません。')};

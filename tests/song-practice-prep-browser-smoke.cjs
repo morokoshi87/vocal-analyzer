@@ -221,7 +221,7 @@ function wav(name,seconds,hz){
   await $('loadDemo').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('サンプルの準備ができました'));
   assert.equal((await events()).starts,beforeDemo);assert.equal(await $('ownSource').evaluate(el=>el.open),false);
   assert.match(await $('tracks').textContent(),/上ハモの見本音/);assert.match(await $('tracks').textContent(),/主旋律の見本音/);
-  assert.equal(await page.locator('#pitchChart [data-part]').count(),4);await visible('demoActions',true);
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),4);await visible('demoActions',true);assert.match(await $('demoPracticeTip').textContent(),/見本音だけを聞いてから2つの見本音/);
   await $('targetPart').selectOption('upper');await $('demoSolo').click();
   assert.equal(await page.locator('input[data-track-id="vocal"]').inputValue(),'0');
   assert.equal(await page.locator('input[data-track-id="accompaniment"]').inputValue(),'100');
