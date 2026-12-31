@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20261231-1440-a">
+<html lang="ja" data-preview-schema="20261231-1450-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 <style>
 :root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20261231-1440-a"></script>
+<script type="module" src="prep.mjs?v=20261231-1450-a"></script>
 </head>
 <body>
 <header><h1>楽曲練習：音源準備</h1><p class="muted">試作版。見本音と歌唱中の入力音程を確認できます。録音を端末に保存できます。精密比較・採点はまだできません。</p></header>
@@ -75,6 +75,10 @@
 <p class="muted">黄点：入力の推定音程（時刻は参考）。曲との一致・歌唱力を判定しません。</p>
 <button id="listenTake" class="secondary" disabled>今回の録音を聞く</button><button id="listenPrevious" class="secondary" disabled hidden>前回の録音を聞く</button><button id="stopTake" class="secondary" disabled>聴取を止める</button>
 <p id="takeStatus" role="status"></p>
+<div id="finishTakePanel" hidden>
+<p>ここで今回の練習を終えて大丈夫です。続ける場合は同じ区間をもう一度録音できます。</p>
+<button id="openSaveTake" class="secondary">録音を保存する（任意）</button><button id="nextPractice" class="secondary">別の練習を選ぶ</button>
+</div>
 <details id="saveTakePanel" hidden><summary>録音を端末に保存する（任意）</summary>
 <p class="muted">選んだ録音だけをWAVファイルにします。録音時の音をそのまま16bitに変換し、見本音や設定は追加しません。マイクに入った周囲の音も含まれます。個人用として管理し、外部送信は行いません。</p>
 <button id="saveCurrentWave" disabled>今回の録音をWAV保存</button><button id="savePreviousWave" class="secondary" hidden disabled>前回の録音をWAV保存</button>
@@ -133,7 +137,7 @@
 </section>
 <section aria-labelledby="archiveHeading">
 <h2 id="archiveHeading">保存した録音</h2>
-<p class="muted">録音とその時の見本・区間をこのブラウザだけに保存します（12件まで）。削除するまでは残りますが、ブラウザのデータ消去や容量整理で消えることがあります。大事な録音はWAVでも保存してください。</p>
+<p class="muted">録音とその時の見本・区間をこのブラウザだけに保存します（12件まで）。削除するまでは残りますが、ブラウザのデータ消去や容量整理で消えることがあります。大事な録音はWAVでも保存してください。外部プレイヤーの練習は、保存した区間と見本を再開できます。端末内音源は同じ音源を先に用意してください。</p>
 <button id="openArchive">保存した録音を見る</button>
 <p id="archiveListStatus" role="status"></p><div id="archiveRows"></div>
 <button id="stopArchive" class="secondary" disabled>保存した録音の聴取を止める</button>

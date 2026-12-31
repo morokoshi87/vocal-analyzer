@@ -1,7 +1,7 @@
-import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1440-a';
-import {readPhraseReference,clipPhraseReference,PHRASE_REFERENCE_LIMITS} from './phrase-reference.mjs?v=20261231-1440-a';
-import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs?v=20261231-1440-a';
-import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs?v=20261231-1440-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1450-a';
+import {readPhraseReference,clipPhraseReference,PHRASE_REFERENCE_LIMITS} from './phrase-reference.mjs?v=20261231-1450-a';
+import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs?v=20261231-1450-a';
+import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs?v=20261231-1450-a';
 const $=id=>document.getElementById(id);
 const svgNs='http://www.w3.org/2000/svg',svg=(name,attrs={})=>{
  const el=document.createElementNS(svgNs,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;
@@ -102,6 +102,13 @@ export function createManualView({onChanged=()=>{},backupContext=()=>null}={}){
   if(!model)return;
   try{fn();refresh();$('manualStatus').textContent='登録しました。'}catch(e){$('manualStatus').textContent=e.message}
  }
+ function restorePrepared(data){
+  if(!model)throw TypeError('先に練習区間を用意してください。');
+  model.restoreReference(data.timeline,data.selectedPart);
+  midiToken++;phraseToken++;backupToken++;midiData=null;
+  $('midiLane').replaceChildren();$('midiLane').disabled=$('applyMidi').disabled=true;
+  $('targetPart').value=data.selectedPart;refresh();
+ }
  function clearMidi(){midiToken++;midiData=null;$('midiLane').replaceChildren();$('midiLane').disabled=$('applyMidi').disabled=true}
  $('midiFile').onchange=()=>{clearMidi();$('midiStatus').textContent='選んだファイルを確認できます。'};
  $('readMidi').onclick=async()=>{
@@ -176,7 +183,7 @@ export function createManualView({onChanged=()=>{},backupContext=()=>null}={}){
    const data=readReferenceBackup(bytes);
    if(!referenceBackupMatches(data,context))throw TypeError('練習の種類や時間が一致しません。元の練習範囲を用意してください（'+(data.kind==='external'?'別プレイヤー・'+sec(data.offsetMs)+'秒から':data.kind==='demo'?'サンプル':'自分の音源')+' '+sec(data.durationMs)+'秒）。');
    if(!window.confirm('この見本が現在の曲・練習範囲に対応することを確認してください。登録済みの見本は置き換わります。録音は残ります。')){$('referenceBackupStatus').textContent='読み込みを中止しました。';return}
-   model.restoreReference(data.timeline,data.selectedPart);$('targetPart').value=data.selectedPart;refresh();
+   restorePrepared(data);
    $('referenceBackupStatus').textContent='見本を読み込みました。現在の曲・時刻との一致は自分で確認してください。';
   }catch(e){if(token===backupToken)$('referenceBackupStatus').textContent=e instanceof TypeError?e.message:'見本を読み込めませんでした。'}
  };
@@ -184,5 +191,5 @@ export function createManualView({onChanged=()=>{},backupContext=()=>null}={}){
  $('eventKind').onchange=()=>{$('pitchLabel').hidden=$('eventKind').value!=='note'};
  $('addNote').onclick=()=>edit(()=>model.addEvent({partId:$('editPart').value,start:$('noteStart').value,end:$('noteEnd').value,kind:$('eventKind').value,midi:options.value}));
  $('addPhrase').onclick=()=>edit(()=>model.addPhrase({start:$('phraseStart').value,end:$('phraseEnd').value,label:$('phraseText').value}));
- return Object.freeze({reset,position,setTrace,setComparison,appendPitch,get trace(){return trace.slice()},get scope(){return scope},get timeline(){return model?.timeline},get selected(){return model?.selected},get hasEntries(){return !!model?.hasEntries}});
+ return Object.freeze({reset,restorePrepared,position,setTrace,setComparison,appendPitch,get trace(){return trace.slice()},get scope(){return scope},get timeline(){return model?.timeline},get selected(){return model?.selected},get hasEntries(){return !!model?.hasEntries}});
 }

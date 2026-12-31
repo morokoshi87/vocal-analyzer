@@ -1,7 +1,7 @@
 // Explicit device-only take archive. Separate metadata/audio stores, one
 // atomic transaction per write. No automatic eviction and no network.
-import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1440-a';
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1440-a';
+import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1450-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1450-a';
 const DB='vocal-analyzer-song-takes-v1',META='metadata',AUDIO='audio';
 export const TAKE_STORE_LIMIT=12;
 const partIds=['lead','upper','lower'],int=Number.isSafeInteger;

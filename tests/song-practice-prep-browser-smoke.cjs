@@ -230,6 +230,11 @@ function wav(name,seconds,hz){
   assert.equal((await events()).starts,startsBeforeCapture); // capture has no BufferSource monitor
   const points=await page.locator('#pitchChart [data-input-hz]').count();assert.ok(points>5);
   assert.match(await $('takeStatus').textContent(),/2\.00秒/);
+  assert.match(await $('finishTakePanel').textContent(),/終えて大丈夫/);
+  await $('openSaveTake').click();assert.equal(await $('saveTakePanel').evaluate(e=>e.open),true);
+  await $('nextPractice').click();assert.equal(await $('listenTake').isDisabled(),false);
+  assert.equal(await $('saveTakePanel').evaluate(e=>e.open),true);
+  await $('saveTakePanel').locator('summary').click();
   await $('listenTake').click();await page.waitForFunction(()=>document.querySelector('#takeStatus').textContent.includes('再生中'));
   await $('stopTake').click();await noLease();
   await page.evaluate(async()=>{await window.__songInputContext.close();window.__songMicDeny=true});
@@ -403,6 +408,19 @@ function wav(name,seconds,hz){
   await row.locator('[data-archive-action="listen"]').click();
   await savedPage.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('保存した録音を再生中'));
   await savedPage.locator('#stopArchive').click();assert.equal(await savedPage.locator('#stopArchive').isDisabled(),true);
+  savedPage.once('dialog',d=>d.dismiss());await row.locator('[data-archive-action="resume"]').click();
+  await savedPage.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('再開を中止'));
+  assert.equal(await savedPage.locator('#referenceSection').isVisible(),false);
+  savedPage.once('dialog',d=>d.accept());await row.locator('[data-archive-action="resume"]').click();
+  await savedPage.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('復元しました'));
+  assert.equal(await savedPage.locator('#referenceSection').isVisible(),true);
+  assert.ok(await savedPage.locator('#pitchChart [data-part]').count()>0);
+  assert.equal(await savedPage.locator('#externalStart').inputValue(),'32');
+  assert.equal(await savedPage.locator('#rangeStart').inputValue(),'0');
+  assert.equal(await savedPage.locator('#rangeEnd').inputValue(),'2');
+  assert.equal(await savedPage.locator('#listenTake').isDisabled(),true);
+  assert.equal(await savedPage.locator('#recordSong').isDisabled(),false);
+  assert.equal(await savedPage.evaluate(async()=>navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l)),true);
   // A duplicate ID must atomically fail without replacing audio. A full
   // archive must fail without evicting existing recordings.
   const txResult=await savedPage.evaluate(async()=>{
