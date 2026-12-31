@@ -1,6 +1,6 @@
 // Convert the selected captured mono samples to a portable PCM16 WAV.
 // No resampling, normalization, mixing, or mutation of the original take.
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1610-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1620-a';
 export function encodeTakeWave(pcm,sampleRate){
  if(!(pcm instanceof Float32Array)||!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>96000||
     !pcm.length||pcm.length>SONG_CAPTURE_MAX_SECONDS*sampleRate)throw TypeError('録音の形式を確認できません。');
