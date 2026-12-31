@@ -1,8 +1,7 @@
 // Explicit device-only take archive. Separate metadata/audio stores, one
 // atomic transaction per write. No automatic eviction and no network.
-import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1550-a';
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1550-a';
-import {validateCapturePlayback} from './capture-playback.mjs?v=20261231-1550-a';
+import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1540-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1540-a';
 const DB='vocal-analyzer-song-takes-v1',META='metadata',AUDIO='audio';
 export const TAKE_STORE_LIMIT=12;
 const partIds=['lead','upper','lower'],int=Number.isSafeInteger;
@@ -17,10 +16,8 @@ export function validateTakeMetadata(m){
     typeof m.reference!=='string'||m.reference.length>REFERENCE_LIMIT)throw TypeError('記録の形式を確認できません。');
  const ref=readReferenceBackup(new TextEncoder().encode(m.reference).buffer);
  if(ref.offsetMs!==m.offsetMs||ref.selectedPart!==m.part||m.endMs>ref.durationMs)throw TypeError('録音時の見本を確認できません。');
- const playback=m.playback===undefined?null:validateCapturePlayback(m.playback);
- if(playback?.mode==='local'&&ref.kind==='external')throw TypeError('外部プレイヤーとの録音設定が一致しません。');
  return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,part:m.part,offsetMs:m.offsetMs,
-  startMs:m.startMs,endMs:m.endMs,sampleRate:m.sampleRate,frames:m.frames,reference:m.reference,...(playback?{playback}:{})};
+  startMs:m.startMs,endMs:m.endMs,sampleRate:m.sampleRate,frames:m.frames,reference:m.reference};
 }
 function validatePCM(pcm,meta){
  if(!(pcm instanceof Float32Array)||pcm.length!==meta.frames||pcm.some(x=>!Number.isFinite(x)))throw TypeError('保存した録音を読み取れません。');
