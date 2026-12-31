@@ -71,8 +71,10 @@
 <p id="recordStatus" role="status" aria-live="polite">録音ボタンでマイクを使用します。</p>
 <p id="livePitchText">入力音程：—</p>
 <p class="muted">黄点：入力の推定音程（時刻は参考）。曲との一致・歌唱力を判定しません。</p>
-<button id="listenTake" class="secondary" disabled>録音を聞く</button><button id="stopTake" class="secondary" disabled>聴取を止める</button>
+<button id="listenTake" class="secondary" disabled>今回の録音を聞く</button><button id="listenPrevious" class="secondary" disabled hidden>前回の録音を聞く</button><button id="stopTake" class="secondary" disabled>聴取を止める</button>
 <p id="takeStatus" role="status"></p>
+<p id="previousTakeStatus" class="muted" hidden></p>
+<div id="compareTakePanel" hidden><label><input id="compareTake" type="checkbox" disabled> 前回の音程も表示（薄紫の丸）</label><p id="compareNotice" class="muted"></p></div>
 </section>
 <details id="referenceEditor"><summary>見本を追加・編集する</summary>
 <details id="midiEditor"><summary>自分のMIDIファイルから音符を取り込む（任意）</summary>
