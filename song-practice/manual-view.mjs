@@ -52,12 +52,12 @@ export function createManualView(){
   setText($('currentTarget'),MANUAL_PARTS.find(p=>p.id===model.selected).label+'：'+(target.status==='note'?noteName(target.event.midi):target.status==='rest'?'休符':'見本なし・不明'));
  }
  function refresh(){draw();rows();position(lastMs)}
- function reset(durationMs){
+ function reset(durationMs,populate=null){
   model=durationMs?createManualTimeline(durationMs):null;$('referenceSection').hidden=!model;lastMs=null;
   $('targetPart').value=$('editPart').value='lead';$('manualStatus').textContent='';
   $('referenceEditor').open=false;$('eventKind').value='note';$('pitchLabel').hidden=false;options.value='69';
   for(const id of ['noteStart','noteEnd','phraseStart','phraseEnd','phraseText'])$(id).value='';
-  if(model){for(const id of ['noteStart','noteEnd','phraseStart','phraseEnd'])$(id).max=sec(durationMs);refresh()}
+  if(model){if(populate)populate(model);for(const id of ['noteStart','noteEnd','phraseStart','phraseEnd'])$(id).max=sec(durationMs);refresh()}
   else{$('manualRows').replaceChildren();$('pitchChart').replaceChildren();cursor=null}
  }
  function edit(fn){
@@ -68,5 +68,5 @@ export function createManualView(){
  $('eventKind').onchange=()=>{$('pitchLabel').hidden=$('eventKind').value!=='note'};
  $('addNote').onclick=()=>edit(()=>model.addEvent({partId:$('editPart').value,start:$('noteStart').value,end:$('noteEnd').value,kind:$('eventKind').value,midi:options.value}));
  $('addPhrase').onclick=()=>edit(()=>model.addPhrase({start:$('phraseStart').value,end:$('phraseEnd').value,label:$('phraseText').value}));
- return Object.freeze({reset,position,get hasEntries(){return !!model?.hasEntries}});
+ return Object.freeze({reset,position,get selected(){return model?.selected},get hasEntries(){return !!model?.hasEntries}});
 }

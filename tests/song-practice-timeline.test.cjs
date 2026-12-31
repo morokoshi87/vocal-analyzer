@@ -76,5 +76,26 @@ const assert=require('node:assert/strict');
  assert(manual.removeEvent('lower',1000,1500));assert.equal(manual.at(1000).target.status,'unknown');
  assert(!manual.removeEvent('lower',1000,1500));assert(manual.removePhrase(manual.timeline.phrases[0].id));
  assert.equal(manual.at(200).phrase,null);assert(manual.hasEntries);
+ const {makeBasicDemoWave,populateBasicDemo,BASIC_DEMO}=await import('../song-practice/basic-demo.mjs');
+ const {readLocalWaveInfo}=await import('../song-practice/local-assets.mjs');
+ const demo=createManualTimeline(BASIC_DEMO.durationMs);populateBasicDemo(demo);
+ for(const [part,hz,midi] of [['lead',220,57],['upper',440*2**((60-69)/12),60]]){
+  const wave=makeBasicDemoWave(part),info=readLocalWaveInfo(wave),v=new DataView(wave);
+  assert.equal(info.duration,8);assert.equal(info.channels,1);
+  demo.select(part);
+  for(const t of [0,500,3500,4500,7500]){
+   assert.equal(demo.at(t).target.status,'rest');
+   for(let i=0;i<100;i++)assert.equal(v.getInt16(44+(t*24+i)*2,true),0);
+  }
+  for(const t of [1250,5250]){
+   assert.equal(demo.at(t).target.event.midi,midi);
+   // Compare 0.5 sec of samples, independently derived pitch and amplitude.
+   for(let i=0;i<12000;i++){
+    const n=(t-1000-(t>5000?4000:0))*24+i;
+    assert(Math.abs(v.getInt16(44+(t*24+i)*2,true)-32767*.12*Math.sin(2*Math.PI*hz*n/24000))<=.501);
+   }
+  }
+ }
+ demo.select('lower');assert.equal(demo.at(1500).target.status,'unknown');
  console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
 })().catch(e=>{console.error(e);process.exitCode=1});

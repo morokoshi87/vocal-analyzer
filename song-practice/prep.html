@@ -14,6 +14,9 @@
 <header><h1>楽曲練習：音源準備</h1><p class="muted">試作版。まだ歌声の録音・音程比較・保存はできません。</p></header>
 <section aria-labelledby="importHeading">
 <h2 id="importHeading">1. 音源を用意する</h2>
+<button id="loadDemo">音源なしで練習用サンプルを開く</button>
+<p class="muted">2つの見本音を使う8秒の基礎練習です。歌や原曲の録音ではありません。</p>
+<details id="ownSource"><summary>自分の音源を使う</summary>
 <p>自分が利用できる短い音源を選びます。試作版はWAV・MP3（1ファイル60秒、12 MiBまで）に対応します。伴奏と歌声を同時に使う場合はWAVを2つ選んでください。音源は端末内で処理し、送信しません。</p>
 <label>音源の種類
 <select id="sourceMode"><option value="mix">1つの音源</option><option value="separate">伴奏と歌声を別々に用意した</option></select>
@@ -25,15 +28,17 @@
 <p class="muted">どちらか1つでも使えます。2つを使う場合、この試作版では最初の時刻が同じ素材を用意してください。</p>
 <label><input id="commonOrigin" type="checkbox"> 伴奏と歌声は同じ時刻から始まる音源です</label>
 </div>
-<button id="load">音源を読み込む</button><button id="cancel" class="secondary" hidden>読み込みを中止</button>
+<button id="load">音源を読み込む</button></details><button id="cancel" class="secondary" hidden>読み込みを中止</button>
 <p id="status" role="status" aria-live="polite">ファイルを選んでから読み込みます。</p>
 </section>
 <section aria-labelledby="playHeading">
 <h2 id="playHeading">2. 音量と練習する範囲を選ぶ</h2>
 <p id="readyText">準備済みの音源はありません。</p>
 <div id="controls" hidden>
+<label>練習するパート<select id="targetPart"><option value="lead">主旋律</option><option value="upper">上ハモ</option><option value="lower">下ハモ</option></select></label>
 <div id="tracks"></div>
-<p class="muted">1つに混ざった音源の伴奏と歌声を別々に調整することはできません。</p>
+<p id="mixNote" class="muted">1つに混ざった音源の伴奏と歌声を別々に調整することはできません。</p>
+<div id="demoActions" hidden><button id="demoSolo">選んだ見本音だけにする</button><button id="demoBoth" class="secondary">2つの見本音にする</button><p class="muted">サンプルは主旋律・上ハモの見本音を独立に調整できます。下ハモの見本はありません。</p></div>
 <label>始める位置（秒）<input id="rangeStart" type="number" min="0" step=".001" inputmode="decimal"></label>
 <label>終わる位置（秒）<input id="rangeEnd" type="number" min="0" step=".001" inputmode="decimal"></label>
 <label><input id="loop" type="checkbox"> この範囲を繰り返す</label>
@@ -45,9 +50,9 @@
 </div>
 </section>
 <section id="referenceSection" aria-labelledby="referenceHeading" hidden>
-<h2 id="referenceHeading">3. 練習の見本を登録する（任意）</h2>
-<p class="muted">自分で用意した音の高さやフレーズを音源の時間に合わせて登録します。自動抽出や歌唱評価はまだできません。</p>
-<label>練習するパート<select id="targetPart"><option value="lead">主旋律</option><option value="upper">上ハモ</option><option value="lower">下ハモ</option></select></label>
+<h2 id="referenceHeading">3. 練習の見本を見る・登録する</h2>
+<p id="referenceNote" class="muted">自分で用意した音の高さやフレーズを音源の時間に合わせて登録します。自動抽出や歌唱評価はまだできません。</p>
+
 <svg id="pitchChart" viewBox="0 0 300 170" role="img" aria-label="登録したパート別の音程バー"></svg>
 <p id="partLegend" class="muted">青：主旋律／桃：上ハモ／緑：下ハモ。選んだパートは太い線です。重なる音は一覧で確認できます。</p>
 <p id="currentPhrase">再生すると登録したフレーズを表示します。</p>

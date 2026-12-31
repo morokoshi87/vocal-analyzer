@@ -13,7 +13,7 @@ function mp3Fixture(name,args){
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});res.end(fs.readFileSync(path.join(root,p.slice(1))))}
@@ -50,6 +50,7 @@ function wav(name,seconds,hz){
   const $=id=>page.locator('#'+id),visible=async(id,expected)=>assert.equal(await $(id).isVisible(),expected);
   const events=()=>page.evaluate(()=>window.__audioEvents);
   assert.equal((await events()).contexts,0);await visible('controls',false);
+  await $('ownSource').locator('summary').click();
   await $('mixFile').setInputFiles(wav('fixture-mix.wav',.8,137));
   assert.equal((await events()).contexts,0);await visible('controls',false);
   await $('load').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('準備ができました'));
@@ -171,6 +172,29 @@ function wav(name,seconds,hz){
   assert.equal(await page.locator('#pitchChart [data-part]').count(),4);
   page.once('dialog',dialog=>dialog.accept());
   await $('clear').click();await visible('controls',false);assert.match(await $('readyText').textContent(),/ありません/);
+  const beforeDemo=(await events()).starts;
+  await $('loadDemo').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('サンプルの準備ができました'));
+  assert.equal((await events()).starts,beforeDemo);assert.equal(await $('ownSource').evaluate(el=>el.open),false);
+  assert.match(await $('tracks').textContent(),/上ハモの見本音/);assert.match(await $('tracks').textContent(),/主旋律の見本音/);
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),4);await visible('demoActions',true);
+  await $('targetPart').selectOption('upper');await $('demoSolo').click();
+  assert.equal(await page.locator('input[data-track-id="vocal"]').inputValue(),'0');
+  assert.equal(await page.locator('input[data-track-id="accompaniment"]').inputValue(),'100');
+  assert.equal((await events()).starts,beforeDemo);
+  await $('rangeStart').fill('1.1');await $('rangeEnd').fill('1.6');await $('loop').check();await $('play').click();
+  await page.waitForFunction(()=>document.querySelector('#currentTarget').textContent==='上ハモ：C4');
+  assert.match(await $('currentPhrase').textContent(),/音を伸ばす/);await $('stop').click();
+  await $('targetPart').selectOption('lower');await $('demoSolo').click();
+  assert.match(await $('playStatus').textContent(),/下ハモの見本音はありません/);
+  await $('demoBoth').click();assert.equal(await page.locator('input[data-track-id="vocal"]').inputValue(),'100');
+  // A refused demo replacement preserves the existing target and volume.
+  page.once('dialog',dialog=>dialog.dismiss());await $('loadDemo').click();
+  assert.equal(await $('targetPart').inputValue(),'lower');
+  await $('ownSource').locator('summary').click();await $('mixFile').setInputFiles(wav('after-demo.wav',.9,137));
+  page.once('dialog',dialog=>dialog.accept());await $('load').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('音源の準備ができました'));
+  await visible('demoActions',false);assert.equal(await page.locator('#pitchChart [data-part]').count(),0);
+  assert.equal(await $('targetPart').inputValue(),'lead');
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
