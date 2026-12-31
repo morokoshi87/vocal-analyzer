@@ -1,7 +1,8 @@
 // Explicit device-only take archive. Separate metadata/audio stores, one
 // atomic transaction per write. No automatic eviction and no network.
-import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1900-a';
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1900-a';
+import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1930-a';
+import {validateExpressionGoal} from './expression-goal.mjs?v=20261231-1930-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1930-a';
 const DB='vocal-analyzer-song-takes-v1',META='metadata',AUDIO='audio';
 export const TAKE_STORE_LIMIT=12;
 export const GUIDE_TAKE_SCHEMA='vocal-analyzer-song-guide-take-v1';
@@ -19,7 +20,7 @@ export function validateTakeMetadata(m){
  const ref=readReferenceBackup(new TextEncoder().encode(m.reference).buffer);
  if(ref.offsetMs!==m.offsetMs||ref.selectedPart!==m.part||m.endMs>ref.durationMs)throw TypeError('録音時の見本を確認できません。');
  return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,part:m.part,offsetMs:m.offsetMs,
-  startMs:m.startMs,endMs:m.endMs,sampleRate:m.sampleRate,frames:m.frames,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{})};
+  startMs:m.startMs,endMs:m.endMs,sampleRate:m.sampleRate,frames:m.frames,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{}),...(Object.hasOwn(m,'goal')?{goal:validateExpressionGoal(m.goal)}:{})};
 }
 // Approximate-clock recordings deliberately use a separate schema. The
 // nominal guide interval and actual decoded sample count are not equated.
@@ -44,7 +45,7 @@ export function validateGuideMetadata(m){
  if(new Set(playbackVolumes.map(t=>t.id)).size!==playbackVolumes.length||playbackVolumes.length>1&&playbackVolumes.some(t=>t.id==='mix'))throw TypeError('録音時の音源を確認できません。');
  return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,part:m.part,offsetMs:m.offsetMs,startMs:m.startMs,endMs:m.endMs,
   sampleRate:m.sampleRate,frames:m.frames,channelCount:m.channelCount,blobBytes:m.blobBytes,referenceLeadMs:m.referenceLeadMs,
-  playbackVolumes,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{})};
+  playbackVolumes,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{}),...(Object.hasOwn(m,'goal')?{goal:validateExpressionGoal(m.goal)}:{})};
 }
 function validateArchiveMetadata(m){return m?.schema===GUIDE_TAKE_SCHEMA?validateGuideMetadata(m):validateTakeMetadata(m)}
 function audioBytes(m){return m.frames*4*(m.channelCount??1)+(m.blobBytes??0)}

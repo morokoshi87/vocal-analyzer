@@ -11,7 +11,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -627,13 +627,16 @@ function wav(name,seconds,hz){
   await $('recordSong').click();await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.includes('マイク準備完了'));
   assert.equal((await events()).starts,guideStarts);await $('cancelRecord').click();await noLease();
   assert.equal(await $('takeStatus').textContent(),strictTakeStatus);await page.evaluate(async()=>window.__songInputContext.close());
-  await $('manualRecordStart').uncheck();guideStarts=(await events()).starts;await $('recordSong').click();
+  await $('manualRecordStart').uncheck();
+  if(!await $('expressionGoalPanel').evaluate(e=>e.open))await $('expressionGoalPanel').locator(':scope > summary').click();
+  await $('expressionGoalDraft').fill('数学用の表現目標');guideStarts=(await events()).starts;await $('recordSong').click();
   await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.startsWith('録音中'));
   assert.match(await $('recordStatus').textContent(),/目安/);await page.waitForFunction(expected=>window.__audioEvents.starts===expected,guideStarts+2);
   await page.waitForFunction(()=>{const t=document.querySelector('#recordStatus').textContent;return t.includes('録音が終わりました')||t.includes('前の録音は残っています')});
   assert.match(await $('recordStatus').textContent(),/録音が終わりました/);await noLease();
   assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
-  assert.match(await $('takeStatus').textContent(),/開始前の余白/);assert.equal(await $('archiveCurrent').isDisabled(),false);
+  assert.match(await $('takeStatus').textContent(),/開始前の余白/);assert.match(await $('takeExpressionGoal').textContent(),/数学用の表現目標/);
+  await $('expressionGoalDraft').fill('次の別目標');assert.match(await $('takeExpressionGoal').textContent(),/数学用の表現目標/);assert.equal(await $('archiveCurrent').isDisabled(),false);
   assert.equal(await $('archivePrevious').isDisabled(),false);assert.equal(await $('compareTake').isDisabled(),true);
   assert.equal(await $('traceOffsetPanel').isVisible(),false);
   assert.ok(await page.locator('#pitchChart [data-input-hz]').count()>0);
@@ -689,7 +692,7 @@ function wav(name,seconds,hz){
   await guideDest.locator('#takeBackupFile').setInputFiles(guideInput);await guideDest.locator('#restoreTakeBackup').click();
   await guideDest.waitForFunction(()=>document.querySelector('#takeBackupStatus').textContent.includes('読み込みました')&&document.querySelectorAll('[data-archive-id]').length===1);
   const movedGuide=guideDest.locator('[data-archive-id]').filter({hasText:'試用同時再生'});
-  assert.equal(await movedGuide.getAttribute('data-favorite'),'true');
+  assert.equal(await movedGuide.getAttribute('data-favorite'),'true');assert.match(await movedGuide.locator('[data-archive-goal]').textContent(),/数学用の表現目標/);
   const movedBlob=guideDest.waitForEvent('download');await movedGuide.locator('[data-archive-action="download"]').click();
   assert.deepEqual(fs.readFileSync(await (await movedBlob).path()),rawBytes);
   const movedBackup=guideDest.waitForEvent('download');await movedGuide.locator('[data-archive-action="backup"]').click();
@@ -787,10 +790,45 @@ function wav(name,seconds,hz){
   assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
   assert.equal((await events()).starts,beforeCandidateStarts);assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeCandidateMics);
   assert.equal(await $('voiceCandidateChannel').locator('option[value="1"]').evaluate(e=>e.disabled),true);assert.equal(await $('voiceCandidateChannel').inputValue(),'0');
+  // A personal intention is captured at the explicit recording click,
+  // not inferred from the audio. Repeating the same intention retains the
+  // version, editing creates a different one without changing past takes.
+  await $('rangeStart').fill('0.1');await $('rangeEnd').fill('0.8');
+  if(!await $('expressionGoalPanel').evaluate(e=>e.open))await $('expressionGoalPanel').locator(':scope > summary').click();
+  async function intentTake(){
+   await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close()});
+   await $('recordSong').click();await page.waitForFunction(()=>/録音が終わりました|前の録音は残っています/.test(document.querySelector('#recordStatus').textContent));
+   assert.match(await $('recordStatus').textContent(),/録音が終わりました/);await noLease();
+  }
+  await $('expressionGoalDraft').fill('数学目標A');await intentTake();
+  assert.match(await $('takeExpressionGoal').textContent(),/数学目標A/);
+  await $('openSaveTake').click();await $('archiveLabel').fill('目標Aの録音');await $('archiveCurrent').click();
+  await page.waitForFunction(()=>document.querySelector('#archiveStatus').textContent.includes('練習履歴に保存'));
+  await intentTake();assert.equal(await $('compareTake').isDisabled(),false);
+  await $('expressionGoalDraft').fill('数学目標B');assert.match(await $('takeExpressionGoal').textContent(),/数学目標A/);
+  await intentTake();assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);
+  assert.match(await $('previousTakeStatus').textContent(),/数学目標A/);assert.equal(await $('compareTake').isDisabled(),true);
+  if(!await $('saveTakePanel').evaluate(e=>e.open))await $('openSaveTake').click();
+  await $('archiveLabel').fill('目標Bの録音');await $('archiveCurrent').click();
+  await page.waitForFunction(()=>document.querySelector('#archiveStatus').textContent.includes('練習履歴に保存'));
+  const goalEntries=await page.evaluate(async()=>{
+   const {createTakeStore}=await import('/song-practice/take-store.mjs');return (await createTakeStore().list()).filter(m=>m.label==='目標Aの録音'||m.label==='目標Bの録音');
+  });
+  assert.equal(goalEntries.length,2);assert.equal(goalEntries.find(m=>m.label==='目標Aの録音').goal.text,'数学目標A');assert.equal(goalEntries.find(m=>m.label==='目標Bの録音').goal.text,'数学目標B');assert.notEqual(goalEntries[0].goal.id,goalEntries[1].goal.id);
+  await $('rangeEnd').fill('0.9');assert.equal(await $('expressionGoalDraft').inputValue(),'');assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);
+  const beforeResumeIntentMics=await page.evaluate(()=>window.__songMicCalls);
+  await $('openArchive').click();const goalRow=page.locator('[data-archive-id]').filter({hasText:'目標Aの録音'});await goalRow.waitFor();
+  page.once('dialog',d=>d.accept());await goalRow.locator('[data-archive-action="resume"]').click();
+  await page.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('表現目標を復元しました'));
+  assert.equal(await $('expressionGoalDraft').inputValue(),'数学目標A');assert.equal(await $('rangeEnd').inputValue(),'0.8');
+  assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);assert.equal(await $('listenTake').isDisabled(),false);
+  assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeResumeIntentMics);
+
+  await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close()});
   const baseTabEvent=context.waitForEvent('page');await $('openBasicPractice').click();const baseTab=await baseTabEvent;
   await baseTab.waitForLoadState('domcontentloaded');await baseTab.locator('#quickPractice').waitFor();
   assert.equal(new URL(baseTab.url()).pathname,'/index.html');assert.equal(await baseTab.evaluate(()=>window.opener),null);
-  assert.equal(await page.locator('#pitchChart [data-part]').count(),2);await baseTab.close();
+  assert.equal(await $('manualRows').locator('li').count(),2);await baseTab.close();
   const stale=await context.newPage(),staleErrors=[];
   stale.on('pageerror',e=>staleErrors.push(e.message));
   await stale.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
