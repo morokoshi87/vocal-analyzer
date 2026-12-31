@@ -939,9 +939,18 @@ function wav(name,seconds,hz){
   assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeResumeIntentMics);
 
   await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close()});
-  const baseTabEvent=context.waitForEvent('page');await $('openBasicPractice').click();const baseTab=await baseTabEvent;
+  await context.addInitScript(()=>{
+   window.__entryMicCalls=0;window.__entryAudioCalls=0;
+   const gum=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:(...args)=>{window.__entryMicCalls++;return gum(...args)}});
+   const Native=window.AudioContext;window.AudioContext=class extends Native{constructor(...args){super(...args);window.__entryAudioCalls++}};
+  });
+  await page.locator('#finishTakePanel .basicPracticeBridge summary').click();
+  const baseTabEvent=context.waitForEvent('page');await page.locator('#finishTakePanel [data-basic-mode="interval"]').click();const baseTab=await baseTabEvent;
   await baseTab.waitForLoadState('domcontentloaded');await baseTab.locator('#quickPractice').waitFor();
   assert.equal(new URL(baseTab.url()).pathname,'/index.html');assert.equal(await baseTab.evaluate(()=>window.opener),null);
+  assert.equal(await baseTab.locator('#quickMode').inputValue(),'interval');assert.equal(await baseTab.locator('#quickPairPane').isVisible(),true);
+  assert.equal(await baseTab.evaluate(()=>window.__entryMicCalls),0);assert.equal(await baseTab.evaluate(()=>window.__entryAudioCalls),0);
   assert.equal(await $('manualRows').locator('li').count(),2);await baseTab.close();
   // The longer MP3 file is heard locally using the media element. It
   // remains separate from current recording and registered reference.
@@ -1050,6 +1059,13 @@ function wav(name,seconds,hz){
   assert.equal(await $('takeStatus').textContent(),priorStrict);assert.equal(await $('listenTake').isDisabled(),false);
   const guideResultText=await $('nativeGuideResultInfo').textContent();assert.match(guideResultText,/61.00〜63.00秒/);
   assert.match(await $('nativeGuideResultGoal').textContent(),/表現目標A/);
+  await page.locator('#nativeGuideResult .basicPracticeBridge summary').click();
+  const nativeBaseEvent=context.waitForEvent('page');await page.locator('#nativeGuideResult [data-basic-mode="periodic"]').click();const nativeBase=await nativeBaseEvent;
+  await nativeBase.waitForLoadState('domcontentloaded');assert.equal(await nativeBase.locator('#quickMode').inputValue(),'periodic');
+  assert.equal(await nativeBase.locator('#quickPeriodicPane').isVisible(),true);
+  assert.equal(await nativeBase.evaluate(()=>window.opener),null);assert.equal(await nativeBase.evaluate(()=>window.__entryMicCalls),0);
+  assert.equal(await nativeBase.evaluate(()=>window.__entryAudioCalls),0);
+  await nativeBase.close();assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
   assert.ok(await page.evaluate(()=>!!(document.querySelector('#archiveNativeGuide').compareDocumentPosition(document.querySelector('#nativeRecordedPitchPanel'))&Node.DOCUMENT_POSITION_FOLLOWING)));
   await $('nextNativePractice').click();assert.equal(await page.evaluate(()=>document.activeElement.id),'importHeading');
   assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
