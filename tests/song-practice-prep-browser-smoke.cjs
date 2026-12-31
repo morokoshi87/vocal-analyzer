@@ -693,7 +693,7 @@ function wav(name,seconds,hz){
   const guideDestContext=await browser.newContext({viewport:{width:320,height:720}}),guideDest=await guideDestContext.newPage(),guideDestErrors=[];
   guideDest.on('pageerror',e=>guideDestErrors.push(e.message));
   await guideDest.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
-  await guideDest.addInitScript(()=>{window.__micCalls=0;Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:()=>{window.__micCalls++;return Promise.reject(Error('unexpected microphone'))}})});
+  await guideDest.addInitScript(()=>{window.__micCalls=0;Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:()=>{window.__micCalls++;return Promise.reject(Error('unexpected microphone'))}})});
   await guideDest.goto(origin+'/song-practice/prep.html');await guideDest.locator('#takeBackupPanel summary').click();
   const guideInput={name:'guide.vatake',mimeType:'application/octet-stream',buffer:guidePortable};
   await guideDest.locator('#takeBackupFile').setInputFiles(guideInput);await guideDest.locator('#restoreTakeBackup').click();
@@ -747,7 +747,49 @@ function wav(name,seconds,hz){
   assert.equal(await movedGuide.locator('[data-archive-reflection]').count(),0);assert.match(await movedGuide.locator('[data-archive-goal]').textContent(),/数学用の表現目標/);
   assert.match(await guideRow.locator('[data-archive-reflection]').textContent(),/数学の次の試行/);
   assert.equal(await guideDest.evaluate(()=>window.__micCalls),0);
+  // Transfer -> same sample/range/goal resume -> independent new strict
+  // take -> alternate audible playback with the saved approximate take.
+  // Nothing is imported into the precise previous-take graph.
+  await movedGuide.locator('[data-archive-action="compare"]').click();
+  assert.match(await guideDest.locator('#archiveCompareSelection').textContent(),/試用同時再生/);
+  await guideDest.locator('#clearArchiveCompareSelection').click();
+  assert.equal(await guideDest.locator('#archiveCompareSelection').isVisible(),false);
+  await guideDest.locator('#loadDemo').click();await guideDest.waitForFunction(()=>document.querySelector('#status').textContent.includes('サンプルの準備ができました'));
+  guideDest.once('dialog',d=>d.accept());await movedGuide.locator('[data-archive-action="resume"]').click();
+  await guideDest.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('聴き比べ用に選びました'));
+  assert.equal(await guideDest.locator('#expressionGoalDraft').inputValue(),'数学用の表現目標');
+  assert.match(await guideDest.locator('#archiveCompareName').textContent(),/試用同時再生/);
+  assert.equal(await guideDest.locator('#captureGuide').isChecked(),false);
+  assert.equal(await guideDest.evaluate(()=>window.__micCalls),0);
+  await guideDest.locator('#listenArchiveCompare').click();await guideDest.waitForFunction(()=>document.querySelector('#archiveCompareStatus').textContent.includes('再生中'));
+  await guideDest.locator('#stopArchiveCompare').click();assert.match(await guideDest.locator('#archiveCompareStatus').textContent(),/止めました/);
+  await guideDest.bringToFront();
+  await guideDest.evaluate(()=>{
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
+    window.__micCalls++;const ac=new AudioContext(),osc=ac.createOscillator(),gain=ac.createGain(),dest=ac.createMediaStreamDestination();
+    osc.frequency.value=220;gain.gain.value=.12;osc.connect(gain);gain.connect(dest);osc.start();await ac.resume();window.__archiveCompareInput=ac;return dest.stream;
+   }});
+  });
+  await guideDest.locator('#recordSong').click();
+  await guideDest.waitForFunction(()=>/録音が終わりました|前の録音は残っています/.test(document.querySelector('#recordStatus').textContent));
+  assert.match(await guideDest.locator('#recordStatus').textContent(),/録音が終わりました/);
+  assert.equal(await guideDest.evaluate(()=>window.__micCalls),1);
+  assert.match(await guideDest.locator('#takeExpressionGoal').textContent(),/数学用の表現目標/);
+  assert.equal(await guideDest.locator('#compareTake').isDisabled(),true);assert.equal(await guideDest.locator('#pitchChart [data-previous-hz]').count(),0);
+  await guideDest.locator('#listenArchiveCompare').click();await guideDest.waitForFunction(()=>document.querySelector('#archiveCompareStatus').textContent.includes('再生中'));
+  await guideDest.locator('#listenTake').click();await guideDest.waitForFunction(()=>document.querySelector('#takeStatus').textContent.includes('今回の録音を再生中'));
+  assert.match(await guideDest.locator('#archiveCompareStatus').textContent(),/止めました/);
+  await guideDest.locator('#stopTake').click();
+  await guideDest.locator('#listenArchiveCompare').click();await guideDest.waitForFunction(()=>document.querySelector('#archiveCompareStatus').textContent.includes('再生中'));
+  await guideDest.locator('#clearArchiveCompare').click();assert.equal(await guideDest.locator('#archiveComparePanel').isVisible(),false);
+  assert.equal(await guideDest.locator('#listenTake').isDisabled(),false);
+  await movedGuide.locator('[data-archive-action="compare"]').click();assert.equal(await guideDest.locator('#archiveComparePanel').isVisible(),true);
+  guideDest.once('dialog',d=>d.accept());await movedGuide.locator('[data-archive-action="remove"]').click();
+  await guideDest.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===0);
+  assert.equal(await guideDest.locator('#archiveComparePanel').isVisible(),false);assert.equal(await guideDest.locator('#listenTake').isDisabled(),false);
+  await guideDest.evaluate(async()=>window.__archiveCompareInput.close());
   assert.deepEqual(guideDestErrors,[]);await guideDestContext.close();
+  await page.bringToFront();
   assert.deepEqual(guideReviewErrors,[]);await guideReview.close();
   // Keep a long WAV only as a test file. Read/prepare a one-second
   // region, use its local timeline and preserve its original offset.
