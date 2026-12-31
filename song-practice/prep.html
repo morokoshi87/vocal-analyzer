@@ -67,7 +67,9 @@
 <section id="captureControls" aria-label="録音練習">
 <h3>声を録音して音程を見る</h3>
 <p class="muted">上で選んだ範囲（15秒以内）を録音します。見本音・伴奏はこのアプリでは鳴らしません。別プレイヤーで聴く場合はイヤホンを使い、開始位置を手動で合わせてください。録音の遅延や音源混入は未確認です。</p>
-<button id="recordSong">録音する</button><button id="cancelRecord" class="secondary" disabled>録音を中止</button>
+<label><input id="manualRecordStart" type="checkbox"> 曲に合わせて録音開始を自分で決める</label>
+<button id="recordSong">録音する</button><button id="confirmRecord" hidden disabled>曲に合わせて録音開始</button><button id="cancelRecord" class="secondary" disabled>録音を中止</button>
+<p id="recordCountdown" hidden aria-live="off" style="font-size:1.3rem;font-weight:bold;color:#fef08a"></p>
 <p id="recordStatus" role="status" aria-live="polite">録音ボタンでマイクを使用します。</p>
 <p id="livePitchText">入力音程：—</p>
 <p class="muted">黄点：入力の推定音程（時刻は参考）。曲との一致・歌唱力を判定しません。</p>

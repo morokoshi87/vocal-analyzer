@@ -31,6 +31,7 @@ function ensureContext(){
   onState(status,message){
    if(closing)return;
    $('recordStatus').textContent=message;
+   if(status!=='armed'){$('recordCountdown').hidden=true;$('recordCountdown').textContent=''}
    if(status==='armed'){
     $('compareTake').checked=false;reference.setTrace(pendingTake.range);$('livePitchText').textContent='入力音程：—';
    }
@@ -44,6 +45,7 @@ function ensureContext(){
    if(status==='complete'){pendingTake=null;reference.position(null);$('livePitchText').textContent='入力音程：録音終了';$('position').textContent='録音終了'}
    controls();
   },
+  onCountdown(seconds){if(!closing){$('recordCountdown').hidden=seconds===null;$('recordCountdown').textContent=seconds===null?'':'開始まで '+seconds.toFixed(1)+'秒';}},
   onPosition(ms){if(!closing){reference.position(ms);$('position').textContent=externalOffsetMs===null?'録音位置：'+(ms/1000).toFixed(2)+'秒':'曲の参考位置：'+((externalOffsetMs+ms)/1000).toFixed(2)+'秒'}},
   onPitch(p){
    if(closing)return;
@@ -97,6 +99,8 @@ function controls(){
  $('clear').disabled=blocked||!has;
  $('recordSong').disabled=blocked||!has||starting;
  $('cancelRecord').disabled=!recording;
+ $('manualRecordStart').disabled=blocked;
+ $('confirmRecord').hidden=!recorder?.ready;$('confirmRecord').disabled=!recorder?.ready;
  $('listenTake').disabled=blocked||starting||!take;
  $('stopTake').disabled=!reviewing;
  for(const id of ['rangeStart','rangeEnd','loop'])$(id).disabled=blocked;
@@ -114,7 +118,7 @@ function stopPlayback(message='再生を止めました。',retainLease=false){
  $('position').textContent='停止中';reference.position(null);$('playStatus').textContent=message;controls();
 }
 function clearTake(){
- take=null;previousTake=null;pendingTake=null;$('compareTake').checked=false;$('takeStatus').textContent='';$('recordStatus').textContent='録音ボタンでマイクを使用します。';$('livePitchText').textContent='入力音程：—';
+ take=null;previousTake=null;pendingTake=null;$('compareTake').checked=false;$('manualRecordStart').checked=false;$('recordCountdown').hidden=true;$('takeStatus').textContent='';$('recordStatus').textContent='録音ボタンでマイクを使用します。';$('livePitchText').textContent='入力音程：—';
 }
 function renderLoaded(demo=false){
  externalOffsetMs=null;preparedDurationMs=0;clearTake();$('externalNotice').hidden=true;
@@ -244,11 +248,12 @@ $('recordSong').onclick=()=>{
  if(assets?.busy||recorder?.busy||closing||!preparedDurationMs)return;
  let selected;
  try{selected=range();if(selected.clipEndMs-selected.clipStartMs>15000)throw Error('録音する範囲は15秒以内にしてください。')}catch(e){$('recordStatus').textContent=e.message;return}
- stopPlayback('');
+ const held=playLease;stopPlayback('',!!held);if(held)playLease=null;
  pendingTake={range:selected,timeline:reference.timeline,previousRange:reference.scope,previousPoints:reference.trace};
- recorder.start({...selected,partId:reference.selected});
+ recorder.start({...selected,partId:reference.selected,manualStart:$('manualRecordStart').checked},held);
 };
 $('cancelRecord').onclick=()=>recorder?.cancel();
+$('confirmRecord').onclick=()=>recorder?.confirmStart();
 async function listenRecorded(which){
  const chosen=which==='previous'?previousTake:take;
  if(assets?.busy||recorder?.busy||starting||!chosen||closing)return;

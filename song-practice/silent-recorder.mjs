@@ -8,7 +8,7 @@ const bounded=(promise,ms,message)=>{
 };
 export function createSilentRecorder({
  context,locks,getStream=()=>navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}}),
- onState=()=>{},onPosition=()=>{},onPitch=()=>{},onResult=()=>{}
+ onState=()=>{},onPosition=()=>{},onCountdown=()=>{},onPitch=()=>{},onResult=()=>{}
 }){
  let job=null,modulePromise=null;
  function cleanup(j){
@@ -29,13 +29,13 @@ export function createSilentRecorder({
  }
  function fail(j,message){settle(j,'error',message+' 前の録音は残っています。')}
  function listen(j,target,name,fn){target.addEventListener(name,fn);j.listeners.push([target,name,fn])}
- async function start({clipStartMs,clipEndMs,partId}){
-  if(job)return false;
-  try{createCaptureWindow({sampleRate:context.sampleRate,contextStartFrame:0,clipStartMs,clipEndMs})}catch{onState('error','録音する範囲は15秒以内にしてください。');return false}
+ async function start({clipStartMs,clipEndMs,partId,manualStart=false},heldLease=null){
+  if(job){heldLease?.release?.();return false}
+  try{createCaptureWindow({sampleRate:context.sampleRate,contextStartFrame:0,clipStartMs,clipEndMs})}catch{heldLease?.release?.();onState('error','録音する範囲は15秒以内にしてください。');return false}
   const j={listeners:[],lease:null,stream:null,node:null,source:null,raf:0,timer:null,started:false,lastPitchFrames:0};
   job=j;onState('preparing','マイクを準備しています。許可が必要な場合は画面を確認してください。');
   try{
-   const lease=await acquireAudioLease(locks);
+   const lease=heldLease??await acquireAudioLease(locks);
    if(job!==j){lease.release?.();return false}
    if(lease.status!=='acquired'){fail(j,lease.status==='busy'?'別のタブで録音・再生中です。そちらを止めてください。':'このブラウザでは録音の重複防止に対応していません。');return false}
    j.lease=lease;
@@ -52,10 +52,26 @@ export function createSilentRecorder({
    for(const t of tracks)for(const event of ['ended','mute'])listen(j,t,event,()=>fail(j,'マイク入力が中断されました。'));
    listen(j,context,'statechange',()=>{if(context.state!=='running')fail(j,'音声処理が中断されました。')});
    if(context.state!=='running')throw Error('音声処理を開始できませんでした。');
-   const startFrame=Math.ceil(context.currentTime*context.sampleRate)+Math.ceil(.5*context.sampleRate);
+   j.begin=()=>beginCapture(j,{clipStartMs,clipEndMs,partId,manualStart});
+   if(manualStart){
+    // Permission is ready, but the audio graph is not connected and no
+    // samples are collected until the owner explicitly starts.
+    j.timer=setTimeout(()=>cancel('開始操作がなかったためマイクを解放しました。前の録音は残っています。'),30000);
+    onState('prepared','マイク準備完了。30秒以内に「曲に合わせて録音開始」を押してください。');
+    return true;
+   }
+   return j.begin();
+  }catch(e){if(job===j)fail(j,e?.name==='NotAllowedError'?'マイクの許可が得られませんでした。':'録音を開始できませんでした。');return false}
+ }
+ function beginCapture(j,{clipStartMs,clipEndMs,partId,manualStart}){
+   if(job!==j)return false;
+   clearTimeout(j.timer);j.begin=null;
+   if(context.state!=='running'||j.stream.getAudioTracks().some(t=>t.readyState!=='live'||!t.enabled||t.muted))throw Error('マイクが使用できません。');
+   const leadSeconds=manualStart?1:.5;
+   const startFrame=Math.ceil(context.currentTime*context.sampleRate)+Math.ceil(leadSeconds*context.sampleRate);
    const plan=createCaptureWindow({sampleRate:context.sampleRate,contextStartFrame:startFrame,clipStartMs,clipEndMs}),collector=createCaptureCollector(plan);
    const node=new AudioWorkletNode(context,'vocal-analyzer-capture-window-v1',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit',processorOptions:plan});
-   j.node=node;j.source=context.createMediaStreamSource(stream);
+   j.node=node;j.source=context.createMediaStreamSource(j.stream);
    node.onprocessorerror=()=>fail(j,'録音処理が中断されました。');
    node.port.onmessage=e=>{
     if(job!==j)return;
@@ -84,18 +100,22 @@ export function createSilentRecorder({
     }catch{fail(j,'録音データの処理に失敗しました。')}
    };
    j.source.connect(node);node.connect(context.destination);
-   j.timer=setTimeout(()=>fail(j,'録音の終了を確認できませんでした。'),(clipEndMs-clipStartMs)+3000);
+   j.timer=setTimeout(()=>fail(j,'録音の終了を確認できませんでした。'),(clipEndMs-clipStartMs)+4000);
    function tick(){
     if(job!==j)return;
     const now=Math.floor(context.currentTime*context.sampleRate);
-    if(now>=plan.contextStartFrame&&!j.started){j.started=true;onState('recording','録音中（見本音は鳴らしません）。')}
+    if(now>=plan.contextStartFrame&&!j.started){j.started=true;onCountdown(null);onState('recording','録音中（見本音は鳴らしません）。')}
+    if(!j.started)onCountdown(Math.max(0,(plan.contextStartFrame-now)/plan.sampleRate));
     const ms=captureSongTime(plan,now);
     onPosition(ms===null?(j.started?clipEndMs:clipStartMs):ms);
     j.raf=requestAnimationFrame(tick);
    }
    onState('armed','まもなく録音を始めます。見本音は鳴りません。');
    tick();return true;
-  }catch(e){if(job===j)fail(j,e?.name==='NotAllowedError'?'マイクの許可が得られませんでした。':'録音を開始できませんでした。');return false}
  }
- return Object.freeze({start,cancel,get busy(){return !!job}});
+ function confirmStart(){
+  const j=job;if(!j?.begin)return false;
+  try{return j.begin()}catch{fail(j,'録音を開始できませんでした。');return false}
+ }
+ return Object.freeze({start,cancel,confirmStart,get ready(){return typeof job?.begin==='function'},get busy(){return !!job}});
 }

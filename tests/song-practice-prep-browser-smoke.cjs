@@ -308,6 +308,27 @@ function wav(name,seconds,hz){
   assert.equal(await $('compareTake').isDisabled(),true);assert.equal(await page.locator('#pitchChart [data-previous-hz]').count(),0);
   assert.equal(await $('listenPrevious').isDisabled(),false);
   await page.evaluate(async()=>window.__songInputContext.close());
+  // Explicit second-stage start: permission becomes ready without
+  // collecting audio, can cancel, and a direct playback -> capture
+  // switch hands off the same lock without racing asynchronous release.
+  await $('manualRecordStart').check();await $('recordSong').click();
+  await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.includes('マイク準備完了'));
+  await visible('confirmRecord',true);assert.equal(await $('confirmRecord').isDisabled(),false);
+  assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'live');
+  assert.equal(await page.evaluate(async()=>navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l)),false);
+  await page.waitForTimeout(350);assert.match(await $('recordStatus').textContent(),/マイク準備完了/);
+  await $('cancelRecord').click();await noLease();await visible('confirmRecord',false);
+  assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
+  assert.equal(await $('listenPrevious').isDisabled(),false);
+  await page.evaluate(async()=>window.__songInputContext.close());
+  await $('listenPrevious').click();await page.waitForFunction(()=>document.querySelector('#takeStatus').textContent.includes('前回の録音を再生中'));
+  await $('recordSong').click();await page.waitForFunction(()=>/マイク準備完了|録音を開始できません|別のタブ/.test(document.querySelector('#recordStatus').textContent));
+  assert.match(await $('recordStatus').textContent(),/マイク準備完了/);
+  await $('confirmRecord').click();await page.waitForFunction(()=>!document.querySelector('#recordCountdown').hidden);
+  await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.startsWith('録音中'));
+  await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.includes('録音が終わりました'));
+  assert.equal(await $('listenTake').isDisabled(),false);await noLease();
+  await page.evaluate(async()=>window.__songInputContext.close());
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
