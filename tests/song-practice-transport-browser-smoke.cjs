@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {chromium}=require('playwright-core');
 const root=path.resolve(__dirname,'..');
-const modules=new Set(['/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs']);
+const modules=new Set(['/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(p==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>Song transport math fixture</title>')}
@@ -101,11 +101,47 @@ const server=http.createServer((req,res)=>{
    const audio=await ac.startRendering(),playLeft=audio.getChannelData(0),playRight=audio.getChannelData(1);
    if(Math.abs(playLeft[Math.round(.15*sr)]-.125)>1e-5||playRight.some(x=>x!==0)||playLeft.slice(Math.round(.26*sr)).some(x=>x!==0))throw Error('Imported audio transport/mute/stop failed');
    if(!assets.clear()||assets.current.tracks.length)throw Error('Asset clear failed');
-   return {cases,seekAt,stopAt,newStart,imported:{rate:sr,durationMs:pair.snapshot.durationMs,firstMs:pair.snapshot.tracks[0].durationMs,failedPreserved:failed}};
+   // Native AudioWorklet with exact sample-frame windows and silent output.
+   // Mathematical single tones only, no microphone or protected material.
+   const {createCaptureWindow,createCaptureCollector,captureSongTime}=await import('/song-practice/capture-window.mjs');
+   const {estimateLivePitch}=await import('/song-practice/live-pitch.mjs');
+   const captured=[];
+   for(const sampleRate of [44100,48000]){
+    const n=sampleRate,ctx=new OfflineAudioContext(1,n,sampleRate);
+    await ctx.audioWorklet.addModule('/song-practice/capture-window-worklet.mjs');
+    const plan=createCaptureWindow({sampleRate,contextStartFrame:173,clipStartMs:200,clipEndMs:850}),collector=createCaptureCollector(plan);
+    const node=new AudioWorkletNode(ctx,'vocal-analyzer-capture-window-v1',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit',processorOptions:plan});
+    const data=new Promise((resolve,reject)=>{
+     node.onprocessorerror=()=>reject(Error('capture processor error'));
+     node.port.onmessage=e=>{const m=e.data;
+      if(m.type==='samples'){if(!collector.push(m))reject(Error('capture discontinuity'))}
+      else if(m.type==='done'){const v=collector.finish(m.reason);if(!v)reject(Error('capture '+m.reason));else resolve(v)}
+     };
+    });
+    const buffer=ctx.createBuffer(1,n,sampleRate),inData=buffer.getChannelData(0);
+    for(let i=0;i<n;i++)inData[i]=.125*Math.sin(2*Math.PI*220*i/sampleRate);
+    const source=ctx.createBufferSource();source.buffer=buffer;source.connect(node);node.connect(ctx.destination);source.start(0);
+    const silent=await ctx.startRendering(),result=await Promise.race([data,new Promise((_,reject)=>setTimeout(()=>reject(Error('capture timeout')),2000))]);
+    if(silent.getChannelData(0).some(v=>v!==0))throw Error('capture leaked input to output');
+    if(result.pcm.length!==plan.frames||result.pcm.some((v,i)=>v!==inData[i+173]))throw Error('capture samples misaligned');
+    if(captureSongTime(plan,173)!==200||captureSongTime(plan,plan.endFrame)!==null)throw Error('capture timeline mismatch');
+    const measured=estimateLivePitch(result.pcm.slice(0,8192),sampleRate);
+    if(!measured||measured.q<.95||Math.abs(1200*Math.log2(measured.f/220))>10)throw Error('capture pitch mismatch');
+    captured.push({sampleRate,frames:result.pcm.length,firstFrame:173,hz:measured.f});
+   }
+   const missingCtx=new OfflineAudioContext(1,4800,48000);
+   await missingCtx.audioWorklet.addModule('/song-practice/capture-window-worklet.mjs');
+   const missingPlan=createCaptureWindow({sampleRate:48000,contextStartFrame:173,clipStartMs:0,clipEndMs:50});
+   const missingNode=new AudioWorkletNode(missingCtx,'vocal-analyzer-capture-window-v1',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],processorOptions:missingPlan});
+   const missingData=new Promise(resolve=>{missingNode.port.onmessage=e=>{if(e.data?.type==='done')resolve(e.data.reason)}});
+   missingNode.connect(missingCtx.destination);const missingOut=await missingCtx.startRendering();
+   const missingReason=await Promise.race([missingData,new Promise((_,reject)=>setTimeout(()=>reject(Error('missing input timeout')),2000))]);
+   if(missingReason!=='input-missing'||missingOut.getChannelData(0).some(v=>v!==0))throw Error('missing input must not produce an accepted recording');
+   return {cases,seekAt,stopAt,newStart,captured,missingReason,imported:{rate:sr,durationMs:pair.snapshot.durationMs,firstMs:pair.snapshot.tracks[0].durationMs,failedPreserved:failed}};
   });
   assert.equal(report.cases.length,18);
   assert.ok(report.cases.every(x=>x.checked>250));assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
-  console.log('PASS native song transport '+JSON.stringify({cases:report.cases.length,samplesChecked:report.cases.reduce((s,x)=>s+x.checked,0),maxError:Math.max(...report.cases.map(x=>x.maxError)),seekAt:report.seekAt,stopAt:report.stopAt,newStart:report.newStart,imported:report.imported}));
+  console.log('PASS native song transport '+JSON.stringify({cases:report.cases.length,samplesChecked:report.cases.reduce((s,x)=>s+x.checked,0),maxError:Math.max(...report.cases.map(x=>x.maxError)),seekAt:report.seekAt,stopAt:report.stopAt,newStart:report.newStart,imported:report.imported,captured:report.captured,missingReason:report.missingReason}));
   await context.close();
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve))}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -97,5 +97,35 @@ const assert=require('node:assert/strict');
   }
  }
  demo.select('lower');assert.equal(demo.at(1500).target.status,'unknown');
+ const {createCaptureWindow,captureSongTime,createCaptureCollector}=await import('../song-practice/capture-window.mjs');
+ let tested=0;
+ for(const sampleRate of [8000,16000,44100,48000,96000])for(const clipStartMs of [0,123,12800])for(const duration of [1,321,15000]){
+  const plan=createCaptureWindow({sampleRate,contextStartFrame:173,clipStartMs,clipEndMs:clipStartMs+duration});
+  assert.equal(captureSongTime(plan,172),null);assert.equal(captureSongTime(plan,173),clipStartMs);
+  assert.equal(captureSongTime(plan,plan.endFrame),null);
+  const c=createCaptureCollector(plan);
+  let i=0;while(i<plan.frames){const n=Math.min(2048,plan.frames-i);assert(c.push({frame:173+i,samples:new Float32Array(n).fill(.125)}));i+=n}
+  const result=c.finish();assert.equal(result.pcm.length,plan.frames);assert(result.pcm.every(v=>v===.125));assert.equal(c.finish(),null);tested++;
+ }
+ const plan=createCaptureWindow({sampleRate:48000,contextStartFrame:33,clipStartMs:100,clipEndMs:200});
+ for(const bad of [{frame:32,samples:new Float32Array(1)},{frame:34,samples:new Float32Array(1)},{frame:33,samples:new Float32Array(2049)},{frame:33,samples:new Float32Array([NaN])}]){
+  const c=createCaptureCollector(plan);assert(!c.push(bad));assert.equal(c.finish(),null);assert(c.fault);
+ }
+ const incomplete=createCaptureCollector(plan);assert(incomplete.push({frame:33,samples:new Float32Array(50)}));assert.equal(incomplete.finish(),null);assert.equal(incomplete.fault,'incomplete-capture');
+ assert.throws(()=>createCaptureWindow({sampleRate:48000,contextStartFrame:33,clipStartMs:0,clipEndMs:15001}));
+ // Raw YIN math shared by source parity, before the basic app's tracking
+ // filter; no change to basic recording or stronger claims for song capture.
+ const fs=require('node:fs'),path=require('node:path'),html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8'),
+   start=html.indexOf('function yinWindow('),end=html.indexOf('\n',html.indexOf('\nfunction yin(',start)+1),
+   source=html.slice(start,end),mod=fs.readFileSync(path.join(__dirname,'../song-practice/live-pitch.mjs'),'utf8');
+ assert.equal(mod.slice(mod.indexOf('function yinWindow(')).trim(),source.replace('function yin(x,sr)','export function estimateLivePitch(x,sr,gate=.005)').replace("+$('sens').value",'gate').trim());
+ const {estimateLivePitch}=await import('../song-practice/live-pitch.mjs');
+ for(const rate of [44100,48000,96000])for(const f of [110,220,440]){
+  const pcm=new Float32Array(rate>64000?16384:8192);for(let i=0;i<pcm.length;i++)pcm[i]=.15*Math.sin(2*Math.PI*f*i/rate);
+  const legacy=new Function('$',source+';return yin;')(()=>({value:.005}));
+  const r=estimateLivePitch(pcm,rate);assert.deepEqual(r,legacy(pcm,rate));assert(r&&r.q>.95&&Math.abs(1200*Math.log2(r.f/f))<10);
+  assert.equal(estimateLivePitch(new Float32Array(pcm.length),rate),null);
+ }
+ assert.equal(tested,45);
  console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
 })().catch(e=>{console.error(e);process.exitCode=1});
