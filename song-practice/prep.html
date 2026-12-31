@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20261231-1610-a">
+<html lang="ja" data-preview-schema="20261231-1625-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 <style>
 [hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20261231-1610-a"></script>
+<script type="module" src="prep.mjs?v=20261231-1625-a"></script>
 </head>
 <body>
 <header><h1>楽曲練習：音源準備</h1><p class="muted">試作版。見本音と歌唱中の入力音程を確認できます。録音を端末に保存できます。精密比較・採点はまだできません。</p></header>
@@ -66,7 +66,9 @@
 <p id="currentTarget" class="muted"></p>
 <section id="captureControls" aria-label="録音練習">
 <h3>声を録音して音程を見る</h3>
-<p class="muted">上で選んだ範囲（15秒以内）を録音します。見本音・伴奏はこのアプリでは鳴らしません。別プレイヤーで聴く場合はイヤホンを使い、開始位置を手動で合わせてください。録音の遅延や音源混入は未確認です。</p>
+<p class="muted">上で選んだ範囲（15秒以内）を録音します。通常は見本音・伴奏を鳴らさず録音します。別プレイヤーで聴く場合はイヤホンを使い、開始位置を手動で合わせてください。録音の遅延や音源混入は未確認です。</p>
+<div id="capturePlaybackPanel" hidden><label><input id="capturePlayback" type="checkbox"> 用意した音源を録音と同時に再生する（任意）</label>
+<p class="muted">上で設定した音量で再生します。イヤホンを使ってください。マイクに入った伴奏や見本音を自分の声と区別できないことがあります。歌唱評価は行いません。</p></div>
 <label><input id="manualRecordStart" type="checkbox"> 曲に合わせて録音開始を自分で決める</label>
 <button id="recordSong">録音する</button><button id="confirmRecord" hidden disabled>曲に合わせて録音開始</button><button id="cancelRecord" class="secondary" disabled>録音を中止</button>
 <p id="recordCountdown" hidden aria-live="off" style="font-size:1.3rem;font-weight:bold;color:#fef08a"></p>
