@@ -983,6 +983,22 @@ function wav(name,seconds,hz){
   assert.equal(await $('expressionGoalDraft').inputValue(),'数学目標A');assert.equal(await $('rangeEnd').inputValue(),'0.8');assert.match(await $('resumeReflectionNotice').textContent(),/次は数学条件Aを試す/);
   assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);assert.equal(await $('listenTake').isDisabled(),false);
   assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeResumeIntentMics);
+  assert.equal(await $('useResumedReflection').isVisible(),true);
+  page.once('dialog',d=>d.dismiss());await $('useResumedReflection').click();
+  assert.equal(await $('expressionGoalDraft').inputValue(),'数学目標A');
+  page.once('dialog',d=>d.accept());await $('useResumedReflection').click();
+  assert.equal(await $('expressionGoalDraft').inputValue(),'次は数学条件Aを試す');
+  assert.equal(await $('useResumedReflection').isVisible(),false);
+  assert.match(await goalRow.textContent(),/数学目標A/);
+  assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);
+  assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeResumeIntentMics);
+  // Restoring the previous conditions again does not retain a changed draft.
+  page.once('dialog',d=>d.accept());await goalRow.locator('[data-archive-action="resume"]').click();
+  await page.waitForFunction(()=>document.querySelector('#expressionGoalDraft').value==='数学目標A');
+  assert.equal(await $('useResumedReflection').isVisible(),true);
+  await $('rangeEnd').fill('0.7');assert.equal(await $('useResumedReflection').isVisible(),false);
+  page.once('dialog',d=>d.accept());await goalRow.locator('[data-archive-action="resume"]').click();
+  await page.waitForFunction(()=>document.querySelector('#expressionGoalDraft').value==='数学目標A');
 
   await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close()});
   await context.addInitScript(()=>{
@@ -1269,7 +1285,21 @@ function wav(name,seconds,hz){
   assert.equal(await nd('nativeMp3Start').inputValue(),'61');assert.equal(await nd('nativeMp3Length').inputValue(),'2');assert.equal(await nd('nativeGuideGoalDraft').inputValue(),'長いMP3の表現目標A');
   assert.equal(await nd('nativeRefDisplay').isVisible(),true);assert.equal(await nativeDest.locator('#nativeReferenceChart [data-native-reference-part]').count(),2);
   assert.match(await nd('nativeGuideGoalNotice').textContent(),/前回自分で書いた次に試すこと：次の試行C/);
+  assert.equal(await nd('useNativeResumedReflection').isVisible(),true);
+  nativeDest.once('dialog',d=>d.dismiss());await nd('useNativeResumedReflection').click();
+  assert.equal(await nd('nativeGuideGoalDraft').inputValue(),'長いMP3の表現目標A');
+  nativeDest.once('dialog',d=>d.accept());await nd('useNativeResumedReflection').click();
+  assert.equal(await nd('nativeGuideGoalDraft').inputValue(),'次の試行C');
+  assert.equal(await nd('useNativeResumedReflection').isVisible(),false);
+  assert.match(await restoredNativeRow.textContent(),/長いMP3の表現目標A/);
   assert.equal(await nativeDest.evaluate(()=>window.__nativeDestMic+window.__nativeDestPlay),0);
+  // A new resume puts the recorded goal back, changing the range clears the cue.
+  nativeDest.once('dialog',d=>d.accept());await restoredNativeRow.locator('[data-native-history-action="resume"]').click();
+  await nativeDest.waitForFunction(()=>document.querySelector('#nativeGuideGoalDraft').value==='長いMP3の表現目標A');
+  assert.equal(await nd('useNativeResumedReflection').isVisible(),true);
+  await nd('nativeMp3Start').fill('60');assert.equal(await nd('useNativeResumedReflection').isVisible(),false);
+  nativeDest.once('dialog',d=>d.accept());await restoredNativeRow.locator('[data-native-history-action="resume"]').click();
+  await nativeDest.waitForFunction(()=>document.querySelector('#nativeGuideGoalDraft').value==='長いMP3の表現目標A');
   await restoredNativeRow.locator('[data-native-history-action="reflection"]').click();await nd('nativeEditGood').fill('');await nd('nativeEditNext').fill('');await nd('nativeSaveReflection').click();
   await nativeDest.waitForFunction(()=>document.querySelector('#nativeGuideHistoryStatus').textContent.includes('振り返りを保存'));
   assert.doesNotMatch(await restoredNativeRow.textContent(),/次の試行C|別タブの感想/);

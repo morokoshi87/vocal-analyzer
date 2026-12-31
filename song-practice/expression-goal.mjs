@@ -20,3 +20,9 @@ export function nextExpressionGoal(text,prior,makeIdentity){
  if(prior&&prior.text===text)return validateExpressionGoal(prior);
  const identity=makeIdentity();return validateExpressionGoal({id:identity.id,text,createdAt:identity.createdAt});
 }
+
+// The user may explicitly copy their own saved next-step note into a draft.
+// Do not truncate a longer reflection or synthesize an interpretation.
+export function reflectionGoalDraft(text){
+ return typeof text==='string'&&text.length>0&&text.length<=EXPRESSION_GOAL_LIMIT&&text===text.trim()&&!/[\u0000-\u001f\u007f]/.test(text)?text:null;
+}
