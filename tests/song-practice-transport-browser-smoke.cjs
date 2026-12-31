@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {chromium}=require('playwright-core');
 const root=path.resolve(__dirname,'..');
-const modules=new Set(['/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs']);
+const modules=new Set(['/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/guide-recorder.mjs','/song-practice/audio-lease.mjs','/song-practice/capture-level.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(p==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>Song transport math fixture</title>')}
@@ -139,6 +139,70 @@ const server=http.createServer((req,res)=>{
    if(missingReason!=='input-missing'||missingOut.getChannelData(0).some(v=>v!==0))throw Error('missing input must not produce an accepted recording');
    return {cases,seekAt,stopAt,newStart,captured,missingReason,imported:{rate:sr,durationMs:pair.snapshot.durationMs,firstMs:pair.snapshot.tracks[0].durationMs,failedPreserved:failed}};
   });
+  // Native independent guide recorder core; no production UI or microphone
+  // permission, only synthetic mathematical input streams on separate clocks.
+  const guided=await page.evaluate(async()=>{
+   const {createSongTransport}=await import('/song-practice/transport.mjs');
+   const {createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD}=await import('/song-practice/guide-recorder.mjs');
+   const {estimateLivePitch}=await import('/song-practice/live-pitch.mjs');
+   const ctx=new AudioContext({sampleRate:48000});await ctx.resume();
+   const make=hz=>{const b=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=.03*Math.sin(2*Math.PI*hz*i/ctx.sampleRate);return b};
+   const tracks=[{id:'guide',buffer:make(137)},{id:'other',buffer:make(193)}];
+   let input=null,stream=null,guide=null,state='',message='',scheduled=0,denied=false,late=false,grant=null,scheduleFail=false;
+   const results=[],observations=[];
+   async function makeStream(){
+    input=new AudioContext({sampleRate:44100});const osc=input.createOscillator(),gain=input.createGain(),dst=input.createMediaStreamDestination();
+    osc.frequency.value=261.625565;gain.gain.value=.12;osc.connect(gain);gain.connect(dst);osc.start();await input.resume();stream=dst.stream;return stream;
+   }
+   const rec=createIndependentGuideRecorder({context:ctx,locks:navigator.locks,
+    getStream(){if(denied)throw new DOMException('fixture denied','NotAllowedError');if(late)return new Promise(resolve=>{grant=()=>makeStream().then(resolve)});return makeStream()},
+    scheduleGuide(opts){
+     if(scheduleFail)throw Error('fixture schedule failure');
+     guide=createSongTransport(ctx,tracks,{onPlaybackEnd:opts.onEnded});guide.start(opts);scheduled++;
+     const chosen=guide;return ()=>{chosen.stop()};
+    },
+    onState(s,m){state=s;message=m},onPitch(p){if(p.hz)observations.push(p.hz)},onResult(r){results.push(r)}
+   });
+   async function until(test,label){const end=performance.now()+6000;while(!test()){if(performance.now()>end)throw Error(label+' '+state+' '+message);await new Promise(r=>setTimeout(r,15))}}
+   async function closeInput(){if(input&&input.state!=='closed')await input.close();input=null}
+   async function released(){return navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l)}
+   const run=[];
+   try{
+    for(const [ms,cancel,manual] of [[600,null,false],[1000,'prepare',true],[1000,null,true],[1500,'during',false],[1500,null,false]]){
+     const before=results.length,oldScheduled=scheduled;
+     await rec.start({clipStartMs:250,clipEndMs:250+ms,partId:'lead',manualStart:manual});
+     if(manual){await until(()=>rec.ready,'prepare');if(scheduled!==oldScheduled)throw Error('started while waiting');
+      if(cancel==='prepare'){rec.cancel();await until(()=>!rec.busy,'cancel prepared');if(results.length!==before||scheduled!==oldScheduled)throw Error('prepared cancel kept data');await closeInput();run.push({ms,cancel:true});continue}
+      rec.confirmStart();
+     }
+     await until(()=>state==='recording'||!rec.busy,'record state');
+     if(state!=='recording')throw Error('start failed '+message);
+     if(await navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l))throw Error('recording lease not held');
+     if(cancel){await new Promise(r=>setTimeout(r,400));rec.cancel();await until(()=>!rec.busy,'cancel during');
+      if(results.length!==before||guide.position().status!=='stopped')throw Error('cancellation retained audio or output');run.push({ms,cancel:true});
+     }else{
+      await until(()=>!rec.busy,'completion');
+      if(state!=='complete'||results.length!==before+1)throw Error('guided completion '+message);
+      const r=results.at(-1),raw=r.buffer.getChannelData(0),offset=Math.max(0,Math.floor((raw.length-8192)/2));
+      const measured=estimateLivePitch(raw.slice(offset,offset+8192),r.buffer.sampleRate);
+      if(r.method!==GUIDE_CAPTURE_METHOD||!r.blob.size||!measured||measured.q<.95||Math.abs(measured.f-261.625565)>2)throw Error('decoded input mismatch');
+      run.push({ms,duration:r.buffer.duration,hz:measured.f,lead:r.referenceLeadMs,bytes:r.blob.size,channels:r.buffer.numberOfChannels});
+     }
+     if(stream.getAudioTracks()[0].readyState!=='ended'||!(await released()))throw Error('capture input or lock not released');
+     await closeInput();
+    }
+    const before=results.length;denied=true;await rec.start({clipStartMs:0,clipEndMs:1000});await until(()=>!rec.busy,'permission failure');denied=false;
+    if(results.length!==before||!(await released()))throw Error('permission failure retained data');
+    late=true;const pending=rec.start({clipStartMs:0,clipEndMs:1000});await until(()=>!!grant,'late grant');rec.cancel();await grant();await pending;late=false;
+    if(stream.getAudioTracks()[0].readyState!=='ended'||results.length!==before||!(await released()))throw Error('late grant activated canceled job');await closeInput();
+    scheduleFail=true;await rec.start({clipStartMs:0,clipEndMs:1000});await until(()=>!rec.busy,'output fail');scheduleFail=false;
+    if(results.length!==before||stream.getAudioTracks()[0].readyState!=='ended'||!(await released()))throw Error('output failure retained data');
+    if(!observations.some(x=>Math.abs(x-261.625565)<2))throw Error('no live math input observation');
+    return {run,observations:observations.length,denialLateAndOutputHeld:true};
+   }finally{rec.cancel();await closeInput();await ctx.close()}
+  });
+  assert.equal(guided.run.filter(x=>!x.cancel).length,3);assert.equal(guided.run.filter(x=>x.cancel).length,2);
+  console.log('PASS independent guide recorder core (approximate timing) '+JSON.stringify(guided));
   assert.equal(report.cases.length,18);
   assert.ok(report.cases.every(x=>x.checked>250));assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
   console.log('PASS native song transport '+JSON.stringify({cases:report.cases.length,samplesChecked:report.cases.reduce((s,x)=>s+x.checked,0),maxError:Math.max(...report.cases.map(x=>x.maxError)),seekAt:report.seekAt,stopAt:report.stopAt,newStart:report.newStart,imported:report.imported,captured:report.captured,missingReason:report.missingReason}));
