@@ -1,7 +1,7 @@
-import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1730-a';
-import {readPhraseReference,clipPhraseReference,PHRASE_REFERENCE_LIMITS} from './phrase-reference.mjs?v=20261231-1730-a';
-import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs?v=20261231-1730-a';
-import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs?v=20261231-1730-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1800-a';
+import {readPhraseReference,clipPhraseReference,PHRASE_REFERENCE_LIMITS} from './phrase-reference.mjs?v=20261231-1800-a';
+import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs?v=20261231-1800-a';
+import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs?v=20261231-1800-a';
 const $=id=>document.getElementById(id);
 const svgNs='http://www.w3.org/2000/svg',svg=(name,attrs={})=>{
  const el=document.createElementNS(svgNs,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;
@@ -183,7 +183,7 @@ export function createManualView({onChanged=()=>{},backupContext=()=>null}={}){
    if($('referenceEditor').inert||model.timeline!==timeline){$('referenceBackupStatus').textContent='練習中または見本を変更したため、読み込みを保留しました。';return}
    if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==file.size)throw TypeError('ファイルの読み込みに失敗しました。');
    const data=readReferenceBackup(bytes);
-   if(!referenceBackupMatches(data,context))throw TypeError('練習の種類や時間が一致しません。元の練習範囲を用意してください（'+(data.kind==='external'?'別プレイヤー・'+sec(data.offsetMs)+'秒から':data.kind==='demo'?'サンプル':'自分の音源')+' '+sec(data.durationMs)+'秒）。');
+   if(!referenceBackupMatches(data,context))throw TypeError('練習の種類や時間が一致しません。元の練習範囲を用意してください（'+(data.kind==='external'?'別プレイヤー・'+sec(data.offsetMs)+'秒から':data.kind==='local-window'?'元の曲の'+sec(data.offsetMs)+'秒から':data.kind==='demo'?'サンプル':'自分の音源')+' '+sec(data.durationMs)+'秒）。');
    if(!window.confirm('この見本が現在の曲・練習範囲に対応することを確認してください。登録済みの見本は置き換わります。録音は残ります。')){$('referenceBackupStatus').textContent='読み込みを中止しました。';return}
    restorePrepared(data);
    $('referenceBackupStatus').textContent='見本を読み込みました。現在の曲・時刻との一致は自分で確認してください。';
