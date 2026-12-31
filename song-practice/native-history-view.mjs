@@ -1,9 +1,10 @@
 // Separate native MP3 guide history UI. The shared page owns microphone/
 // playback exclusion. This view never starts a microphone or loads a source.
-import {createNativeTakeStore} from './take-store.mjs?v=20270101-0000-a';
-import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT} from './native-take-metadata.mjs?v=20270101-0000-a';
+import {createNativeTakeStore} from './take-store.mjs?v=20270101-0030-a';
+import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT} from './native-take-metadata.mjs?v=20270101-0030-a';
+import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0030-a';
 
-export function createNativeHistoryView({getResult,blocked,runArchive,ensureContext,play,stop,playing,closing}){
+export function createNativeHistoryView({getResult,blocked,runArchive,ensureContext,play,stop,playing,closing,download,resume}){
  const $=id=>document.getElementById(id),status=$('nativeGuideHistoryStatus'),saveStatus=$('nativeGuideSaveStatus');
  let store=null,rows=[],selected=null,renderedResult=null;
  const archive=()=>store??=createNativeTakeStore();
@@ -16,6 +17,7 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
   $('archiveNativeGuide').disabled=disabled||!result||!!result.archiveId;
   $('showNativeSaved').hidden=!result?.archiveId;$('showNativeSaved').disabled=disabled||!result?.archiveId;
   $('openNativeHistory').disabled=disabled;$('stopNativeHistory').disabled=!playing();
+  $('nativeBackupFile').disabled=disabled;$('restoreNativeBackup').disabled=disabled||!$('nativeBackupFile').files?.length;
   for(const button of $('nativeHistoryRows').querySelectorAll('button'))button.disabled=disabled;
  }
  function summary(row){
@@ -30,7 +32,7 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
    const date=document.createElement('p');date.className='muted';date.textContent=new Date(row.recordedAt).toLocaleString('ja-JP');
    const goal=document.createElement('p');goal.textContent=row.goal?'録音時の表現目標：'+row.goal.text:'録音時の表現目標なし';
    li.append(title,info,date,goal);
-   for(const [action,text] of [['listen','録音を聞く'],['delete','記録を削除']]){
+   for(const [action,text] of [['listen','録音を聞く'],['resume','保存時の目標・範囲で練習'],['backup','端末間バックアップ'],['webm','録音をWebM保存'],['delete','記録を削除']]){
     const button=document.createElement('button');button.type='button';button.className='secondary';button.dataset.nativeHistoryAction=action;button.textContent=text;
     button.onclick=()=>act(row.id,action);li.append(button);
    }fragment.append(li);
@@ -54,6 +56,27 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
     if(selected===id)selected=null;
     try{await reload()}catch{status.textContent='削除しました。一覧を開き直してください。'}
    });return;
+  }
+  if(action==='backup'||action==='webm'){
+   await runArchive(status,async()=>{
+    const saved=await archive().read(id);if(closing())return;
+    if(action==='backup'){
+     const bytes=await encodeNativeTakeBackup(saved.metadata,saved.channels,saved.blob);if(closing())return;
+     download(bytes,'application/octet-stream','vocal-analyzer-native-take.vatake');
+     status.textContent='端末間バックアップのダウンロードを開始しました。元のMP3は含みません。';
+    }else{
+     download(saved.blob,saved.blob.type||'audio/webm','vocal-analyzer-native-saved.webm');
+     status.textContent='WebMダウンロードを開始しました。';
+    }
+   });return;
+  }
+  if(action==='resume'){
+   let found=null;
+   await runArchive(status,async()=>{found=(await archive().list()).find(r=>r.id===id)??null});
+   if(closing())return;
+   if(!found){status.textContent='記録が見つかりません。一覧を開き直してください。';return}
+   if(!blocked())status.textContent=resume(found);
+   return;
   }
   if(action!=='listen')return;
   let buffer=null;selected=id;
@@ -82,6 +105,22 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
   await runArchive(status,reload);
   const row=Array.from($('nativeHistoryRows').children).find(el=>el.dataset.nativeHistoryId===id);
   if(row){row.scrollIntoView({block:'start'});row.querySelector('button')?.focus({preventScroll:true})}
+ };
+ $('nativeBackupFile').onchange=()=>{
+  $('nativeBackupStatus').textContent=$('nativeBackupFile').files?.length?'復元ボタンを押すと、このブラウザに1件追加します。':'';
+  controls();
+ };
+ $('restoreNativeBackup').onclick=async()=>{
+  if(blocked())return;
+  const file=$('nativeBackupFile').files?.[0],message=$('nativeBackupStatus');if(!file)return;
+  if(file.size<16||file.size>TAKE_BACKUP_MAX_BYTES){message.textContent='バックアップの大きさを確認できません。';return}
+  await runArchive(message,async()=>{
+   const value=readNativeTakeBackup(await file.arrayBuffer());if(closing())return;
+   if((await archive().list()).some(r=>r.id===value.metadata.id)){message.textContent='この試用録音はすでに保存されています。上書きしません。';return}
+   await archive().save(value.metadata,{channels:value.channels,blob:value.blob});if(closing())return;
+   $('nativeBackupFile').value='';message.textContent='試用録音を復元しました。元のMP3は別に選んでください。';
+   try{await reload()}catch{status.textContent='復元しました。一覧を開き直してください。'}
+  });
  };
  $('stopNativeHistory').onclick=()=>{if(playing())stop()};
  return Object.freeze({controls});

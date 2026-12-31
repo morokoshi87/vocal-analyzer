@@ -1032,6 +1032,52 @@ function wav(name,seconds,hz){
   },nativeId);
   assert.equal(savedNativeInfo.meta.goal.text,'長いMP3の表現目標A');assert.equal(savedNativeInfo.meta.requestedStartMs,61000);assert.equal(savedNativeInfo.meta.requestedEndMs,63000);
   assert.equal('referenceLeadMs' in savedNativeInfo.meta,false);assert.deepEqual(Buffer.from(savedNativeInfo.bytes),longGuideBytes);
+  // Native V3 backup moves actual saved data, not the selected MP3.
+  const nativeBackupEvent=page.waitForEvent('download');await nativeRow.locator('[data-native-history-action="backup"]').click();
+  const nativeBackupFile=await nativeBackupEvent,nativePortable=fs.readFileSync(await nativeBackupFile.path());
+  assert.equal(nativeBackupFile.suggestedFilename(),'vocal-analyzer-native-take.vatake');assert.equal(nativePortable.toString('ascii',0,8),'VATK0003');
+  const nativeRawEvent=page.waitForEvent('download');await nativeRow.locator('[data-native-history-action="webm"]').click();assert.deepEqual(fs.readFileSync(await (await nativeRawEvent).path()),longGuideBytes);
+  const nativeDestContext=await browser.newContext({viewport:{width:320,height:720}}),nativeDest=await nativeDestContext.newPage();
+  nativeDest.on('pageerror',e=>errors.push(e.message));
+  await nativeDest.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
+  await nativeDest.addInitScript(()=>{
+   window.__nativeDestMic=0;window.__nativeDestPlay=0;
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:()=>{window.__nativeDestMic++;throw Error('unexpected mic')}});
+   const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){window.__nativeDestPlay++;return play.call(this)};
+  });
+  await nativeDest.goto(origin+'/song-practice/prep.html');
+  const nd=id=>nativeDest.locator('#'+id);
+  await nd('nativeMp3Setup').locator(':scope > summary').click();await nd('nativeHistoryPanel').locator(':scope > summary').click();await nd('nativeBackupPanel').locator(':scope > summary').click();
+  const nativeInput={name:'native-math.vatake',mimeType:'application/octet-stream',buffer:nativePortable};
+  await nd('nativeBackupFile').setInputFiles(nativeInput);assert.equal(await nd('nativeHistoryRows').locator('li').count(),0);
+  await nd('restoreNativeBackup').click();
+  await nativeDest.waitForFunction(()=>document.querySelector('#nativeBackupStatus').textContent.includes('復元しました'));
+  const restoredNativeRow=nd('nativeHistoryRows').locator('li');assert.equal(await restoredNativeRow.count(),1);
+  assert.equal(await restoredNativeRow.getAttribute('data-native-history-id'),nativeId);assert.match(await restoredNativeRow.textContent(),/表現目標A/);
+  assert.equal(await nd('nativeMp3Ready').isVisible(),false);assert.equal(await nd('nativeGuideResult').isVisible(),false);
+  assert.equal(await nd('referenceSection').isVisible(),false);
+  const nativeReExport=nativeDest.waitForEvent('download');await restoredNativeRow.locator('[data-native-history-action="backup"]').click();assert.deepEqual(fs.readFileSync(await (await nativeReExport).path()),nativePortable);
+  const nativeReRaw=nativeDest.waitForEvent('download');await restoredNativeRow.locator('[data-native-history-action="webm"]').click();assert.deepEqual(fs.readFileSync(await (await nativeReRaw).path()),longGuideBytes);
+  for(const [file,expected] of [[nativeInput,'すでに保存'],[{...nativeInput,buffer:nativePortable.subarray(0,nativePortable.length-1)},'処理できません'],[{...nativeInput,buffer:portable},'処理できません']]){
+   await nd('nativeBackupFile').setInputFiles(file);await nd('restoreNativeBackup').click();
+   await nativeDest.waitForFunction(t=>document.querySelector('#nativeBackupStatus').textContent.includes(t),expected);assert.equal(await restoredNativeRow.count(),1);
+  }
+  await restoredNativeRow.locator('[data-native-history-action="resume"]').click();await nativeDest.waitForFunction(()=>document.querySelector('#nativeGuideHistoryStatus').textContent.includes('元のMP3は保存されていません'));
+  assert.equal(await nd('nativeMp3Ready').isVisible(),false);
+  await nd('nativeMp3File').setInputFiles({name:'another-math-name.mp3',mimeType:'audio/mpeg',buffer:longData});
+  await nd('loadNativeMp3').click();await nativeDest.waitForFunction(()=>document.querySelector('#nativeMp3Status').textContent.includes('準備ができました'));
+  await nd('nativeMp3Start').fill('50');await nd('nativeMp3Length').fill('1');
+  await nd('nativeGuideSetup').locator(':scope > summary').click();await nd('nativeGuideGoalDraft').fill('別の目標C');
+  nativeDest.once('dialog',d=>d.dismiss());await restoredNativeRow.locator('[data-native-history-action="resume"]').click();
+  await nativeDest.waitForFunction(()=>document.querySelector('#nativeGuideHistoryStatus').textContent.includes('変更しませんでした'));
+  assert.equal(await nd('nativeMp3Start').inputValue(),'50');assert.equal(await nd('nativeGuideGoalDraft').inputValue(),'別の目標C');
+  nativeDest.once('dialog',d=>d.accept());await restoredNativeRow.locator('[data-native-history-action="resume"]').click();
+  await nativeDest.waitForFunction(()=>document.querySelector('#nativeGuideHistoryStatus').textContent.includes('練習条件を準備'));
+  assert.equal(await nd('nativeMp3Start').inputValue(),'61');assert.equal(await nd('nativeMp3Length').inputValue(),'2');assert.equal(await nd('nativeGuideGoalDraft').inputValue(),'長いMP3の表現目標A');
+  assert.equal(await nativeDest.evaluate(()=>window.__nativeDestMic+window.__nativeDestPlay),0);
+  assert.equal(await nd('nativeGuideResult').isVisible(),false);assert.equal(await nd('referenceSection').isVisible(),false);
+  assert.equal(await nativeDest.evaluate(async()=>{const {createTakeStore}=await import('/song-practice/take-store.mjs');return (await createTakeStore().list()).length}),0);
+  await nativeDestContext.close();
   // The saved recording can be opened in a different tab without a
   // selected source or current take; listening is explicitly requested.
   const nativeHistoryPage=await context.newPage();nativeHistoryPage.on('pageerror',e=>errors.push(e.message));

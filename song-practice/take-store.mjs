@@ -1,10 +1,10 @@
 // Explicit device-only take archive. Separate metadata/audio stores, one
 // atomic transaction per write. No automatic eviction and no network.
-import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-0000-a';
-import {validateReflection,sameReflection} from './self-review.mjs?v=20270101-0000-a';
-import {validateExpressionGoal} from './expression-goal.mjs?v=20270101-0000-a';
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20270101-0000-a';
-import {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA,NATIVE_TAKE_LIMIT,NATIVE_TAKE_BYTES_LIMIT} from './native-take-metadata.mjs?v=20270101-0000-a';
+import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-0030-a';
+import {validateReflection,sameReflection} from './self-review.mjs?v=20270101-0030-a';
+import {validateExpressionGoal} from './expression-goal.mjs?v=20270101-0030-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20270101-0030-a';
+import {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA,NATIVE_TAKE_LIMIT,NATIVE_TAKE_BYTES_LIMIT} from './native-take-metadata.mjs?v=20270101-0030-a';
 const DB='vocal-analyzer-song-takes-v1',NATIVE_DB='vocal-analyzer-native-guide-takes-v1',META='metadata',AUDIO='audio';
 export const TAKE_STORE_LIMIT=12;
 export const GUIDE_TAKE_SCHEMA='vocal-analyzer-song-guide-take-v1';
