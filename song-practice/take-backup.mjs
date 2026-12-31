@@ -1,6 +1,6 @@
 // Explicit, portable one-take backup: bounded UTF-8 metadata and exact
 // little-endian Float32 microphone PCM. No source-file audio or network.
-import {validateTakeMetadata} from './take-store.mjs?v=20261231-1610-a';
+import {validateTakeMetadata} from './take-store.mjs?v=20261231-1650-a';
 const MAGIC='VATK0001',HEADER=12,META_MAX=256*1024;
 export const TAKE_BACKUP_MAX_BYTES=HEADER+META_MAX+96000*15*4;
 function invalid(){throw TypeError('録音バックアップの形式を確認できません。')}

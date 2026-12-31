@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20261231-1610-a">
+<html lang="ja" data-preview-schema="20261231-1650-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,10 +8,10 @@
 <style>
 [hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20261231-1610-a"></script>
+<script type="module" src="prep.mjs?v=20261231-1650-a"></script>
 </head>
 <body>
-<header><h1>楽曲練習：音源準備</h1><p class="muted">試作版。見本音と歌唱中の入力音程を確認できます。録音を端末に保存できます。精密比較・採点はまだできません。</p></header>
+<header><h1>楽曲練習（試作版）</h1><p>1. 音源または曲の区間を用意<br>2. 練習する範囲・パートを選ぶ<br>3. 録音して、聞き直す</p><p class="muted">見本の登録は任意です。録音は端末内に保存できます。精密比較・採点はまだできません。</p></header>
 <section aria-labelledby="importHeading">
 <h2 id="importHeading">1. 音源を用意する</h2>
 <button id="loadDemo">音源なしで練習用サンプルを開く</button>
@@ -53,16 +53,20 @@
 <button id="play" disabled>選んだ範囲を再生</button><button id="stop" class="secondary" disabled>再生を止める</button>
 <p id="position" aria-live="off">停止中</p>
 <p id="playStatus" role="status" aria-live="polite"></p>
+<button id="goToRecording" disabled>音程バー・録音へ進む</button>
+<button id="shortenForRecording" class="secondary" hidden disabled>開始位置から最大15秒にする</button>
+<p id="recordRangeNotice" role="status"></p>
 <button id="clear" class="secondary">音源を外す</button>
 </div>
 </section>
 <section id="referenceSection" aria-labelledby="referenceHeading" hidden>
-<h2 id="referenceHeading">3. 練習の見本を見る・登録する</h2>
+<h2 id="referenceHeading">3. 音程バーを見る・録音する</h2>
 <p id="referenceNote" class="muted">自分で用意した音の高さやフレーズを音源の時間に合わせて登録します。自動抽出や歌唱評価はまだできません。</p>
 
 <div id="phrasePanel" aria-label="現在と前後のフレーズ"><p id="previousPhrase" hidden></p><p id="currentPhrase">再生すると登録したフレーズを表示します。</p><p id="nextPhrase" hidden></p></div>
 <svg id="pitchChart" viewBox="0 0 300 170" role="img" aria-label="登録したパート別の音程バー"></svg>
 <p id="partLegend" class="muted">青：主旋律／桃：上ハモ／緑：下ハモ。選んだパートは太い線です。重なる音は一覧で確認できます。</p>
+<label><input id="onlySelectedPart" type="checkbox"> 選んだパートの音程バーだけ表示する</label>
 <p id="currentTarget" class="muted"></p>
 <section id="captureControls" aria-label="録音練習">
 <h3>声を録音して音程を見る</h3>
@@ -167,6 +171,8 @@
 <label>録音バックアップ<input id="takeBackupFile" type="file" accept=".vatake,application/octet-stream"></label>
 <button id="restoreTakeBackup" class="secondary" disabled>選んだ録音を履歴に読み込む</button>
 <p id="takeBackupStatus" role="status"></p></details>
+<label><input id="favoriteOnly" type="checkbox" disabled> 自分で選んだベスト候補だけ表示する</label>
+<p class="muted">ベスト候補は自分で残したい録音に付ける印です。アプリが上手さを採点した結果ではありません。</p>
 <p id="archiveListStatus" role="status"></p><div id="archiveRows"></div>
 <button id="stopArchive" class="secondary" disabled>保存した録音の聴取を止める</button>
 <section id="archivePitchPanel" hidden aria-labelledby="archivePitchHeading">

@@ -154,6 +154,11 @@ function wav(name,seconds,hz){
   await $('targetPart').selectOption('upper');
   assert.equal(await page.locator('#pitchChart [data-part="upper"][data-selected="true"]').count(),2);
   assert.equal(await page.locator('#pitchChart [data-part="lead"][data-selected="false"]').count(),2);
+  await $('onlySelectedPart').check();
+  assert.equal(await page.locator('#pitchChart [data-part="upper"]').count(),2);
+  assert.equal(await page.locator('#pitchChart [data-part="lead"]').count(),0);
+  assert.match(await $('partLegend').textContent(),/上ハモ/);assert.match(await $('manualRows').textContent(),/主旋律/);
+  await $('onlySelectedPart').uncheck();assert.equal(await page.locator('#pitchChart [data-part]').count(),4);
   await entry('upper','0.1','0.4','70');assert.match(await $('manualStatus').textContent(),/重なって/);
   assert.equal(await page.locator('#pitchChart [data-part]').count(),4);
   await $('phraseStart').fill('0.3');await $('phraseEnd').fill('0.8');await $('phraseText').fill('区間2');await $('addPhrase').click();
@@ -467,6 +472,12 @@ function wav(name,seconds,hz){
   const eventSaved=savedPage.waitForEvent('download');await row.locator('[data-archive-action="download"]').click();
   const savedDownload=await eventSaved;assert.equal(savedDownload.suggestedFilename(),'vocal-analyzer-saved-take.wav');
   const savedBytes=fs.readFileSync(await savedDownload.path());assert.equal(savedBytes.toString('ascii',0,4),'RIFF');
+  await row.locator('[data-archive-action="favorite"]').click();
+  await savedPage.waitForFunction(()=>document.querySelectorAll('[data-favorite="true"]').length===1);
+  assert.equal(await row.getAttribute('data-favorite'),'true');
+  assert.match(await row.textContent(),/ベスト候補/);
+  await savedPage.locator('#favoriteOnly').check();await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===1);
+  await savedPage.locator('#favoriteOnly').uncheck();await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===2);
   // Portable backup deliberately moved to an independent browser context,
   // with exact captured float data and immutable recording reference.
   const takeBackupEvent=savedPage.waitForEvent('download');await row.locator('[data-archive-action="backup"]').click();
@@ -482,6 +493,7 @@ function wav(name,seconds,hz){
   await otherPage.waitForFunction(()=>document.querySelector('#takeBackupStatus').textContent.includes('読み込みました')&&document.querySelectorAll('[data-archive-id]').length===1);
   assert.equal(await otherPage.locator('#referenceSection').isVisible(),false);
   const transferred=otherPage.locator('[data-archive-id]').filter({hasText:'数学の前回'});
+  assert.equal(await transferred.getAttribute('data-favorite'),'true');
   const rew=otherPage.waitForEvent('download');await transferred.locator('[data-archive-action="download"]').click();
   assert.deepEqual(fs.readFileSync(await (await rew).path()),savedBytes);
   const repack=otherPage.waitForEvent('download');await transferred.locator('[data-archive-action="backup"]').click();
@@ -493,6 +505,15 @@ function wav(name,seconds,hz){
   await otherPage.locator('#restoreTakeBackup').click();
   await otherPage.waitForFunction(()=>document.querySelector('#takeBackupStatus').textContent.includes('処理できません'));
   assert.equal(await otherPage.locator('[data-archive-id]').count(),1);
+  // Favorite is a reversible metadata mark, not an audio rewrite.
+  await otherPage.locator('#favoriteOnly').check();
+  await transferred.locator('[data-archive-action="favorite"]').click();
+  await otherPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===0);
+  await otherPage.locator('#favoriteOnly').uncheck();
+  await otherPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===1);
+  assert.equal(await transferred.getAttribute('data-favorite'),'false');
+  const afterFavorite=otherPage.waitForEvent('download');await transferred.locator('[data-archive-action="download"]').click();
+  assert.deepEqual(fs.readFileSync(await (await afterFavorite).path()),savedBytes);
   assert.deepEqual(otherErrors,[]);await otherContext.close();
   await row.locator('[data-archive-action="listen"]').click();
   await savedPage.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('保存した録音を再生中'));
@@ -534,6 +555,20 @@ function wav(name,seconds,hz){
   await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===1);
   assert.match(await savedPage.locator('#archiveRows').textContent(),/数学の今回/);
   assert.deepEqual(savedErr,[]);await savedPage.close();
+  // A full-length local file may be longer than a recording window.
+  // Explicitly choose a valid recording range without autoplay or capture.
+  if(!await $('ownSource').evaluate(e=>e.open))await $('ownSource').locator('summary').click();
+  await $('sourceMode').selectOption('mix');await $('mixFile').setInputFiles(wav('math-long.wav',16,137));
+  page.once('dialog',d=>d.accept());await $('load').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('音源の準備ができました'));
+  const longEnd=Number(await $('rangeEnd').inputValue());assert.ok(longEnd>15.9);
+  const beforeGo=(await events()).starts,micBeforeGo=await page.evaluate(()=>window.__songMicCalls);
+  await $('goToRecording').click();assert.match(await $('recordRangeNotice').textContent(),/15秒以内/);
+  assert.equal(await $('shortenForRecording').isVisible(),true);assert.equal(Number(await $('rangeEnd').inputValue()),longEnd);
+  await $('shortenForRecording').click();assert.equal(await $('rangeEnd').inputValue(),'15');
+  assert.equal(await $('recordRangeNotice').textContent(),'');assert.equal(await $('shortenForRecording').isVisible(),false);
+  assert.equal((await events()).starts,beforeGo);assert.equal(await page.evaluate(()=>window.__songMicCalls),micBeforeGo);
+  assert.equal(await $('recordSong').isDisabled(),false);
   const stale=await context.newPage(),staleErrors=[];
   stale.on('pageerror',e=>staleErrors.push(e.message));
   await stale.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});

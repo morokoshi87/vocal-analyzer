@@ -1,7 +1,7 @@
 // Explicit device-only take archive. Separate metadata/audio stores, one
 // atomic transaction per write. No automatic eviction and no network.
-import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1610-a';
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1610-a';
+import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1650-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1650-a';
 const DB='vocal-analyzer-song-takes-v1',META='metadata',AUDIO='audio';
 export const TAKE_STORE_LIMIT=12;
 const partIds=['lead','upper','lower'],int=Number.isSafeInteger;
@@ -13,11 +13,11 @@ export function validateTakeMetadata(m){
     !int(m.startMs)||!int(m.endMs)||m.startMs<0||m.endMs<=m.startMs||m.endMs-m.startMs>SONG_CAPTURE_MAX_SECONDS*1000||
     !int(m.sampleRate)||m.sampleRate<8000||m.sampleRate>96000||
     !int(m.frames)||m.frames!==Math.round((m.endMs-m.startMs)*m.sampleRate/1000)||
-    typeof m.reference!=='string'||m.reference.length>REFERENCE_LIMIT)throw TypeError('記録の形式を確認できません。');
+    typeof m.reference!=='string'||m.reference.length>REFERENCE_LIMIT||(Object.hasOwn(m,'favorite')&&typeof m.favorite!=='boolean'))throw TypeError('記録の形式を確認できません。');
  const ref=readReferenceBackup(new TextEncoder().encode(m.reference).buffer);
  if(ref.offsetMs!==m.offsetMs||ref.selectedPart!==m.part||m.endMs>ref.durationMs)throw TypeError('録音時の見本を確認できません。');
  return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,part:m.part,offsetMs:m.offsetMs,
-  startMs:m.startMs,endMs:m.endMs,sampleRate:m.sampleRate,frames:m.frames,reference:m.reference};
+  startMs:m.startMs,endMs:m.endMs,sampleRate:m.sampleRate,frames:m.frames,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{})};
 }
 function validatePCM(pcm,meta){
  if(!(pcm instanceof Float32Array)||pcm.length!==meta.frames||pcm.some(x=>!Number.isFinite(x)))throw TypeError('保存した録音を読み取れません。');
@@ -67,6 +67,17 @@ export function createTakeStore(factory=globalThis.indexedDB){
    if(!row||!data||row.id!==id||data.id!==id)throw Error('記録が見つかりません。');
    const metadata=validateTakeMetadata(row);return {metadata,pcm:validatePCM(data.pcm,metadata)};
   })},
+  async setFavorite(id,value){
+   if(typeof value!=='boolean')throw TypeError('ベスト候補の設定を確認できません。');
+   return use('readwrite',async(m,a)=>{
+    const [raw,audioKey]=await Promise.all([request(m.get(id)),request(a.getKey(id))]);
+    if(!raw||audioKey!==id||raw.id!==id)throw Error('記録が見つかりません。');
+    // Update only the user's mark; keep all original metadata, including
+    // fields that a newer version may already have saved.
+    const changed={...raw,favorite:value};const meta=validateTakeMetadata(changed);
+    await request(m.put(changed));return meta;
+   });
+  },
   async remove(id){return use('readwrite',async(m,a)=>{await Promise.all([request(m.delete(id)),request(a.delete(id))]);})}
  });
 }
