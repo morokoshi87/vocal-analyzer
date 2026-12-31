@@ -666,6 +666,54 @@ function wav(name,seconds,hz){
   assert.equal(await guideDest.locator('[data-archive-id]').count(),1);
   assert.deepEqual(guideDestErrors,[]);await guideDestContext.close();
   assert.deepEqual(guideReviewErrors,[]);await guideReview.close();
+  // Keep a long WAV only as a test file. Read/prepare a one-second
+  // region, use its local timeline and preserve its original offset.
+  if(!await $('ownSource').evaluate(e=>e.open))await $('ownSource').locator('summary').click();
+  await $('sourceMode').selectOption('mix');
+  const longWindowFile=wav('math-long-window.wav',62,137);
+  await $('mixFile').setInputFiles(longWindowFile);await $('useWaveWindow').check();
+  await $('waveWindowStart').fill('60');await $('waveWindowLength').fill('1');
+  const beforeWindow=await events();
+  page.once('dialog',d=>d.accept());await $('load').click();
+  await page.waitForFunction(()=>/準備ができました|読み込めません/.test(document.querySelector('#status').textContent));
+  assert.match(await $('status').textContent(),/準備ができました/);
+  assert.match(await $('readyText').textContent(),/元の曲の60\.000〜61\.000秒/);
+  assert.equal(await $('rangeStart').inputValue(),'0');assert.equal(await $('rangeEnd').inputValue(),'1');
+  assert.equal(await $('midiOffset').inputValue(),'60');assert.equal(await $('phraseOffset').inputValue(),'60');
+  assert.equal((await events()).starts,beforeWindow.starts);
+  // Invalid replacement preserves the exact previous selection.
+  await $('mixFile').setInputFiles(longWindowFile);await $('waveWindowStart').fill('62');await $('load').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('読み込めません'));
+  assert.match(await $('readyText').textContent(),/元の曲の60\.000〜61\.000秒/);
+  await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close()});
+  await $('captureGuide').check();await $('recordSong').click();
+  await page.waitForFunction(()=>{const s=document.querySelector('#recordStatus').textContent;return s.includes('録音が終わりました')||s.includes('前の録音は残っています')});
+  assert.match(await $('recordStatus').textContent(),/録音が終わりました/);await noLease();
+  assert.match(await $('takeStatus').textContent(),/60\.00〜61\.00秒/);
+  await $('openSaveTake').click();await $('archiveLabel').fill('長いWAV区間');await $('archiveCurrent').click();
+  await page.waitForFunction(()=>document.querySelector('#archiveStatus').textContent.includes('練習履歴に保存'));
+  const windowMeta=await page.evaluate(async()=>{
+   const {createTakeStore}=await import('/song-practice/take-store.mjs');
+   const m=(await createTakeStore().list()).find(x=>x.label==='長いWAV区間');return {offset:m.offsetMs,start:m.startMs,end:m.endMs,ref:JSON.parse(m.reference)};
+  });
+  assert.equal(windowMeta.offset,60000);assert.equal(windowMeta.start,0);assert.equal(windowMeta.end,1000);
+  assert.equal(windowMeta.ref.offsetMs,60000);assert.equal(windowMeta.ref.durationMs,1000);assert.equal(windowMeta.ref.kind,'local-window');
+  // A different absolute source offset is not permitted to restore a
+  // saved guide's timeline just because the duration is equal.
+  await $('mixFile').setInputFiles(longWindowFile);await $('waveWindowStart').fill('61');
+  page.once('dialog',d=>d.accept());await $('load').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('準備ができました'));
+  await $('openArchive').click();const windowRow=page.locator('[data-archive-id]').filter({hasText:'長いWAV区間'});await windowRow.waitFor();
+  await windowRow.locator('[data-archive-action="resume"]').click();
+  await page.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('元の曲の60.000秒から'));
+  assert.match(await $('readyText').textContent(),/元の曲の61\.000〜62\.000秒/);
+  await $('mixFile').setInputFiles(longWindowFile);await $('waveWindowStart').fill('60');await $('load').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('準備ができました'));
+  page.once('dialog',d=>d.accept());await windowRow.locator('[data-archive-action="resume"]').click();
+  await page.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('復元しました'));
+  assert.equal(await $('captureGuide').isChecked(),false);assert.equal(await $('rangeStart').inputValue(),'0');
+
+  await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close()});
+
   const stale=await context.newPage(),staleErrors=[];
   stale.on('pageerror',e=>staleErrors.push(e.message));
   await stale.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});

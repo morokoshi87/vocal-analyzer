@@ -1,7 +1,7 @@
 // Explicit device-only take archive. Separate metadata/audio stores, one
 // atomic transaction per write. No automatic eviction and no network.
-import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1730-a';
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1730-a';
+import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1800-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20261231-1800-a';
 const DB='vocal-analyzer-song-takes-v1',META='metadata',AUDIO='audio';
 export const TAKE_STORE_LIMIT=12;
 export const GUIDE_TAKE_SCHEMA='vocal-analyzer-song-guide-take-v1';
@@ -27,7 +27,7 @@ export function validateGuideMetadata(m){
  if(!m||m.schema!==GUIDE_TAKE_SCHEMA||typeof m.id!=='string'||!/^[a-f0-9-]{36}$/.test(m.id)||
     !int(m.recordedAt)||m.recordedAt<0||m.recordedAt>8640000000000000||
     typeof m.label!=='string'||!m.label.trim()||m.label.length>80||
-    !partIds.includes(m.part)||m.offsetMs!==0||!int(m.startMs)||!int(m.endMs)||m.startMs<0||m.endMs-m.startMs<500||m.endMs-m.startMs>14000||
+    !partIds.includes(m.part)||!int(m.offsetMs)||m.offsetMs<0||m.offsetMs>3600000||!int(m.startMs)||!int(m.endMs)||m.startMs<0||m.endMs-m.startMs<500||m.endMs-m.startMs>14000||
     !int(m.sampleRate)||m.sampleRate<8000||m.sampleRate>96000||!int(m.frames)||m.frames<1||m.frames>m.sampleRate*15||
     ![1,2].includes(m.channelCount)||!int(m.blobBytes)||m.blobBytes<1||m.blobBytes>MAX_GUIDE_BLOB||
     !Number.isFinite(m.referenceLeadMs)||Math.abs(m.referenceLeadMs-200)>1||
@@ -36,13 +36,13 @@ export function validateGuideMetadata(m){
  const planned=(m.endMs-m.startMs+m.referenceLeadMs)/1000;
  if(m.frames/m.sampleRate<planned-.12||m.frames/m.sampleRate>planned+.45)throw TypeError('試用録音の長さを確認できません。');
  const ref=readReferenceBackup(new TextEncoder().encode(m.reference).buffer);
- if(!['local','demo'].includes(ref.kind)||ref.offsetMs!==0||ref.selectedPart!==m.part||m.endMs>ref.durationMs)throw TypeError('録音時の見本を確認できません。');
+ if(!['local','demo','local-window'].includes(ref.kind)||ref.offsetMs!==m.offsetMs||ref.selectedPart!==m.part||m.endMs>ref.durationMs)throw TypeError('録音時の見本を確認できません。');
  const playbackVolumes=m.playbackVolumes.map(t=>{
   if(!t||!['mix','vocal','accompaniment'].includes(t.id)||!int(t.volume)||t.volume<0||t.volume>100)throw TypeError('録音時の音量を確認できません。');
   return {id:t.id,volume:t.volume};
  }).sort((a,b)=>a.id.localeCompare(b.id));
  if(new Set(playbackVolumes.map(t=>t.id)).size!==playbackVolumes.length||playbackVolumes.length>1&&playbackVolumes.some(t=>t.id==='mix'))throw TypeError('録音時の音源を確認できません。');
- return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,part:m.part,offsetMs:0,startMs:m.startMs,endMs:m.endMs,
+ return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,part:m.part,offsetMs:m.offsetMs,startMs:m.startMs,endMs:m.endMs,
   sampleRate:m.sampleRate,frames:m.frames,channelCount:m.channelCount,blobBytes:m.blobBytes,referenceLeadMs:m.referenceLeadMs,
   playbackVolumes,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{})};
 }
