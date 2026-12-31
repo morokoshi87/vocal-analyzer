@@ -220,5 +220,27 @@ const assert=require('node:assert/strict');
   part:'upper',offsetMs:32000,startMs:0,endMs:2000,sampleRate:48000,frames:96000,reference:backupText};
  assert.deepEqual(validateTakeMetadata(takeMeta),takeMeta);
  for(const change of [{label:' '},{part:'lead'},{offsetMs:32001},{endMs:2001},{frames:95999},{sampleRate:8000},{reference:'{}'},{id:'bad'}])assert.throws(()=>validateTakeMetadata({...takeMeta,...change}));
+ const {analyzeRecordedPitch}=await import('../song-practice/recorded-pitch.mjs');
+ const offlineSource=html.slice(html.indexOf('function centeredCandidates('),html.indexOf('// BEGIN INPUT SUPPORT'));
+ const recordedSource=fs.readFileSync(path.join(__dirname,'../song-practice/recorded-pitch.mjs'),'utf8');
+ assert.equal(recordedSource.slice(recordedSource.indexOf('function centeredCandidates('),recordedSource.indexOf('export const RECORDED_PITCH_METHOD')).trim(),offlineSource.trim());
+ for(const rate of [8000,44100,48000,96000])for(const f of [65.4,220,440,880]){
+  const pcm=Float32Array.from({length:rate},(_,i)=>.12*Math.sin(2*Math.PI*f*i/rate)),copy=pcm.slice(),v=analyzeRecordedPitch(pcm,rate);
+  assert.equal(v.rows.length,100);assert.equal(Object.values(v.counts).reduce((a,b)=>a+b,0),100);
+  assert.ok(v.counts.detected>=94&&v.counts.edge>=2);
+  assert.ok(v.rows.filter(p=>p.hz).every(p=>Math.abs(1200*Math.log2(p.hz/f))<15));
+  assert.deepEqual(pcm,copy);assert.ok(v.rows.every((p,i)=>p.ms>=0&&p.ms<v.durationMs&&(i===0||p.ms>v.rows[i-1].ms)));
+ }
+ const rate=48000,signal=Float32Array.from({length:rate*2},(_,i)=>i<rate*.5?.12*Math.sin(2*Math.PI*220*i/rate):i>rate*1.5?.12*Math.sin(2*Math.PI*330*i/rate):0);
+ const g=analyzeRecordedPitch(signal,rate);
+ assert.equal(g.rows.filter(p=>p.ms>600&&p.ms<1400&&p.hz).length,0);assert.ok(g.counts.below_gate>90);
+ for(const pcm of [new Float32Array(rate),new Float32Array(rate).fill(.125),Float32Array.from({length:rate},(_,i)=>.0005*Math.sin(2*Math.PI*220*i/rate))]){
+  const r=analyzeRecordedPitch(pcm,rate);assert.equal(r.counts.detected,0);assert.ok(r.counts.below_gate>90);
+ }
+ let seed=1;const noise=Float32Array.from({length:rate},()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return (seed/4294967296-.5)*.2});
+ assert.equal(analyzeRecordedPitch(noise,rate).counts.detected,0);
+ const harmonic=Float32Array.from({length:rate},(_,i)=>.03*Math.sin(2*Math.PI*110*i/rate)+.12*Math.sin(2*Math.PI*220*i/rate)+.02*Math.sin(2*Math.PI*330*i/rate));
+ const h=analyzeRecordedPitch(harmonic,rate);assert.ok(h.counts.detected>90);assert.ok(h.rows.filter(p=>p.hz).every(p=>Math.abs(1200*Math.log2(p.hz/110))<15));
+ for(const [pcm,sr] of [[new Float32Array([NaN]),rate],[new Float32Array(0),rate],[new Float32Array(120001),8000],[new Float32Array(2),7999]])assert.throws(()=>analyzeRecordedPitch(pcm,sr));
  console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
 })().catch(e=>{console.error(e);process.exitCode=1});

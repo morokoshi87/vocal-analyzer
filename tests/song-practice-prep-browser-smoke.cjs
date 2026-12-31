@@ -11,7 +11,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -230,6 +230,19 @@ function wav(name,seconds,hz){
   assert.equal((await events()).starts,startsBeforeCapture); // capture has no BufferSource monitor
   const points=await page.locator('#pitchChart [data-input-hz]').count();assert.ok(points>5);
   assert.match(await $('takeStatus').textContent(),/2\.00秒/);
+  // Separate offline worker: actual captured mathematical tone, no new
+  // microphone call, no change to live trace or original audio.
+  await $('recordedPitchPanel').locator('summary').click();
+  await $('analyzeRecordedPitch').click();
+  await page.waitForFunction(()=>document.querySelector('#recordedPitchStatus').textContent.includes('調べました'));
+  assert.equal(await $('recordedPitchChart').isVisible(),true);
+  const offlineN=Number(await $('recordedPitchChart').getAttribute('data-detected')),offlineTotal=Number(await $('recordedPitchChart').getAttribute('data-total'));
+  assert.ok(offlineN>170&&offlineTotal>=199&&offlineTotal<=201);
+  assert.ok(await page.locator('#recordedPitchChart [data-recorded-target]').count()>0);
+  assert.equal(await page.locator('#pitchChart [data-input-hz]').count(),points);
+  assert.match(await $('recordedPitchCounts').textContent(),/歌の上手さではありません/);
+  assert.equal(await $('analyzeRecordedPitch').isDisabled(),true);
+  await noLease();
   assert.match(await $('finishTakePanel').textContent(),/終えて大丈夫/);
   await $('openSaveTake').click();assert.equal(await $('saveTakePanel').evaluate(e=>e.open),true);
   await $('nextPractice').click();assert.equal(await $('listenTake').isDisabled(),false);
@@ -293,6 +306,8 @@ function wav(name,seconds,hz){
   assert.match(await $('manualRows').textContent(),/区間C/);assert.equal(await $('listenTake').isDisabled(),false);
   // Second take under the same reference, differing mathematical pitch.
   // Old take remains available; visual overlay is explicit, not a score.
+  assert.equal(await $('recordedPitchChart').isVisible(),false);assert.equal(await $('recordedPitchChart').getAttribute('data-detected'),null);
+  assert.equal(await $('analyzeRecordedPitch').isDisabled(),false);
   assert.equal(await $('listenPrevious').isDisabled(),false);
   assert.equal(await $('compareTake').isDisabled(),true); // preceding take used changed phrase reference
   await page.evaluate(()=>window.__songMicHz=261.625565);

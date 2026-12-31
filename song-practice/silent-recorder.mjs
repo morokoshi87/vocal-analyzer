@@ -1,6 +1,6 @@
-import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1450-a';
-import {createCaptureWindow,createCaptureCollector,captureSongTime} from './capture-window.mjs?v=20261231-1450-a';
-import {estimateLivePitch} from './live-pitch.mjs?v=20261231-1450-a';
+import {acquireAudioLease} from './audio-lease.mjs?v=20261231-1500-a';
+import {createCaptureWindow,createCaptureCollector,captureSongTime} from './capture-window.mjs?v=20261231-1500-a';
+import {estimateLivePitch} from './live-pitch.mjs?v=20261231-1500-a';
 
 const stopTracks=stream=>{for(const t of stream?.getTracks?.()??[])try{t.stop()}catch{}};
 const bounded=(promise,ms,message)=>{
@@ -42,7 +42,7 @@ export function createSilentRecorder({
    if(!context.audioWorklet||typeof AudioWorkletNode!=='function'){fail(j,'このブラウザでは試作録音に対応していません。');return false}
    if(context.state!=='running')await bounded(context.resume(),2000,'音声を準備できませんでした。');
    if(job!==j)return false;
-   if(!modulePromise)modulePromise=context.audioWorklet.addModule(new URL('./capture-window-worklet.mjs?v=20261231-1450-a',import.meta.url)).catch(e=>{modulePromise=null;throw e});
+   if(!modulePromise)modulePromise=context.audioWorklet.addModule(new URL('./capture-window-worklet.mjs?v=20261231-1500-a',import.meta.url)).catch(e=>{modulePromise=null;throw e});
    await bounded(modulePromise,4000,'録音処理を準備できませんでした。');if(job!==j)return false;
    // Once permission is requested, cancelling the job never permits an old
    // late grant to start recording. Stop that late stream immediately.
