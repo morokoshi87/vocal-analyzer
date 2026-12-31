@@ -1,4 +1,4 @@
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0100-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0130-a';
 const ns='http://www.w3.org/2000/svg';
 function node(name,attrs={},text){
  const el=document.createElementNS(ns,name);
@@ -8,8 +8,11 @@ function node(name,attrs={},text){
 export function renderRecordedPitch(chart,result,take,previous=null){
  chart.replaceChildren();delete chart.dataset.detected;delete chart.dataset.total;delete chart.dataset.previousDetected;if(!result)return;
  const {rows,durationMs,hopMs}=result,left=32,right=290,top=10,bottom=145;
- const target=take.captureMethod==='mediarecorder-approx-v1'?null:take.timeline.parts.find(p=>p.id===take.part);
- const from=take.range.clipStartMs,to=take.range.clipEndMs;
+ // A null take means recording-clock observation only. Do not attach a
+ // reference or prior trace when no independently supported timeline exists.
+ if(!take)previous=null;
+ const target=!take||take.captureMethod==='mediarecorder-approx-v1'?null:take.timeline.parts.find(p=>p.id===take.part);
+ const from=take?.range.clipStartMs??0,to=take?.range.clipEndMs??durationMs;
  const notes=(target?.events??[]).filter(e=>e.kind==='note'&&e.endMs>from&&e.startMs<to);
  const valid=rows.filter(p=>p.reason==='detected'),previousValid=previous?.rows.filter(p=>p.reason==='detected')??[];
  const midi=hz=>69+12*Math.log2(hz/440);

@@ -1000,6 +1000,36 @@ function wav(name,seconds,hz){
   assert.equal(await $('takeStatus').textContent(),priorStrict);assert.equal(await $('listenTake').isDisabled(),false);
   const guideResultText=await $('nativeGuideResultInfo').textContent();assert.match(guideResultText,/61.00〜63.00秒/);
   assert.match(await $('nativeGuideResultGoal').textContent(),/表現目標A/);
+  // The long-MP3 trial uses the microphone recording clock, never the
+  // source video's absolute position, a guessed fixed lead or other take.
+  await $('nativeRecordedPitchPanel').locator('summary').click();
+  assert.equal(await $('nativeRecordedPitchChart').isVisible(),false);
+  const nativeCancelledPitch=await page.evaluate(()=>{
+   document.querySelector('#analyzeNativePitch').click();
+   const disabled=document.querySelector('#recordSong').disabled&&document.querySelector('#startNativeGuide').disabled;
+   document.querySelector('#cancelNativePitch').click();
+   return disabled;
+  });
+  assert.equal(nativeCancelledPitch,true);assert.match(await $('nativeRecordedPitchStatus').textContent(),/中止しました/);
+  assert.equal(await $('startNativeGuide').isDisabled(),false);assert.equal(await $('nativeRecordedPitchChart').isVisible(),false);
+  await $('analyzeNativePitch').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeRecordedPitchStatus').textContent.includes('録音自体の音程を調べました'));
+  const nativePitchPoints=Number(await $('nativeRecordedPitchChart').getAttribute('data-detected'));
+  assert.ok(nativePitchPoints>100);assert.ok(Number(await $('nativeRecordedPitchChart').getAttribute('data-total'))<500);
+  assert.equal(await page.locator('#nativeRecordedPitchChart [data-recorded-target],#nativeRecordedPitchChart [data-recorded-previous]').count(),0);
+  assert.match(await $('nativeRecordedPitchChart').textContent(),/C4/);
+  assert.match(await $('nativeRecordedPitchCounts').textContent(),/歌の上手さではありません/);
+  await $('nativeRecordedPitchChart').scrollIntoViewIfNeeded();
+  const nativeTap=await $('nativeRecordedPitchChart').evaluate(el=>{const p=new DOMPoint(161,75).matrixTransform(el.getScreenCTM());return {x:p.x,y:p.y}});
+  await page.mouse.click(nativeTap.x,nativeTap.y);
+  assert.equal(await page.locator('#nativeRecordedPitchChart [data-recorded-clip]').count(),1);
+  assert.ok(Math.abs(Number(await $('nativeClipEnd').inputValue())-Number(await $('nativeClipStart').inputValue())-1)<.001);
+  await noLease();assert.equal(await $('stopNativeClip').isDisabled(),true);
+  await $('listenNativeClip').click();await page.waitForFunction(()=>document.querySelector('#nativeClipStatus').textContent.includes('再生中'));
+  await $('stopNativeClip').click();await noLease();
+  await $('nativeClipStart').fill('60');await $('listenNativeClip').click();
+  assert.match(await $('nativeClipStatus').textContent(),/録音内で/);await noLease();
+  await $('nativeClipStart').fill('0');
   await $('nativeGuideGoalDraft').fill('長いMP3の次の目標B');
   await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close()});
   // Cancelled replacement, then an explicit start followed by user cancel.
@@ -1008,6 +1038,7 @@ function wav(name,seconds,hz){
   page.once('dialog',d=>d.accept());await $('startNativeGuide').click();await page.waitForFunction(()=>document.querySelector('#nativeGuideStatus').textContent.includes('録音中'));
   await $('cancelNativeGuide').click();await page.waitForFunction(()=>document.querySelector('#nativeGuideStatus').textContent.includes('中止しました'));
   await noLease();assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
+  assert.equal(Number(await $('nativeRecordedPitchChart').getAttribute('data-detected')),nativePitchPoints);
   assert.equal(await $('takeStatus').textContent(),priorStrict);assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
   await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close()});
   await $('listenNativeGuide').click();await page.waitForFunction(()=>document.querySelector('#nativeGuideResultStatus').textContent.includes('再生中'));
@@ -1125,7 +1156,8 @@ function wav(name,seconds,hz){
   await $('clearNativeMp3').click();assert.equal(await $('nativeMp3Ready').isVisible(),false);
   assert.equal(await $('listenTake').isDisabled(),false);assert.match(await $('readyText').textContent(),/61〜62秒/);
   assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
-  page.once('dialog',d=>d.accept());await $('clearNativeGuide').click();assert.equal(await $('nativeGuideResult').isVisible(),false);assert.equal(await $('takeStatus').textContent(),priorStrict);
+  assert.equal(Number(await $('nativeRecordedPitchChart').getAttribute('data-detected')),nativePitchPoints);
+  page.once('dialog',d=>d.accept());await $('clearNativeGuide').click();assert.equal(await $('nativeGuideResult').isVisible(),false);assert.equal(await $('nativeRecordedPitchChart').getAttribute('data-detected'),null);assert.equal(await $('takeStatus').textContent(),priorStrict);
   assert.equal(await nativeRow.count(),1);page.once('dialog',d=>d.dismiss());await nativeRow.locator('[data-native-history-action="delete"]').click();assert.equal(await nativeRow.count(),1);
   page.once('dialog',d=>d.accept());await nativeRow.locator('[data-native-history-action="delete"]').click();
   await page.waitForFunction(()=>document.querySelector('#nativeGuideHistoryStatus').textContent.includes('まだありません'));
