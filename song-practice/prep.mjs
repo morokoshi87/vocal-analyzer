@@ -1,10 +1,12 @@
 import {createLocalSongAssets} from './local-assets.mjs';
 import {createSongTransport} from './transport.mjs';
 import {acquireAudioLease} from './audio-lease.mjs';
+import {createManualView} from './manual-view.mjs';
 
 const $=id=>document.getElementById(id);
 const ids=['mixFile','accompanimentFile','vocalFile','sourceMode','commonOrigin'];
 const labels={mix:'音源',accompaniment:'伴奏',vocal:'歌声'};
+const reference=createManualView();
 let context=null,assets=null,transport=null,playToken=0,starting=false,playing=false,frame=0,closing=false,playLease=null;
 function readRequest(){
  const mode=$('sourceMode').value,files={};
@@ -23,6 +25,7 @@ function ensureContext(){
 }
 function controls(){
  const busy=!!assets?.busy,has=!!assets?.current.tracks.length;
+ $('referenceSection').inert=busy;
  $('load').disabled=busy;for(const id of ids)$(id).disabled=busy;
  $('cancel').hidden=!busy;$('cancel').disabled=!busy;
  $('controls').hidden=!has;
@@ -40,17 +43,17 @@ function releasePlayLease(){playLease?.release();playLease=null}
 function stopPlayback(message='再生を止めました。'){
  playToken++;starting=false;playing=false;transport?.stop();releasePlayLease();
  if(frame)cancelAnimationFrame(frame);frame=0;
- $('position').textContent='停止中';$('playStatus').textContent=message;controls();
+ $('position').textContent='停止中';reference.position(null);$('playStatus').textContent=message;controls();
 }
 function renderLoaded(){
  const snapshot=assets?.current;
  $('tracks').replaceChildren();
  if(!snapshot?.tracks.length){
-  $('readyText').textContent='準備済みの音源はありません。';$('controls').hidden=true;transport=null;controls();return;
+  $('readyText').textContent='準備済みの音源はありません。';$('controls').hidden=true;reference.reset(0);transport=null;controls();return;
  }
- const durationMs=Math.floor(snapshot.durationMs);
+ const durationMs=Math.floor(snapshot.durationMs);reference.reset(durationMs);
  $('readyText').textContent=snapshot.tracks.length+'つの音源を準備しました。共通の再生範囲：'+(durationMs/1000).toFixed(3)+'秒。';
- transport=createSongTransport(context,snapshot.tracks.map(t=>({id:t.id,buffer:t.buffer,volume:1})),{onPlaybackEnd:()=>{if(!starting){playing=false;releasePlayLease();if(frame)cancelAnimationFrame(frame);frame=0;$('position').textContent='再生終了';$('playStatus').textContent='この範囲の再生が終わりました。';controls()}}});
+ transport=createSongTransport(context,snapshot.tracks.map(t=>({id:t.id,buffer:t.buffer,volume:1})),{onPlaybackEnd:()=>{if(!starting){playing=false;releasePlayLease();if(frame)cancelAnimationFrame(frame);frame=0;$('position').textContent='再生終了';reference.position(null);$('playStatus').textContent='この範囲の再生が終わりました。';controls()}}});
  for(const track of snapshot.tracks){
   const row=document.createElement('div'),name=document.createElement('p'),label=document.createElement('label'),input=document.createElement('input'),value=document.createElement('span');
   name.textContent=labels[track.id]+'：'+track.name+'（'+(track.durationMs/1000).toFixed(3)+'秒）';
@@ -70,6 +73,7 @@ $('load').onclick=async()=>{
  if(assets?.busy||closing)return;
  const request=readRequest();if(!Object.keys(request.files).length){$('status').textContent='先に音源ファイルを選んでください。';return}
  try{
+  if(reference.hasEntries&&!window.confirm('音源を入れ替えると、登録した音符・フレーズは消えます。入れ替えますか？'))return;
   ensureContext();
   stopPlayback('');$('status').textContent='読み込んでいます。前の音源は、新しい読み込みが成功するまで残ります。';
   const pending=assets.load(request);controls();
@@ -94,9 +98,9 @@ function tick(token){
  if(token!==playToken||!playing)return;
  const p=transport.position();
  if(p.status==='ended'||p.status==='stopped'){
-  playing=false;frame=0;releasePlayLease();$('position').textContent='再生終了';$('playStatus').textContent='この範囲の再生が終わりました。';controls();return;
+  playing=false;frame=0;releasePlayLease();$('position').textContent='再生終了';reference.position(null);$('playStatus').textContent='この範囲の再生が終わりました。';controls();return;
  }
- if(p.status==='playing')$('position').textContent=(p.songMs/1000).toFixed(2)+'秒'+(p.pass?' / '+(p.pass+1)+'回目':'');
+ if(p.status==='playing'){$('position').textContent=(p.songMs/1000).toFixed(2)+'秒'+(p.pass?' / '+(p.pass+1)+'回目':'');reference.position(p.songMs)}
  frame=requestAnimationFrame(()=>tick(token));
 }
 function waitResume(ctx){
@@ -130,6 +134,7 @@ $('play').onclick=async()=>{
 $('stop').onclick=()=>stopPlayback();
 $('clear').onclick=()=>{
  if(assets?.busy)return;
+ if(reference.hasEntries&&!window.confirm('音源と登録した音符・フレーズを外しますか？'))return;
  stopPlayback('');assets?.clear();renderLoaded();$('status').textContent='準備した音源を外しました。';
 };
 window.addEventListener('pagehide',()=>{

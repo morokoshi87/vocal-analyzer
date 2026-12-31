@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>楽曲練習：音源準備の試作 | Vocal Analyzer</title>
 <style>
-:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#tracks p{overflow-wrap:anywhere}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}
+:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#tracks p,#manualStatus,#currentPhrase,#manualRows{overflow-wrap:anywhere}#pitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}
 </style>
 <script type="module" src="prep.mjs"></script>
 </head>
@@ -44,6 +44,30 @@
 <button id="clear" class="secondary">音源を外す</button>
 </div>
 </section>
-<p class="muted">音源と設定はこのページを閉じると失われます。このページでは録音・履歴の保存を行いません。最新版の基礎練習との同時録音・再生を防ぎます。旧版や他のアプリの音までは防げません。</p>
+<section id="referenceSection" aria-labelledby="referenceHeading" hidden>
+<h2 id="referenceHeading">3. 練習の見本を登録する（任意）</h2>
+<p class="muted">自分で用意した音の高さやフレーズを音源の時間に合わせて登録します。自動抽出や歌唱評価はまだできません。</p>
+<label>練習するパート<select id="targetPart"><option value="lead">主旋律</option><option value="upper">上ハモ</option><option value="lower">下ハモ</option></select></label>
+<svg id="pitchChart" viewBox="0 0 300 170" role="img" aria-label="登録したパート別の音程バー"></svg>
+<p id="partLegend" class="muted">青：主旋律／桃：上ハモ／緑：下ハモ。選んだパートは太い線です。重なる音は一覧で確認できます。</p>
+<p id="currentPhrase">再生すると登録したフレーズを表示します。</p>
+<p id="currentTarget" class="muted"></p>
+<details id="referenceEditor"><summary>音符・フレーズを追加する</summary>
+<label>登録するパート<select id="editPart"><option value="lead">主旋律</option><option value="upper">上ハモ</option><option value="lower">下ハモ</option></select></label>
+<label>開始（秒）<input id="noteStart" type="number" min="0" step=".001" inputmode="decimal"></label>
+<label>終了（秒）<input id="noteEnd" type="number" min="0" step=".001" inputmode="decimal"></label>
+<label>種類<select id="eventKind"><option value="note">音符</option><option value="rest">休符</option><option value="unknown">不明</option></select></label>
+<label id="pitchLabel">音の高さ<select id="notePitch"></select></label>
+<button id="addNote">この区間を登録</button>
+<hr>
+<label>フレーズの開始（秒）<input id="phraseStart" type="number" min="0" step=".001" inputmode="decimal"></label>
+<label>フレーズの終了（秒）<input id="phraseEnd" type="number" min="0" step=".001" inputmode="decimal"></label>
+<label>フレーズ名や歌詞<input id="phraseText" type="text" maxlength="120"></label>
+<button id="addPhrase">フレーズを登録</button>
+<p id="manualStatus" role="status" aria-live="polite"></p>
+</details>
+<details><summary>登録した音符・フレーズを見る</summary><ul id="manualRows"></ul></details>
+</section>
+<p class="muted">音源と設定はこのページを閉じると失われます。新しい音源への入れ替え・外す操作では見本の登録も消えます。このページでは録音・履歴の保存を行いません。最新版の基礎練習との同時録音・再生を防ぎます。旧版や他のアプリの音までは防げません。</p>
 <p><a href="../">基礎練習へ戻る</a></p>
 </body></html>

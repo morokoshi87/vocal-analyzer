@@ -13,7 +13,7 @@ function mp3Fixture(name,args){
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});res.end(fs.readFileSync(path.join(root,p.slice(1))))}
@@ -142,6 +142,34 @@ function wav(name,seconds,hz){
    assert.match(await $('tracks').textContent(),new RegExp(name.replace('.','\\.')));
    const end=Number(await $('rangeEnd').inputValue());assert.ok(end>=1.1&&end<=1.35,end);
   }
+  // Manual reference data: fixed voices, exact crossing, phrase sync,
+  // invalid edits do not replace prior data. Only user-entered math targets.
+  await visible('referenceSection',true);
+  await $('referenceEditor').locator('summary').click();
+  async function entry(part,start,end,midi){
+   await $('editPart').selectOption(part);await $('noteStart').fill(start);await $('noteEnd').fill(end);await $('notePitch').selectOption(midi);await $('addNote').click();
+  }
+  await entry('lead','0','0.3','69');await entry('upper','0','0.3','72');
+  await entry('lead','0.3','0.8','72');await entry('upper','0.3','0.8','69');
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),4);
+  await $('targetPart').selectOption('upper');
+  assert.equal(await page.locator('#pitchChart [data-part="upper"][data-selected="true"]').count(),2);
+  assert.equal(await page.locator('#pitchChart [data-part="lead"][data-selected="false"]').count(),2);
+  await entry('upper','0.1','0.4','70');assert.match(await $('manualStatus').textContent(),/重なって/);
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),4);
+  await $('phraseStart').fill('0.3');await $('phraseEnd').fill('0.8');await $('phraseText').fill('区間2');await $('addPhrase').click();
+  await $('rangeStart').fill('0.35');await $('rangeEnd').fill('0.7');await $('loop').check();await $('play').click();
+  await page.waitForFunction(()=>document.querySelector('#currentPhrase').textContent==='フレーズ：区間2');
+  assert.equal(await $('currentTarget').textContent(),'上ハモ：A4');await $('stop').click();
+  // A refused replacement keeps the selected voice and all annotations.
+  await $('mixFile').setInputFiles(wav('replacement.wav',.9,137));
+  page.once('dialog',dialog=>dialog.dismiss());await $('load').click();
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),4);assert.equal(await $('targetPart').inputValue(),'upper');
+  await $('mixFile').setInputFiles({name:'bad.wav',mimeType:'audio/wav',buffer:Buffer.alloc(44)});
+  page.once('dialog',dialog=>dialog.accept());await $('load').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('読み込めません'));
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),4);
+  page.once('dialog',dialog=>dialog.accept());
   await $('clear').click();await visible('controls',false);assert.match(await $('readyText').textContent(),/ありません/);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);

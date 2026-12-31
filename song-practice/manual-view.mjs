@@ -1,0 +1,72 @@
+import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs';
+const $=id=>document.getElementById(id);
+const svgNs='http://www.w3.org/2000/svg',svg=(name,attrs={})=>{
+ const el=document.createElementNS(svgNs,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;
+};
+const sec=ms=>(ms/1000).toString();
+const setText=(el,text)=>{if(el.textContent!==text)el.textContent=text};
+export function createManualView(){
+ let model=null,cursor=null;
+ const options=$('notePitch');
+ for(let n=0;n<=127;n++){const o=document.createElement('option');o.value=String(n);o.textContent=noteName(n);options.append(o)}
+ options.value='69';
+ function draw(){
+  const chart=$('pitchChart');chart.replaceChildren();if(!model)return;
+  const t=model.timeline,left=32,right=290,top=10,bottom=145;
+  const x=ms=>left+(right-left)*ms/t.durationMs;
+  const values=t.parts.flatMap(p=>p.events.filter(e=>e.kind==='note').map(e=>e.midi));
+  let lo=values.length?Math.max(0,Math.min(...values)-2):57,hi=values.length?Math.min(127,Math.max(...values)+2):81;
+  if(hi-lo<4){lo=Math.max(0,hi-4);hi=Math.min(127,lo+4)}
+  const y=m=>bottom-(m-lo)*(bottom-top)/(hi-lo);
+  const stride=Math.max(1,Math.ceil((hi-lo)/10));
+  for(let n=lo;n<=hi;n+=stride){
+   chart.append(svg('line',{x1:left,x2:right,y1:y(n),y2:y(n),stroke:'#374151'}));
+   const label=svg('text',{x:2,y:y(n)+3,fill:'#cbd5e1','font-size':9});label.textContent=noteName(n);chart.append(label);
+  }
+  const parts=[...t.parts].sort((a,b)=>Number(a.id===model.selected)-Number(b.id===model.selected));
+  for(const p of parts)for(const e of p.events.filter(e=>e.kind==='note')){
+   const selected=p.id===model.selected,color=MANUAL_PARTS.find(d=>d.id===p.id).color;
+   // Exact common y/time coordinates, selected appears thick and solid.
+   // Other parts remain dashed; exact unisons are inspectable in the list.
+   const line=svg('line',{x1:x(e.startMs),x2:x(e.endMs),y1:y(e.midi),y2:y(e.midi),stroke:color,'stroke-width':selected?6:3,'stroke-dasharray':selected?'none':'4 2','data-part':p.id,'data-midi':e.midi,'data-selected':selected});
+   const title=svg('title');title.textContent=p.label+' '+noteName(e.midi)+' '+sec(e.startMs)+'〜'+sec(e.endMs)+'秒';line.append(title);chart.append(line);
+  }
+  for(let i=0;i<=4;i++){const ms=t.durationMs*i/4,l=svg('text',{x:x(ms),y:161,fill:'#cbd5e1','font-size':9,'text-anchor':i===0?'start':i===4?'end':'middle'});l.textContent=(ms/1000).toFixed(1)+'秒';chart.append(l)}
+  cursor=svg('line',{x1:left,x2:left,y1:top,y2:bottom,stroke:'#fff','stroke-width':1,visibility:'hidden','data-cursor':'true'});chart.append(cursor);
+ }
+ function rows(){
+  const list=$('manualRows');list.replaceChildren();
+  const add=(text,fn)=>{const li=document.createElement('li'),b=document.createElement('button');li.append(document.createTextNode(text+' '));b.textContent='削除';b.className='secondary';b.onclick=()=>{fn();refresh()};li.append(b);list.append(li)};
+  for(const p of model.timeline.parts)for(const e of p.events)add(p.label+'：'+sec(e.startMs)+'〜'+sec(e.endMs)+'秒 '+(e.kind==='note'?noteName(e.midi):e.kind==='rest'?'休符':'不明'),()=>model.removeEvent(p.id,e.startMs,e.endMs));
+  for(const p of model.timeline.phrases)add('フレーズ：'+sec(p.startMs)+'〜'+sec(p.endMs)+'秒 '+p.label,()=>model.removePhrase(p.id));
+  if(!model.hasEntries){const li=document.createElement('li');li.textContent='まだ登録されていません。';list.append(li)}
+ }
+ let lastMs=null;
+ function position(ms){
+  lastMs=ms;if(!model||!cursor)return;
+  if(!Number.isFinite(ms)){$('currentPhrase').textContent='再生すると登録したフレーズを表示します。';$('currentTarget').textContent='';cursor.setAttribute('visibility','hidden');return}
+  const x=32+258*Math.min(1,Math.max(0,ms/model.timeline.durationMs));
+  cursor.setAttribute('x1',x);cursor.setAttribute('x2',x);cursor.setAttribute('visibility','visible');
+  const {phrase,target}=model.at(ms);
+  setText($('currentPhrase'),phrase?'フレーズ：'+phrase.label:'登録したフレーズなし');
+  setText($('currentTarget'),MANUAL_PARTS.find(p=>p.id===model.selected).label+'：'+(target.status==='note'?noteName(target.event.midi):target.status==='rest'?'休符':'見本なし・不明'));
+ }
+ function refresh(){draw();rows();position(lastMs)}
+ function reset(durationMs){
+  model=durationMs?createManualTimeline(durationMs):null;$('referenceSection').hidden=!model;lastMs=null;
+  $('targetPart').value=$('editPart').value='lead';$('manualStatus').textContent='';
+  $('referenceEditor').open=false;$('eventKind').value='note';$('pitchLabel').hidden=false;options.value='69';
+  for(const id of ['noteStart','noteEnd','phraseStart','phraseEnd','phraseText'])$(id).value='';
+  if(model){for(const id of ['noteStart','noteEnd','phraseStart','phraseEnd'])$(id).max=sec(durationMs);refresh()}
+  else{$('manualRows').replaceChildren();$('pitchChart').replaceChildren();cursor=null}
+ }
+ function edit(fn){
+  if(!model)return;
+  try{fn();refresh();$('manualStatus').textContent='登録しました。'}catch(e){$('manualStatus').textContent=e.message}
+ }
+ $('targetPart').onchange=()=>{if(model){model.select($('targetPart').value);draw();position(lastMs)}};
+ $('eventKind').onchange=()=>{$('pitchLabel').hidden=$('eventKind').value!=='note'};
+ $('addNote').onclick=()=>edit(()=>model.addEvent({partId:$('editPart').value,start:$('noteStart').value,end:$('noteEnd').value,kind:$('eventKind').value,midi:options.value}));
+ $('addPhrase').onclick=()=>edit(()=>model.addPhrase({start:$('phraseStart').value,end:$('phraseEnd').value,label:$('phraseText').value}));
+ return Object.freeze({reset,position,get hasEntries(){return !!model?.hasEntries}});
+}
