@@ -100,15 +100,20 @@ function wav(name,seconds,hz){
    }});
   });
   await base.goto(origin+'/');
+  assert.equal(await base.locator('#openSongPractice').getAttribute('target'),'_blank');
+  assert.equal(await base.locator('#openSongPractice').getAttribute('rel'),'noopener noreferrer');
+  assert.equal(await $('openBasicPractice').getAttribute('target'),'_blank');
   const noLease=()=>page.waitForFunction(async()=>!(await navigator.locks.query()).held.some(l=>l.name==='vocal-analyzer-audio-v1'));
   // Preview playing blocks basic capture before requesting a microphone.
   await $('play').click();await page.waitForFunction(()=>window.__audioEvents.starts===5);
+  await $('openBasicPractice').click();assert.match(await $('openBasicPracticeStatus').textContent(),/終えてから/);
   await base.locator('#quickStart').click();await base.waitForFunction(()=>document.getElementById('quickStatus').textContent.includes('別のタブ'));
   assert.equal(await base.evaluate(()=>window.__micCalls),0);
   await $('stop').click();await noLease();
   // Basic capture owns the same lock. Preview cannot play until capture
   // stops; a blocked request is never queued to auto-start afterward.
   await base.locator('#quickStart').click();await base.waitForFunction(()=>running);
+  await base.locator('#openSongPractice').click();assert.match(await base.locator('#openSongPracticeStatus').textContent(),/終えてから/);assert.equal(await base.evaluate(()=>running),true);
   assert.equal(await base.evaluate(()=>window.__micCalls),1);
   await $('play').click();await page.waitForFunction(()=>document.getElementById('playStatus').textContent.includes('別のタブ'));
   assert.equal((await events()).starts,5);
@@ -131,7 +136,15 @@ function wav(name,seconds,hz){
   await page.waitForFunction(()=>window.__audioEvents.starts===9);await noLease();
   await base.evaluate(()=>window.__micDenied=false);await base.locator('#quickStart').click();await base.waitForFunction(()=>running);
   await base.locator('#quickStop').click();await base.waitForFunction(()=>!running&&rec===null);await noLease();
-  await base.evaluate(()=>window.__syntheticContext?.close());await base.close();
+  await base.evaluate(()=>window.__syntheticContext?.close());
+  const baseSession=await base.evaluate(()=>{window.__modeLinkBlob=recordedBlob;return sessionId});
+  const songTabEvent=context.waitForEvent('page');await base.locator('#openSongPractice').click();
+  const songTab=await songTabEvent;await songTab.waitForLoadState('domcontentloaded');await songTab.locator('#loadDemo').waitFor();
+  assert.equal(new URL(songTab.url()).pathname,'/song-practice/prep.html');assert.equal(await songTab.locator('#referenceSection').isVisible(),false);
+  assert.equal(await songTab.evaluate(()=>window.opener),null);
+  assert.equal(await base.evaluate(()=>recordedBlob===window.__modeLinkBlob),true);assert.equal(await base.evaluate(()=>sessionId),baseSession);
+  await songTab.close();await base.close();
+
   // The native MP3 decoder receives actual locally encoded mathematical
   // signals, not fake frame payloads. Test CBR and VBR / MPEG2, mono/stereo.
   for(const [name,args] of [['cbr.mp3',['-b:a','128k','-ar','44100','-ac','2']],['vbr.mp3',['-q:a','4','-ar','22050','-ac','1']]]){
@@ -162,17 +175,29 @@ function wav(name,seconds,hz){
   await entry('upper','0.1','0.4','70');assert.match(await $('manualStatus').textContent(),/重なって/);
   assert.equal(await page.locator('#pitchChart [data-part]').count(),4);
   await $('phraseStart').fill('0.3');await $('phraseEnd').fill('0.8');await $('phraseText').fill('区間2');await $('addPhrase').click();
+  await $('phraseStart').fill('0');await $('phraseEnd').fill('0.3');await $('phraseText').fill('区間1');await $('addPhrase').click();
+  assert.equal(await $('phrasePickerPanel').isVisible(),true);
+  const beforePicker=(await events()).starts;
+  await $('phrasePicker').selectOption({label:'区間1（0.000〜0.300秒）'});
+  assert.equal(await $('rangeStart').inputValue(),'0');assert.equal(await $('rangeEnd').inputValue(),'0.3');
+  assert.match(await $('phrasePickerStatus').textContent(),/まだ始めていません/);
+  assert.equal(await $('previousPracticePhrase').isDisabled(),true);
+  await $('nextPracticePhrase').click();assert.equal(await $('rangeStart').inputValue(),'0.3');assert.equal(await $('rangeEnd').inputValue(),'0.8');
+  assert.equal(await $('nextPracticePhrase').isDisabled(),true);await $('previousPracticePhrase').click();
+  assert.equal(await $('rangeStart').inputValue(),'0');assert.equal(await $('rangeEnd').inputValue(),'0.3');
+  assert.equal((await events()).starts,beforePicker);
+
   await $('rangeStart').fill('0.35');await $('rangeEnd').fill('0.7');await $('loop').check();await $('play').click();
   await page.waitForFunction(()=>document.querySelector('#currentPhrase').textContent==='フレーズ：区間2');
-  assert.equal(await $('currentTarget').textContent(),'上ハモ：A4');await $('stop').click();
+  assert.equal(await $('currentTarget').textContent(),'上ハモ：A4');assert.equal(await $('phrasePicker').isDisabled(),true);assert.equal(await page.locator('#pitchChart [data-cursor]').getAttribute('visibility'),'visible');await $('stop').click();
   // A refused replacement keeps the selected voice and all annotations.
   await $('mixFile').setInputFiles(wav('replacement.wav',.9,137));
   page.once('dialog',dialog=>dialog.dismiss());await $('load').click();
-  assert.equal(await page.locator('#pitchChart [data-part]').count(),4);assert.equal(await $('targetPart').inputValue(),'upper');
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),2);assert.equal(await $('manualRows').locator('li').count(),6);assert.equal(await $('targetPart').inputValue(),'upper');
   await $('mixFile').setInputFiles({name:'bad.wav',mimeType:'audio/wav',buffer:Buffer.alloc(44)});
   page.once('dialog',dialog=>dialog.accept());await $('load').click();
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('読み込めません'));
-  assert.equal(await page.locator('#pitchChart [data-part]').count(),4);
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),2);assert.equal(await $('manualRows').locator('li').count(),6);
   page.once('dialog',dialog=>dialog.accept());
   await $('clear').click();await visible('controls',false);assert.match(await $('readyText').textContent(),/ありません/);
   const beforeDemo=(await events()).starts;
@@ -322,8 +347,9 @@ function wav(name,seconds,hz){
   assert.equal(await $('listenTake').isDisabled(),false);
   assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
   assert.match(await $('phraseFileStatus').textContent(),/終了時刻がない/);
+  assert.match(await $('phrasePicker').textContent(),/区間B（32\.500〜33\.500秒）/);
   await $('recordSong').click();await page.waitForFunction(()=>document.querySelector('#currentPhrase').textContent==='フレーズ：区間A');
-  assert.equal(await $('nextPhrase').textContent(),'次：区間B');
+  assert.equal(await $('nextPhrase').textContent(),'次：区間B');assert.equal(await $('phrasePicker').isDisabled(),true);
   await page.waitForFunction(()=>document.querySelector('#currentPhrase').textContent==='フレーズ：区間B');
   assert.equal(await $('previousPhrase').textContent(),'前：区間A');assert.equal(await $('nextPhrase').textContent(),'次：区間C');
   await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.includes('録音が終わりました'));await noLease();
@@ -562,18 +588,23 @@ function wav(name,seconds,hz){
   page.once('dialog',d=>d.accept());await $('load').click();
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('音源の準備ができました'));
   const longEnd=Number(await $('rangeEnd').inputValue());assert.ok(longEnd>15.9);
+  await $('referenceEditor').locator(':scope > summary').click();
+  await $('phraseStart').fill('0');await $('phraseEnd').fill(String(longEnd));await $('phraseText').fill('長い練習フレーズ');await $('addPhrase').click();
+  await $('rangeStart').fill('1');await $('rangeEnd').fill('2');assert.equal(await $('phrasePicker').inputValue(),'');
+  await $('phrasePicker').selectOption({label:'長い練習フレーズ（0.000〜'+longEnd.toFixed(3)+'秒）'});
+  assert.equal(Number(await $('rangeEnd').inputValue()),longEnd);assert.match(await $('recordRangeNotice').textContent(),/15秒以内/);
   const beforeGo=(await events()).starts,micBeforeGo=await page.evaluate(()=>window.__songMicCalls);
   await $('goToRecording').click();assert.match(await $('recordRangeNotice').textContent(),/15秒以内/);
   assert.equal(await $('shortenForRecording').isVisible(),true);assert.equal(Number(await $('rangeEnd').inputValue()),longEnd);
   await $('shortenForRecording').click();assert.equal(await $('rangeEnd').inputValue(),'15');
   assert.equal(await $('recordRangeNotice').textContent(),'');assert.equal(await $('shortenForRecording').isVisible(),false);
   assert.equal((await events()).starts,beforeGo);assert.equal(await page.evaluate(()=>window.__songMicCalls),micBeforeGo);
-  assert.equal(await $('recordSong').isDisabled(),false);
+  assert.equal(await $('recordSong').isDisabled(),false);assert.match(await $('manualRows').textContent(),/長い練習フレーズ/);assert.equal(await $('phrasePicker').inputValue(),'');
   // Explicit independent MediaRecorder mode: local math-only guide and
   // separate mathematical input. The raw capture has a prep lead, not an
   // exact song-time grid. Preserve strict previous take and prevent archive
   // or precise overlay of approximate-mode audio.
-  await $('loadDemo').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('サンプルの準備ができました'));
+  page.once('dialog',d=>d.accept());await $('loadDemo').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('サンプルの準備ができました'));
   assert.equal(await $('captureGuidePanel').isVisible(),true);assert.equal(await $('captureGuide').isChecked(),false);
   await $('rangeStart').fill('1');await $('rangeEnd').fill('2.5');await $('targetPart').selectOption('lead');await $('demoSolo').click();
   await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close();window.__songMicHz=261.625565});
@@ -746,6 +777,10 @@ function wav(name,seconds,hz){
   assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
   assert.equal((await events()).starts,beforeCandidateStarts);assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeCandidateMics);
   assert.equal(await $('voiceCandidateChannel').locator('option[value="1"]').evaluate(e=>e.disabled),true);assert.equal(await $('voiceCandidateChannel').inputValue(),'0');
+  const baseTabEvent=context.waitForEvent('page');await $('openBasicPractice').click();const baseTab=await baseTabEvent;
+  await baseTab.waitForLoadState('domcontentloaded');await baseTab.locator('#quickPractice').waitFor();
+  assert.equal(new URL(baseTab.url()).pathname,'/index.html');assert.equal(await baseTab.evaluate(()=>window.opener),null);
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),2);await baseTab.close();
   const stale=await context.newPage(),staleErrors=[];
   stale.on('pageerror',e=>staleErrors.push(e.message));
   await stale.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});
