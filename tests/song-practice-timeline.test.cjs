@@ -226,6 +226,8 @@ const assert=require('node:assert/strict');
  assert.equal(validateTakeMetadata({...takeMeta,offsetMs:62000,reference:windowText}).offsetMs,62000);
  for(const change of [{label:' '},{part:'lead'},{offsetMs:32001},{endMs:2001},{frames:95999},{sampleRate:8000},{reference:'{}'},{id:'bad'}])assert.throws(()=>validateTakeMetadata({...takeMeta,...change}));
  const {analyzeRecordedPitch}=await import('../song-practice/recorded-pitch.mjs');
+ const {stableNoteCandidates,referenceSampleWindow}=await import('../song-practice/reference-candidates.mjs');
+ const refWindow=(end,offset=0)=>({sampleStartMs:offset,clipStartMs:offset,clipEndMs:offset+end});
  const offlineSource=html.slice(html.indexOf('function centeredCandidates('),html.indexOf('// BEGIN INPUT SUPPORT'));
  const recordedSource=fs.readFileSync(path.join(__dirname,'../song-practice/recorded-pitch.mjs'),'utf8');
  assert.equal(recordedSource.slice(recordedSource.indexOf('function centeredCandidates('),recordedSource.indexOf('export const RECORDED_PITCH_METHOD')).trim(),offlineSource.trim());
@@ -235,18 +237,45 @@ const assert=require('node:assert/strict');
   assert.ok(v.counts.detected>=94&&v.counts.edge>=2);
   assert.ok(v.rows.filter(p=>p.hz).every(p=>Math.abs(1200*Math.log2(p.hz/f))<15));
   assert.deepEqual(pcm,copy);assert.ok(v.rows.every((p,i)=>p.ms>=0&&p.ms<v.durationMs&&(i===0||p.ms>v.rows[i-1].ms)));
+  const candidate=stableNoteCandidates(v,refWindow(1000,6000));
+  assert.equal(candidate.length,1);assert.equal(candidate[0].midi,Math.round(69+12*Math.log2(f/440)));
+  assert.ok(candidate[0].startMs>6000&&candidate[0].startMs<=6050&&candidate[0].endMs<7000&&candidate[0].endMs>=6950);
+
  }
  const rate=48000,signal=Float32Array.from({length:rate*2},(_,i)=>i<rate*.5?.12*Math.sin(2*Math.PI*220*i/rate):i>rate*1.5?.12*Math.sin(2*Math.PI*330*i/rate):0);
  const g=analyzeRecordedPitch(signal,rate);
  assert.equal(g.rows.filter(p=>p.ms>600&&p.ms<1400&&p.hz).length,0);assert.ok(g.counts.below_gate>90);
+ const separated=stableNoteCandidates(g,refWindow(2000));
+ assert.deepEqual(separated.map(e=>e.midi),[57,64]);assert.ok(separated[0].endMs<=550&&separated[1].startMs>=1450);
+
  for(const pcm of [new Float32Array(rate),new Float32Array(rate).fill(.125),Float32Array.from({length:rate},(_,i)=>.0005*Math.sin(2*Math.PI*220*i/rate))]){
-  const r=analyzeRecordedPitch(pcm,rate);assert.equal(r.counts.detected,0);assert.ok(r.counts.below_gate>90);
+  const r=analyzeRecordedPitch(pcm,rate);assert.equal(r.counts.detected,0);assert.ok(r.counts.below_gate>90);assert.deepEqual(stableNoteCandidates(r,refWindow(1000)),[]);
  }
  let seed=1;const noise=Float32Array.from({length:rate},()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return (seed/4294967296-.5)*.2});
- assert.equal(analyzeRecordedPitch(noise,rate).counts.detected,0);
+ const noiseResult=analyzeRecordedPitch(noise,rate);assert.equal(noiseResult.counts.detected,0);assert.deepEqual(stableNoteCandidates(noiseResult,refWindow(1000)),[]);
  const harmonic=Float32Array.from({length:rate},(_,i)=>.03*Math.sin(2*Math.PI*110*i/rate)+.12*Math.sin(2*Math.PI*220*i/rate)+.02*Math.sin(2*Math.PI*330*i/rate));
  const h=analyzeRecordedPitch(harmonic,rate);assert.ok(h.counts.detected>90);assert.ok(h.rows.filter(p=>p.hz).every(p=>Math.abs(1200*Math.log2(p.hz/110))<15));
  for(const [pcm,sr] of [[new Float32Array([NaN]),rate],[new Float32Array(0),rate],[new Float32Array(120001),8000],[new Float32Array(2),7999]])assert.throws(()=>analyzeRecordedPitch(pcm,sr));
+ assert.deepEqual(stableNoteCandidates(h,refWindow(1000)).map(e=>e.midi),[45]);
+ const offGrid=Float32Array.from({length:rate},(_,i)=>.12*Math.sin(2*Math.PI*440*2**(.45/12)*i/rate));
+ assert.deepEqual(stableNoteCandidates(analyzeRecordedPitch(offGrid,rate),refWindow(1000)),[]);
+ const short=Float32Array.from({length:rate},(_,i)=>i<rate*.12?.12*Math.sin(2*Math.PI*220*i/rate):0);
+ assert.deepEqual(stableNoteCandidates(analyzeRecordedPitch(short,rate),refWindow(1000)),[]);
+ let phase=0;const cycling=Float32Array.from({length:rate},(_,i)=>{phase+=2*Math.PI*440*2**(.6*Math.sin(2*Math.PI*5*i/rate)/12)/rate;return .12*Math.sin(phase)});
+ assert.deepEqual(stableNoteCandidates(analyzeRecordedPitch(cycling,rate),refWindow(1000)),[]);
+ // Exact support gaps must split, not be converted to rests or bridged.
+ const mock={method:'centered-frame-observation-v1',durationMs:1000,hopMs:10,rows:Array.from({length:100},(_,i)=>i===50?{ms:i*10,hz:null,reason:'uncertain'}:{ms:i*10,hz:220,reason:'detected'})};
+ assert.deepEqual(stableNoteCandidates(mock,refWindow(1000)),[{startMs:0,endMs:490,kind:'note',midi:57},{startMs:510,endMs:990,kind:'note',midi:57}]);
+ for(const alter of [x=>x.rows[1].ms=0,x=>x.rows[1].hz=NaN,x=>x.rows[50].hz=220,x=>x.hopMs=100,x=>x.method='other']){const bad=structuredClone(mock);alter(bad);assert.throws(()=>stableNoteCandidates(bad,refWindow(1000)))}
+ const stereo=[new Float32Array(44100*2).fill(.25),Float32Array.from({length:44100*2},(_,i)=>Math.sin(i*.03)*.1)];
+ const win=referenceSampleWindow({sampleRate:44100,length:88200,numberOfChannels:2,getChannelData:c=>stereo[c]},1,{clipStartMs:123,clipEndMs:999});
+ assert.deepEqual(win.pcm,stereo[1].slice(Math.ceil(123*44.1),Math.floor(999*44.1)));assert.ok(win.sampleStartMs>=123);
+ assert.throws(()=>referenceSampleWindow({sampleRate:44100,length:88200,numberOfChannels:2,getChannelData:c=>stereo[c]},2,{clipStartMs:123,clipEndMs:999}));
+ const destNotes=createManualTimeline(2000);destNotes.addEvent({partId:'upper',start:'0',end:'.5',kind:'rest',midi:''});
+ destNotes.addEvent({partId:'lead',start:'0',end:'1',kind:'note',midi:'57'});
+ destNotes.appendPartNotes('upper',[{startMs:500,endMs:1000,kind:'note',midi:64}]);
+ const exactBefore=destNotes.timeline;assert.throws(()=>destNotes.appendPartNotes('upper',[{startMs:1000,endMs:1500,kind:'note',midi:64},{startMs:400,endMs:600,kind:'note',midi:60}]));
+ assert.equal(destNotes.timeline,exactBefore);assert.equal(destNotes.at(100).target.event.midi,57);destNotes.select('upper');assert.equal(destNotes.at(300).target.status,'rest');assert.equal(destNotes.at(600).target.event.midi,64);
  const {recordedClip,clipAround}=await import('../song-practice/recorded-clip.mjs');
  assert.deepEqual(recordedClip('0.250','1.125',2000),{clipStartMs:250,clipEndMs:1125});
  assert.deepEqual(clipAround(0,2000),{clipStartMs:0,clipEndMs:1000});

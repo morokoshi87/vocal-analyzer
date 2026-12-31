@@ -1,7 +1,7 @@
 // Explicit, portable one-take backup. V1 retains its exact mono PCM
 // format. V2 retains approximate guide recording PCM and original WebM,
 // not the guide source itself. No decoding, network or timing inference.
-import {validateTakeMetadata,validateGuideMetadata} from './take-store.mjs?v=20261231-1800-a';
+import {validateTakeMetadata,validateGuideMetadata} from './take-store.mjs?v=20261231-1830-a';
 const MAGIC='VATK0001',GUIDE_MAGIC='VATK0002',HEADER=12,META_MAX=256*1024;
 const STRICT_MAX=HEADER+META_MAX+96000*15*4,WEBM_MAX=2*1024*1024;
 export const TAKE_BACKUP_MAX_BYTES=HEADER+META_MAX+96000*15*4*2+WEBM_MAX;

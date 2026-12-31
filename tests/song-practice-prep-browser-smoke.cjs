@@ -11,7 +11,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -714,6 +714,38 @@ function wav(name,seconds,hz){
 
   await page.evaluate(async()=>{if(window.__songInputContext?.state!=='closed')await window.__songInputContext.close()});
 
+  // Candidate bars are only offered for an explicitly provided voice
+  // track, are unselected on preview and do not modify the reference.
+  assert.equal(await $('voiceCandidatePanel').isVisible(),false);
+  if(!await $('ownSource').evaluate(e=>e.open))await $('ownSource').locator('summary').click();
+  await $('sourceMode').selectOption('separate');await $('useWaveWindow').uncheck();
+  await $('vocalFile').setInputFiles(wav('isolated-math-tone.wav',1.2,220));
+  await $('load').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('準備ができました'));
+  await $('referenceEditor').locator(':scope > summary').click();await $('voiceCandidatePanel').locator(':scope > summary').click();
+  assert.equal(await $('analyzeVoiceCandidates').isDisabled(),true);
+  await entry('lead','0','0.1','60');await $('voiceCandidatePart').selectOption('upper');
+  await $('voiceCandidateConfirm').check();
+  const beforeCandidateStarts=(await events()).starts;
+  const beforeCandidateMics=await page.evaluate(()=>window.__songMicCalls);
+  await $('analyzeVoiceCandidates').click();
+  await page.waitForFunction(()=>document.querySelector('#voiceCandidateStatus').textContent.includes('安定した音の高さの候補があります'));
+  const candidateChecks=page.locator('#voiceCandidateRows input[data-voice-candidate]');
+  assert.equal(await candidateChecks.count(),1);assert.equal(await candidateChecks.first().isChecked(),false);
+  assert.match(await $('voiceCandidateRows').textContent(),/A3/);assert.equal(await $('applyVoiceCandidates').isDisabled(),true);
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),1);
+  await candidateChecks.first().check();await $('applyVoiceCandidates').click();
+  assert.match(await $('voiceCandidateStatus').textContent(),/追加しました/);
+  assert.equal(await page.locator('#pitchChart [data-part="upper"][data-midi="57"]').count(),1);
+  assert.equal(await page.locator('#pitchChart [data-part="lead"][data-midi="60"]').count(),1);
+  assert.equal(await $('targetPart').inputValue(),'lead');
+  await $('analyzeVoiceCandidates').click();await page.waitForFunction(()=>document.querySelector('#voiceCandidateStatus').textContent.includes('安定した音の高さの候補があります'));
+  await candidateChecks.first().check();await $('applyVoiceCandidates').click();
+  assert.match(await $('voiceCandidateStatus').textContent(),/重なり/);
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
+  await $('rangeStart').fill('0.1');assert.equal(await candidateChecks.count(),0);assert.equal(await $('applyVoiceCandidates').isDisabled(),true);
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
+  assert.equal((await events()).starts,beforeCandidateStarts);assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeCandidateMics);
+  assert.equal(await $('voiceCandidateChannel').locator('option[value="1"]').evaluate(e=>e.disabled),true);assert.equal(await $('voiceCandidateChannel').inputValue(),'0');
   const stale=await context.newPage(),staleErrors=[];
   stale.on('pageerror',e=>staleErrors.push(e.message));
   await stale.route('**/*',r=>{if(r.request().url().startsWith(origin+'/'))return r.continue();blocked.push(r.request().url());return r.abort()});

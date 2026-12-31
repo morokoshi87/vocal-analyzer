@@ -1,7 +1,7 @@
-import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1800-a';
-import {readPhraseReference,clipPhraseReference,PHRASE_REFERENCE_LIMITS} from './phrase-reference.mjs?v=20261231-1800-a';
-import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs?v=20261231-1800-a';
-import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs?v=20261231-1800-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20261231-1830-a';
+import {readPhraseReference,clipPhraseReference,PHRASE_REFERENCE_LIMITS} from './phrase-reference.mjs?v=20261231-1830-a';
+import {readMidiReference,clipMidiLane,MIDI_REFERENCE_LIMITS} from './midi-reference.mjs?v=20261231-1830-a';
+import {createManualTimeline,MANUAL_PARTS,noteName} from './manual-timeline.mjs?v=20261231-1830-a';
 const $=id=>document.getElementById(id);
 const svgNs='http://www.w3.org/2000/svg',svg=(name,attrs={})=>{
  const el=document.createElementNS(svgNs,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;
@@ -194,5 +194,9 @@ export function createManualView({onChanged=()=>{},backupContext=()=>null}={}){
  $('eventKind').onchange=()=>{$('pitchLabel').hidden=$('eventKind').value!=='note'};
  $('addNote').onclick=()=>edit(()=>model.addEvent({partId:$('editPart').value,start:$('noteStart').value,end:$('noteEnd').value,kind:$('eventKind').value,midi:options.value}));
  $('addPhrase').onclick=()=>edit(()=>model.addPhrase({start:$('phraseStart').value,end:$('phraseEnd').value,label:$('phraseText').value}));
- return Object.freeze({reset,restorePrepared,position,setTrace,setComparison,appendPitch,get trace(){return trace.slice()},get scope(){return scope},get timeline(){return model?.timeline},get selected(){return model?.selected},get hasEntries(){return !!model?.hasEntries}});
+ function appendCandidates(part,events,expected){
+  if(!model||model.timeline!==expected||$('referenceEditor').inert)throw TypeError('見本が変わりました。候補を調べ直してください。');
+  model.appendPartNotes(part,events);refresh();
+ }
+ return Object.freeze({reset,restorePrepared,appendCandidates,position,setTrace,setComparison,appendPitch,get trace(){return trace.slice()},get scope(){return scope},get timeline(){return model?.timeline},get selected(){return model?.selected},get hasEntries(){return !!model?.hasEntries}});
 }
