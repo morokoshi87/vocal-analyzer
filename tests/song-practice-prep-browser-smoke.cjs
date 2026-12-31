@@ -206,7 +206,19 @@ function wav(name,seconds,hz){
 
   await $('rangeStart').fill('0.35');await $('rangeEnd').fill('0.7');await $('loop').check();await $('play').click();
   await page.waitForFunction(()=>document.querySelector('#currentPhrase').textContent==='フレーズ：区間2');
-  assert.equal(await $('currentTarget').textContent(),'上ハモ：A4');assert.equal(await $('phrasePicker').isDisabled(),true);assert.equal(await page.locator('#pitchChart [data-cursor]').getAttribute('visibility'),'visible');await $('stop').click();
+  assert.equal(await $('currentTarget').textContent(),'上ハモ：A4');assert.equal(await $('phrasePicker').isDisabled(),true);assert.equal(await page.locator('#pitchChart [data-cursor]').getAttribute('visibility'),'visible');
+  const hideSongPage=()=>page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));delete document.hidden});
+  await hideSongPage();await noLease();assert.equal(await $('stop').isDisabled(),true);
+  assert.match(await $('playStatus').textContent(),/画面を離れたため再生を止め/);
+  assert.equal(await page.locator('#pitchChart [data-cursor]').getAttribute('visibility'),'hidden');
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),2);assert.equal(await $('manualRows').locator('li').count(),6);
+  const afterHide=await events();
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.querySelector('#play').click();delete document.hidden});
+  assert.equal((await events()).starts,afterHide.starts);await noLease();
+  // Hide in the same task as the click, while audio-lock acquisition is pending.
+  await page.evaluate(()=>{document.querySelector('#play').click();Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));delete document.hidden});
+  await noLease();assert.equal((await events()).starts,afterHide.starts);
+  assert.equal(await $('stop').isDisabled(),true);
   // A refused replacement keeps the selected voice and all annotations.
   await $('mixFile').setInputFiles(wav('replacement.wav',.9,137));
   page.once('dialog',dialog=>dialog.dismiss());await $('load').click();
@@ -325,7 +337,9 @@ function wav(name,seconds,hz){
   assert.equal(await $('saveTakePanel').evaluate(e=>e.open),true);
   await $('saveTakePanel').locator('summary').click();
   await $('listenTake').click();await page.waitForFunction(()=>document.querySelector('#takeStatus').textContent.includes('再生中'));
-  await $('stopTake').click();await noLease();
+  await hideSongPage();await noLease();assert.equal(await $('stopTake').isDisabled(),true);
+  assert.match(await $('takeStatus').textContent(),/画面を離れたため再生を止め/);
+  assert.equal(await page.locator('#pitchChart [data-input-hz]').count(),points);
   await page.evaluate(async()=>{await window.__songInputContext.close();window.__songMicDeny=true});
   await $('recordSong').click();await page.waitForFunction(()=>document.querySelector('#recordStatus').textContent.includes('許可が得られません'));
   assert.equal(await $('listenTake').isDisabled(),false);await noLease();
