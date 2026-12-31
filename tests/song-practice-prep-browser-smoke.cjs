@@ -900,6 +900,16 @@ function wav(name,seconds,hz){
   await $('rangeEnd').fill('0.9');assert.equal(await $('expressionGoalDraft').inputValue(),'');assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);
   const beforeResumeIntentMics=await page.evaluate(()=>window.__songMicCalls);
   await $('openArchive').click();const goalRow=page.locator('[data-archive-id]').filter({hasText:'目標Aの録音'});await goalRow.waitFor();
+  const allArchiveCount=await page.locator('[data-archive-id]').count();
+  await goalRow.locator('[data-archive-action="filter"]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===1&&document.querySelector('#archiveFilterInfo').textContent.includes('目標Aの録音'));
+  assert.match(await page.locator('[data-archive-id]').textContent(),/目標Aの録音/);
+  assert.equal(await page.locator('[data-archive-id]').filter({hasText:'目標Bの録音'}).count(),0);
+  await $('favoriteOnly').check();await page.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===0);
+  assert.match(await $('archiveListStatus').textContent(),/該当する録音はありません/);
+  await $('favoriteOnly').uncheck();await goalRow.waitFor();
+  await $('clearArchiveFilter').click();await page.waitForFunction(n=>document.querySelectorAll('[data-archive-id]').length===n,allArchiveCount);
+  assert.equal(await $('archiveFilterInfo').isVisible(),false);
   page.once('dialog',d=>d.accept());await goalRow.locator('[data-archive-action="resume"]').click();
   await page.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('表現目標を復元しました'));
   assert.equal(await $('expressionGoalDraft').inputValue(),'数学目標A');assert.equal(await $('rangeEnd').inputValue(),'0.8');assert.match(await $('resumeReflectionNotice').textContent(),/次は数学条件Aを試す/);
