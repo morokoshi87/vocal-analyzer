@@ -209,7 +209,7 @@ $('prepareExternal').onclick=()=>{
  if((reference.hasEntries||take)&&!window.confirm('練習区間を入れ替えると、登録した見本・録音は消えます。入れ替えますか？'))return;
  try{
   ensureContext();stopPlayback('');assets.clear();renderLoaded();
-  externalOffsetMs=Math.round(start*1000);preparedDurationMs=length*1000;reference.reset(preparedDurationMs);
+  externalOffsetMs=Math.round(start*1000);preparedDurationMs=length*1000;reference.reset(preparedDurationMs,null,externalOffsetMs);
   $('readyText').textContent='別プレイヤーで練習：曲の'+start+'〜'+(start+length)+'秒（手動同期の目安）';
   $('externalNotice').hidden=false;$('externalNotice').textContent='下の秒数と音程バーは選んだ区間の先頭を0秒とします。原曲の音程・フレーズは未登録です。';
   $('mixNote').hidden=true;

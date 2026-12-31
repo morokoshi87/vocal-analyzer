@@ -127,5 +127,36 @@ const assert=require('node:assert/strict');
   assert.equal(estimateLivePitch(new Float32Array(pcm.length),rate),null);
  }
  assert.equal(tested,45);
+ const {readMidiReference,clipMidiLane}=await import('../song-practice/midi-reference.mjs');
+ const smf=(tracks,format=tracks.length===1?0:1,division=480)=>{
+  const h=Buffer.alloc(14);h.write('MThd');h.writeUInt32BE(6,4);h.writeUInt16BE(format,8);h.writeUInt16BE(tracks.length,10);h.writeUInt16BE(division,12);
+  const parts=[h];for(const t of tracks){const b=Buffer.alloc(8);b.write('MTrk');b.writeUInt32BE(t.length,4);parts.push(b,Buffer.from(t))}
+  const x=Buffer.concat(parts);return x.buffer.slice(x.byteOffset,x.byteOffset+x.byteLength);
+ };
+ const endTrack=[0,255,47,0];
+ const tempo=[0,255,81,3,7,161,32,0x83,0x60,255,81,3,15,66,64,...endTrack]; // 500k -> 1M at tick480
+ const single=[0,0x90,57,100,0x83,0x60,57,0,0,0x90,60,100,0x83,0x60,0x80,60,0,...endTrack];
+ const poly=[0,0x91,57,100,0,60,100,0x83,0x60,57,0,0,60,0,...endTrack];
+ const midi=readMidiReference(smf([tempo,single,poly]));
+ assert.equal(midi.ppq,480);assert.equal(midi.lanes[0].id,'1:0');assert.equal(midi.lanes[0].status,'monophonic');
+ assert.equal(midi.lanes[1].status,'polyphonic');
+ assert.deepEqual(clipMidiLane(midi,'1:0',250,1000),[{startMs:0,endMs:250,kind:'note',midi:57},{startMs:250,endMs:1000,kind:'note',midi:60}]);
+ assert.throws(()=>clipMidiLane(midi,'2:1',0,1000),/1つの音/);assert.throws(()=>clipMidiLane(midi,'1:0',2000,1000),/ありません/);
+ assert.throws(()=>readMidiReference(smf([single],2)));
+ assert.throws(()=>readMidiReference(smf([single],0,0xe728)));
+ assert.throws(()=>readMidiReference(smf([single.slice(0,-1)])));
+ assert.throws(()=>readMidiReference(smf([[0x81,0x81,0x81,0x81,0,...endTrack]])));
+ assert.throws(()=>readMidiReference(smf([[0,57,100,...endTrack]])));
+ assert.throws(()=>readMidiReference(smf([tempo,[0,255,81,3,7,0,0,...endTrack],single])));
+ const odd=readMidiReference(smf([[0,0x90,57,100,0,57,100,0x83,0x60,57,0,...endTrack]]));
+ assert.equal(odd.lanes[0].status,'ambiguous');
+ const unclosed=readMidiReference(smf([[0,0x90,57,100,...endTrack]]));assert.equal(unclosed.lanes[0].status,'ambiguous');
+ const perc=readMidiReference(smf([[0,0x99,35,100,0x83,0x60,35,0,...endTrack]]));assert.equal(perc.lanes[0].status,'percussion');
+ const editable=createManualTimeline(1500);editable.addEvent({partId:'lower',start:'0',end:'1',kind:'note',midi:'48'});
+ editable.replacePartEvents('lead',clipMidiLane(midi,'1:0',0,1500));
+ assert.equal(editable.at(500).target.event.midi,60);assert.equal(editable.timeline.parts[2].events.length,1);
+ const beforeBad=editable.timeline;
+ assert.throws(()=>editable.replacePartEvents('lead',[{startMs:0,endMs:2000,kind:'note',midi:57}]));
+ assert.equal(editable.timeline,beforeBad);
  console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -3,17 +3,15 @@
 // microphone, song recording, account, storage or external requests.
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {chromium}=require('playwright-core');
-const {spawnSync}=require('node:child_process');
-function mp3Fixture(name,args){
- const input=wav('math.wav',1.2,137).buffer,dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'va-mp3-'));
- try{
-  const output=path.join(dir,name);
-  const r=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-f','wav','-i','pipe:0','-acodec','libmp3lame',...args,output],{input});
-  assert.equal(r.status,0,r.stderr?.toString());return {name,mimeType:'audio/mpeg',buffer:fs.readFileSync(output)};
- }finally{fs.rmSync(dir,{recursive:true,force:true})}
+const crypto=require('node:crypto');
+const mathMp3=require('./fixtures/song-math-mp3.json');
+function mp3Fixture(name){
+ const f=mathMp3.fixtures[name.replace('.mp3','')],buffer=Buffer.from(f.base64,'base64');
+ assert.equal(buffer.length,f.bytes);assert.equal(crypto.createHash('sha256').update(buffer).digest('hex'),f.sha256);
+ return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});res.end(fs.readFileSync(path.join(root,p.slice(1))))}
@@ -137,7 +135,7 @@ function wav(name,seconds,hz){
   // The native MP3 decoder receives actual locally encoded mathematical
   // signals, not fake frame payloads. Test CBR and VBR / MPEG2, mono/stereo.
   for(const [name,args] of [['cbr.mp3',['-b:a','128k','-ar','44100','-ac','2']],['vbr.mp3',['-q:a','4','-ar','22050','-ac','1']]]){
-   await $('mixFile').setInputFiles(mp3Fixture(name,args));await $('load').click();
+   await $('mixFile').setInputFiles(mp3Fixture(name));await $('load').click();
    await page.waitForFunction(()=>/準備ができました|読み込めません/.test(document.querySelector('#status').textContent));
    assert.match(await $('status').textContent(),/準備ができました/);
    assert.match(await $('tracks').textContent(),new RegExp(name.replace('.','\\.')));
@@ -245,6 +243,27 @@ function wav(name,seconds,hz){
   await page.waitForFunction(()=>window.__songStream.getAudioTracks()[0].readyState==='ended');
   assert.equal(await $('listenTake').isDisabled(),false);assert.equal(await page.locator('#pitchChart [data-input-hz]').count(),points);
   await page.evaluate(async()=>{await window.__songInputContext.close();window.__songMicDeferred=false});
+  // Locally selected MIDI with exact mathematical held-note data; no
+  // song, network or automatic voice assignment.
+  const head=Buffer.alloc(14),track=Buffer.from([0,0x90,60,100,0x8f,0x00,60,0,0,255,47,0]),chunk=Buffer.alloc(8);
+  head.write('MThd');head.writeUInt32BE(6,4);head.writeUInt16BE(1,10);head.writeUInt16BE(480,12);
+  chunk.write('MTrk');chunk.writeUInt32BE(track.length,4);
+  await $('referenceEditor').locator('details summary').click();
+  assert.equal(await $('midiOffset').inputValue(),'32');
+  await $('midiFile').setInputFiles({name:'math-reference.mid',mimeType:'audio/midi',buffer:Buffer.concat([head,chunk,track])});
+  await $('readMidi').click();await page.waitForFunction(()=>document.querySelector('#midiStatus').textContent.includes('トラックを選んで'));
+  await $('midiLane').selectOption('0:0');await $('midiOffset').fill('0');await $('midiPart').selectOption('upper');
+  await $('applyMidi').click();assert.match(await $('midiStatus').textContent(),/1音を登録/);
+  assert.equal(await page.locator('#pitchChart [data-part="upper"]').count(),1);
+  assert.equal(await page.locator('#pitchChart [data-part="lead"]').count(),1);
+  assert.equal(await $('listenTake').isDisabled(),false);
+  // Bad or refused MIDI must not mutate established reference notes.
+  await $('midiPart').selectOption('lead');page.once('dialog',dialog=>dialog.dismiss());await $('applyMidi').click();
+  assert.equal(await page.locator('#pitchChart [data-part="lead"][data-midi="57"]').count(),1);
+  await $('midiFile').setInputFiles({name:'broken.mid',mimeType:'audio/midi',buffer:Buffer.alloc(30)});
+  await $('readMidi').click();await page.waitForFunction(()=>document.querySelector('#midiStatus').textContent.includes('確認できません'));
+  assert.equal(await $('applyMidi').isDisabled(),true);
+  assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
