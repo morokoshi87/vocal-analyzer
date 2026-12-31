@@ -139,6 +139,59 @@ const server=http.createServer((req,res)=>{
    if(missingReason!=='input-missing'||missingOut.getChannelData(0).some(v=>v!==0))throw Error('missing input must not produce an accepted recording');
    return {cases,seekAt,stopAt,newStart,captured,missingReason,imported:{rate:sr,durationMs:pair.snapshot.durationMs,firstMs:pair.snapshot.tracks[0].durationMs,failedPreserved:failed}};
   });
+  // Fixed independent recorder probe, not production capture or musical
+  // source. Record direct native MediaRecorder input; the guide playback
+  // is scheduled on a separate AudioContext. Never claim exact frame sync.
+  const media=await page.evaluate(async()=>{
+   const {createSongTransport}=await import('/song-practice/transport.mjs');
+   const {estimateLivePitch}=await import('/song-practice/live-pitch.mjs');
+   const mime='audio/webm;codecs=opus';if(!MediaRecorder.isTypeSupported(mime))throw Error('Probe recorder format unsupported');
+   const playback=new AudioContext({sampleRate:48000});await playback.resume();
+   const make=hz=>{const b=playback.createBuffer(1,48000*3,48000),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=.03*Math.sin(2*Math.PI*hz*i/48000);return b};
+   const sources=[{id:'guide',buffer:make(137)},{id:'other',buffer:make(193)}];
+   const bounded=(promise,ms,label)=>{let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label)),ms)})]).finally(()=>clearTimeout(timer))};
+   const results=[];
+   try{
+    for(const [seconds,cancel] of [[.6,null],[1,'before'],[1,null],[1.5,'during'],[1.5,null]]){
+     const input=new AudioContext({sampleRate:44100}),osc=input.createOscillator(),gain=input.createGain(),dst=input.createMediaStreamDestination();
+     osc.frequency.value=261.625565;gain.gain.value=.12;osc.connect(gain);gain.connect(dst);osc.start();await input.resume();
+     const track=dst.stream.getAudioTracks()[0],rec=new MediaRecorder(dst.stream,{mimeType:mime}),chunks=[];
+     let startTime,stopTime,guideStart,naturalEnded=false,error=null,endedResolve;
+     const natural=new Promise(r=>endedResolve=r);
+     const guide=createSongTransport(playback,sources,{onPlaybackEnd:()=>{naturalEnded=true;endedResolve()}});
+     const started=new Promise(r=>rec.addEventListener('start',()=>{startTime=playback.currentTime;r()},{once:true}));
+     const stopped=new Promise(r=>rec.addEventListener('stop',()=>{stopTime=playback.currentTime;r()},{once:true}));
+     rec.addEventListener('dataavailable',e=>{if(e.data.size)chunks.push(e.data)});
+     rec.addEventListener('error',e=>{error=e.error?.name??'recorder error'});
+     try{
+      rec.start();await bounded(started,2000,'recorder start timeout');
+      guideStart=playback.currentTime+.2;guide.start({clipStartMs:250,clipEndMs:250+seconds*1000,contextStartSec:guideStart});
+      if(cancel){await new Promise(r=>setTimeout(r,cancel==='before'?30:400));guide.stop()}
+      else await bounded(natural,Math.ceil((seconds+2)*1000),'reference finish timeout');
+      rec.stop();await bounded(stopped,2000,'recorder stop timeout');track.stop();
+      if(error||rec.state!=='inactive'||track.readyState!=='ended')throw Error('recorder did not stop');
+      if(cancel){
+       if(naturalEnded||guide.position().status!=='stopped')throw Error('cancel did not stop reference');
+       results.push({seconds,cancel,discarded:true,stopped:true});continue;
+      }
+      const blob=new Blob(chunks,{type:mime});
+      if(!blob.size||blob.size>1024*1024)throw Error('unexpected recorder bytes '+blob.size);
+      const decoded=await playback.decodeAudioData(await blob.arrayBuffer()),raw=decoded.getChannelData(0);
+      if(raw.length<8192||raw.some(v=>!Number.isFinite(v)))throw Error('invalid decoded capture');
+      const first=Math.max(0,Math.floor((raw.length-8192)/2)),pitch=estimateLivePitch(raw.slice(first,first+8192),decoded.sampleRate);
+      const expected=seconds+.2;
+      if(decoded.duration<expected-.12||decoded.duration>expected+.45||!pitch||pitch.q<.95||Math.abs(pitch.f-261.625565)>2)
+       throw Error('independent recorder bound failed '+JSON.stringify({seconds,expected,decoded:decoded.duration,pitch,startTime,guideStart,stopTime}));
+      results.push({seconds,decodedSeconds:decoded.duration,referenceLeadMs:(guideStart-startTime)*1000,stopContextMs:(stopTime-startTime)*1000,hz:pitch.f,bytes:blob.size,stopped:true});
+     }finally{
+      guide.stop();if(rec.state!=='inactive')try{rec.stop()}catch{}track.stop();try{osc.stop()}catch{}await input.close();
+     }
+    }
+   }finally{await playback.close()}
+   return results;
+  });
+  assert.equal(media.filter(x=>!x.cancel).length,3);assert.equal(media.filter(x=>x.cancel&&x.discarded).length,2);
+  console.log('PASS independent MediaRecorder guide probe (reference time only) '+JSON.stringify(media));
   assert.equal(report.cases.length,18);
   assert.ok(report.cases.every(x=>x.checked>250));assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
   console.log('PASS native song transport '+JSON.stringify({cases:report.cases.length,samplesChecked:report.cases.reduce((s,x)=>s+x.checked,0),maxError:Math.max(...report.cases.map(x=>x.maxError)),seekAt:report.seekAt,stopAt:report.stopAt,newStart:report.newStart,imported:report.imported,captured:report.captured,missingReason:report.missingReason}));
