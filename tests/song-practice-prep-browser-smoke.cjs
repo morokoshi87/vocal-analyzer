@@ -12,7 +12,7 @@ function mp3Fixture(name){
  return {name,mimeType:'audio/mpeg',buffer};
 }
 const root=path.resolve(__dirname,'..');
-const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs','/song-practice/native-mp3-preview.mjs','/song-practice/native-guide-capture.mjs','/song-practice/native-take-metadata.mjs','/song-practice/native-history-view.mjs']);
+const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs','/song-practice/manual-timeline.mjs','/song-practice/manual-view.mjs','/song-practice/basic-demo.mjs','/song-practice/silent-recorder.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/midi-reference.mjs','/song-practice/phrase-reference.mjs','/song-practice/take-reference.mjs','/song-practice/trace-offset.mjs','/song-practice/reference-backup.mjs','/song-practice/take-wave.mjs','/song-practice/take-store.mjs','/song-practice/recorded-pitch.mjs','/song-practice/recorded-pitch-worker.mjs','/song-practice/recorded-pitch-view.mjs','/song-practice/recorded-clip.mjs','/song-practice/capture-level.mjs','/song-practice/recorded-comparison.mjs','/song-practice/take-backup.mjs','/song-practice/guide-recorder.mjs','/song-practice/reference-candidates.mjs','/song-practice/expression-goal.mjs','/song-practice/self-review.mjs','/song-practice/native-mp3-preview.mjs','/song-practice/native-guide-capture.mjs','/song-practice/native-take-metadata.mjs','/song-practice/native-history-view.mjs','/song-practice/native-pitch-observation.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(routes.has(p)){res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':'text/javascript'});let content=fs.readFileSync(path.join(root,p.slice(1)));if(p.endsWith('prep.html')&&new URL(req.url,'http://localhost').searchParams.has('stale'))content=content.toString().replace(/data-preview-schema="[^"]*"/,'data-preview-schema="old"');res.end(content)}
@@ -1109,6 +1109,22 @@ function wav(name,seconds,hz){
   assert.match(await restoredNativeRow.textContent(),/別タブの感想.*次の試行C.*ベスト候補/s);
   assert.equal(await nd('nativeMp3Ready').isVisible(),false);assert.equal(await nd('nativeGuideResult').isVisible(),false);
   assert.equal(await nd('referenceSection').isVisible(),false);
+  // Open a restored recording without original MP3, current take or mic.
+  await restoredNativeRow.locator('[data-native-history-action="observe"]').click();
+  await nd('nativeArchiveObservePanel').waitFor({state:'visible'});
+  assert.match(await nd('nativeArchiveObserveName').textContent(),/長いMP3の数学録音.*61.00〜63.00秒.*表現目標A/);
+  assert.equal(await nd('nativeArchiveCompareListen').isDisabled(),true);
+  await nd('nativeArchivePitchPanel').locator('summary').click();await nd('analyzeNativeArchivePitch').click();
+  await nativeDest.waitForFunction(()=>document.querySelector('#nativeArchivePitchStatus').textContent.includes('録音自体の音程を調べました'));
+  assert.equal(Number(await nd('nativeArchivePitchChart').getAttribute('data-detected')),nativePitchPoints);
+  assert.equal(await nativeDest.locator('#nativeArchivePitchChart [data-recorded-target],#nativeArchivePitchChart [data-recorded-previous]').count(),0);
+  await nd('nativeArchiveClipStart').fill('0');await nd('nativeArchiveClipEnd').fill('1');
+  await nd('listenNativeArchiveClip').click();
+  await nativeDest.waitForFunction(()=>document.querySelector('#nativeArchiveClipStatus').textContent.includes('再生中'));
+  await nd('nativeArchiveObserveStop').click();
+  await nd('nativeArchiveObserveClose').click();assert.equal(await nd('nativeArchiveObservePanel').isVisible(),false);
+  assert.equal(await nd('nativeArchivePitchChart').getAttribute('data-detected'),null);
+  assert.equal(await nativeDest.evaluate(()=>window.__nativeDestMic+window.__nativeDestPlay),0);
   const nativeReExport=nativeDest.waitForEvent('download');await restoredNativeRow.locator('[data-native-history-action="backup"]').click();assert.deepEqual(fs.readFileSync(await (await nativeReExport).path()),nativePortable);
   const nativeReRaw=nativeDest.waitForEvent('download');await restoredNativeRow.locator('[data-native-history-action="webm"]').click();assert.deepEqual(fs.readFileSync(await (await nativeReRaw).path()),longGuideBytes);
   for(const [file,expected] of [[nativeInput,'すでに保存'],[{...nativeInput,buffer:nativePortable.subarray(0,nativePortable.length-1)},'処理できません'],[{...nativeInput,buffer:portable},'処理できません']]){
@@ -1139,6 +1155,31 @@ function wav(name,seconds,hz){
   assert.equal(await nd('nativeGuideResult').isVisible(),false);assert.equal(await nd('referenceSection').isVisible(),false);
   assert.equal(await nativeDest.evaluate(async()=>{const {createTakeStore}=await import('/song-practice/take-store.mjs');return (await createTakeStore().list()).length}),0);
   await nativeDestContext.close();
+  // Same-ID current recording cannot be presented as a different comparison.
+  await nativeRow.locator('[data-native-history-action="observe"]').click();
+  await $('nativeArchiveObservePanel').waitFor({state:'visible'});
+  assert.match(await $('nativeArchiveCompareName').textContent(),/今回と同じ録音/);
+  assert.equal(await $('nativeArchiveCompareListen').isDisabled(),true);
+  // A second synthetic test fixture uses the actual captured math signal
+  // but a distinct explicit recording ID and range; no acoustic difference is inferred.
+  const otherId=await page.evaluate(async id=>{
+   const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');const st=createNativeTakeStore(),r=await st.read(id);
+   const meta={...r.metadata,id:crypto.randomUUID(),label:'別テスト録音',requestedStartMs:50000,requestedEndMs:52000,seekPositionMs:50000,mediaEndPositionMs:52000};
+   await st.save(meta,{channels:r.channels,blob:r.blob});return meta.id;
+  },nativeId);
+  await $('openNativeHistory').click();await page.waitForFunction(()=>document.querySelectorAll('#nativeHistoryRows li').length===2);
+  const comparisonRow=page.locator('[data-native-history-id="'+otherId+'"]');
+  await comparisonRow.locator('[data-native-history-action="observe"]').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeArchiveObserveName').textContent.includes('別テスト録音'));
+  assert.equal(await $('nativeArchiveCompareListen').isDisabled(),false);
+  await $('nativeArchiveObserveListen').click();await page.waitForFunction(()=>document.querySelector('#nativeArchiveObserveStatus').textContent.includes('保存した試用録音を再生中'));
+  await $('nativeArchiveObserveStop').click();await noLease();
+  await $('nativeArchiveCompareListen').click();await page.waitForFunction(()=>document.querySelector('#nativeArchiveObserveStatus').textContent.includes('今回の試用録音を再生中'));
+  await $('nativeArchiveObserveStop').click();await noLease();
+  assert.equal(Number(await $('nativeRecordedPitchChart').getAttribute('data-detected')),nativePitchPoints);
+  page.once('dialog',d=>d.accept());await comparisonRow.locator('[data-native-history-action="delete"]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('#nativeHistoryRows li').length===1);
+  assert.equal(await $('nativeArchiveObservePanel').isVisible(),false);
   // The saved recording can be opened in a different tab without a
   // selected source or current take; listening is explicitly requested.
   const nativeHistoryPage=await context.newPage();nativeHistoryPage.on('pageerror',e=>errors.push(e.message));

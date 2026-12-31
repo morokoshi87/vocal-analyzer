@@ -1,11 +1,11 @@
 // Separate native MP3 guide history UI. The shared page owns microphone/
 // playback exclusion. This view never starts a microphone or loads a source.
-import {createNativeTakeStore} from './take-store.mjs?v=20270101-0130-a';
-import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT} from './native-take-metadata.mjs?v=20270101-0130-a';
-import {makeReflection,sameReflection} from './self-review.mjs?v=20270101-0130-a';
-import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0130-a';
+import {createNativeTakeStore} from './take-store.mjs?v=20270101-0200-a';
+import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT} from './native-take-metadata.mjs?v=20270101-0200-a';
+import {makeReflection,sameReflection} from './self-review.mjs?v=20270101-0200-a';
+import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0200-a';
 
-export function createNativeHistoryView({getResult,blocked,runArchive,ensureContext,play,stop,playing,closing,download,resume}){
+export function createNativeHistoryView({getResult,blocked,runArchive,ensureContext,play,stop,playing,closing,download,resume,observe,pruneObserved}){
  const $=id=>document.getElementById(id),status=$('nativeGuideHistoryStatus'),saveStatus=$('nativeGuideSaveStatus');
  let store=null,rows=[],selected=null,renderedResult=null,editing=null;
  const archive=()=>store??=createNativeTakeStore();
@@ -38,7 +38,7 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
    li.append(title,info,date,goal);
    if(row.reflection){for(const [prefix,value] of [['よかったところ：',row.reflection.good],['次に試すこと：',row.reflection.next]]){if(value){const p=document.createElement('p');p.textContent=prefix+value;li.append(p)}}}
    if(row.favorite){const p=document.createElement('p');p.textContent='★ 自分で選んだベスト候補';li.append(p)}
-   for(const [action,text] of [['listen','録音を聞く'],['favorite',row.favorite?'ベスト候補を外す':'ベスト候補にする'],['reflection','振り返りを編集'],['resume','保存時の目標・範囲で練習'],['backup','端末間バックアップ'],['webm','録音をWebM保存'],['delete','記録を削除']]){
+   for(const [action,text] of [['listen','録音を聞く'],['observe','音程・聴き比べを確認'],['favorite',row.favorite?'ベスト候補を外す':'ベスト候補にする'],['reflection','振り返りを編集'],['resume','保存時の目標・範囲で練習'],['backup','端末間バックアップ'],['webm','録音をWebM保存'],['delete','記録を削除']]){
     const button=document.createElement('button');button.type='button';button.className='secondary';button.dataset.nativeHistoryAction=action;button.textContent=text;
     if(action==='favorite')button.setAttribute('aria-pressed',String(!!row.favorite));
     button.onclick=()=>act(row.id,action);li.append(button);
@@ -49,7 +49,7 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
  }
  async function reload(){
   const entries=await archive().list();if(closing())return;
-  rows=entries;if(selected&&!rows.some(row=>row.id===selected))selected=null;
+  rows=entries;pruneObserved(rows);if(selected&&!rows.some(row=>row.id===selected))selected=null;
   const result=getResult();
   if(result?.archiveId){const row=rows.find(r=>r.id===result.archiveId);
    if(!row)result.archiveId=null;
@@ -78,7 +78,7 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
    await runArchive(status,async()=>{
     await archive().remove(id);if(closing())return;
     if(getResult()?.archiveId===id)getResult().archiveId=null;
-    if(selected===id)selected=null;if(editing?.id===id)closeEditor();
+    if(selected===id)selected=null;pruneObserved(rows.filter(r=>r.id!==id));if(editing?.id===id)closeEditor();
     try{await reload()}catch{status.textContent='削除しました。一覧を開き直してください。'}
    });return;
   }
@@ -103,14 +103,17 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
    if(!blocked())status.textContent=resume(found);
    return;
   }
-  if(action!=='listen')return;
-  let buffer=null;selected=id;
+  if(action!=='listen'&&action!=='observe')return;
+  let buffer=null,meta=null;selected=id;
   await runArchive(status,async()=>{
    const saved=await archive().read(id);if(closing()||selected!==id)return;
-   const ctx=ensureContext();buffer=ctx.createBuffer(saved.metadata.channelCount,saved.metadata.frames,saved.metadata.sampleRate);
+   const ctx=ensureContext();meta=saved.metadata;buffer=ctx.createBuffer(meta.channelCount,meta.frames,meta.sampleRate);
    saved.channels.forEach((pcm,c)=>buffer.copyToChannel(pcm,c));
   });
-  if(buffer&&!closing()&&selected===id)await play(buffer,'保存した試用録音',status,'native-archive',()=>selected===id);
+  if(buffer&&!closing()&&selected===id){
+   if(action==='observe')observe(meta,buffer);
+   else await play(buffer,'保存した試用録音',status,'native-archive',()=>selected===id);
+  }
  }
  function reflectionDirty(){
   return !!editing&&($('nativeEditGood').value!==(editing.expected?.good??'')||$('nativeEditNext').value!==(editing.expected?.next??''));

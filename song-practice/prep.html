@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20270101-0130-a">
+<html lang="ja" data-preview-schema="20270101-0200-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; media-src blob:; base-uri 'none'; form-action 'none'">
 <title>楽曲練習：音源準備の試作 | Vocal Analyzer</title>
 <style>
-[hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#phrasePicker{width:100%}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart,#nativeRecordedPitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
+[hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#phrasePicker{width:100%}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart,#nativeRecordedPitchChart,#nativeArchivePitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20270101-0130-a"></script>
+<script type="module" src="prep.mjs?v=20270101-0200-a"></script>
 </head>
 <body>
 <header><h1>楽曲練習（試作版）</h1><nav aria-label="練習モード"><a id="openBasicPractice" href="../index.html" target="_blank" rel="noopener noreferrer">基礎練習を開く（別タブ）</a><p id="openBasicPracticeStatus" role="status"></p></nav><p>1. 音源または曲の区間を用意<br>2. 練習する範囲・パートを選ぶ<br>3. 録音して、聞き直す</p><p class="muted">見本の登録は任意です。録音は端末内に保存できます。精密比較・採点はまだできません。</p></header>
@@ -76,6 +76,25 @@
 <p class="muted">声の録音、表現目標、任意の振り返り・参考範囲を記録します。元のMP3は含みません。このブラウザに6件・36MiBまで保存でき、通常の録音履歴とは別です。</p>
 <button id="openNativeHistory" class="secondary">試用録音の履歴を開く</button><button id="stopNativeHistory" class="secondary" disabled>履歴の聴取を止める</button>
 <p id="nativeGuideHistoryStatus" role="status"></p><ul id="nativeHistoryRows" style="overflow-wrap:anywhere;padding-left:20px"></ul>
+<section id="nativeArchiveObservePanel" hidden>
+<h3>保存した試用録音を確認</h3><p id="nativeArchiveObserveName" style="overflow-wrap:anywhere"></p>
+<p class="muted" id="nativeArchiveCompareName"></p>
+<p class="muted">開いた録音と今回の録音を聞き比べられます。時刻や音源の一致は確認していません。片方を聞き終えるか止めてから、もう片方を聞いてください。</p>
+<button id="nativeArchiveObserveListen" class="secondary" disabled>保存した録音を聞く</button><button id="nativeArchiveCompareListen" class="secondary" disabled>今回の録音を聞く</button>
+<button id="nativeArchiveObserveStop" class="secondary" disabled>聴取を止める</button><button id="nativeArchiveObserveClose" class="secondary" disabled>確認を閉じる</button>
+<p id="nativeArchiveObserveStatus" role="status"></p>
+<details id="nativeArchivePitchPanel"><summary>保存した音程グラフを見る（任意）</summary>
+<p class="muted">録音の開始からの時間です。黄線は推定音程、空白は測れなかった部分です。見本や今回の録音と重ねたり採点したりしません。</p>
+<button id="analyzeNativeArchivePitch" disabled>保存した録音の音程を調べる</button><button id="cancelNativeArchivePitch" class="secondary" disabled>解析を中止</button>
+<p id="nativeArchivePitchStatus" role="status"></p>
+<svg id="nativeArchivePitchChart" viewBox="0 0 300 170" role="img" aria-label="保存した録音の推定音程（録音内の時間）" hidden></svg><p id="nativeArchivePitchCounts" class="muted" hidden></p>
+<div id="nativeArchiveClipPanel" hidden>
+<p class="muted">グラフをタップすると周辺約1秒を選べます。選んだだけでは音は鳴りません。</p>
+<label>録音内の開始位置（秒）<input id="nativeArchiveClipStart" type="number" min="0" step="0.001" inputmode="decimal"></label>
+<label>録音内の終了位置（秒）<input id="nativeArchiveClipEnd" type="number" min="0" step="0.001" inputmode="decimal"></label>
+<button id="listenNativeArchiveClip" class="secondary" disabled>選んだ部分を聞く</button><button id="stopNativeArchiveClip" class="secondary" disabled>部分の聴取を止める</button><p id="nativeArchiveClipStatus" role="status"></p>
+</div></details>
+</section>
 <div id="nativeReflectionEditor" hidden>
 <h3>保存した録音の振り返りを編集</h3><p id="nativeReflectionTarget"></p>
 <label>よかったところ<input id="nativeEditGood" type="text" maxlength="160" style="width:100%"></label>
