@@ -1,6 +1,6 @@
 // Explicitly entered reference targets only; no assumptions about the audio.
 // The first preview uses fixed part identities, and no persisted song data.
-import {createSongTimeline,phraseAt,selectedTarget} from './timeline.mjs?v=20261231-1800-a';
+import {createSongTimeline,phraseAt,selectedTarget} from './timeline.mjs?v=20261231-1830-a';
 export const MANUAL_PARTS=Object.freeze([
  Object.freeze({id:'lead',label:'主旋律',color:'#7dd3fc'}),
  Object.freeze({id:'upper',label:'上ハモ',color:'#fda4af'}),
@@ -43,6 +43,15 @@ export function createManualTimeline(durationMs){
   const updated=createSongTimeline({...timeline,parts:timeline.parts.map(p=>p.id===partId?{...p,events}:p)});
   timeline=updated;
  }
+ // Add explicitly accepted candidates atomically without replacing any
+ // prior note/rest/unknown or another voice's timeline.
+ function appendPartNotes(partId,events){
+  if(!MANUAL_PARTS.some(p=>p.id===partId)||!Array.isArray(events)||!events.length||
+     events.some(e=>e.kind!=='note'||!Number.isSafeInteger(e.startMs)||!Number.isSafeInteger(e.endMs)||!Number.isInteger(e.midi)))throw TypeError('追加する見本候補を確認してください。');
+  if(timeline.parts.reduce((n,p)=>n+p.events.length,0)+events.length>600)throw TypeError('試作版は音符・休符など600個までです。');
+  const updated=createSongTimeline({...timeline,parts:timeline.parts.map(p=>p.id===partId?{...p,events:[...p.events,...events]}:p)});
+  timeline=updated;
+ }
  function removeEvent(partId,startMs,endMs){
   const part=timeline.parts.find(p=>p.id===partId);
   if(!part?.events.some(e=>e.startMs===startMs&&e.endMs===endMs))return false;
@@ -71,7 +80,7 @@ export function createManualTimeline(durationMs){
   if(!timeline.phrases.some(p=>p.id===id))return false;
   timeline=createSongTimeline({...timeline,phrases:timeline.phrases.filter(p=>p.id!==id)});return true;
  }
- return Object.freeze({select,addEvent,replacePartEvents,removeEvent,addPhrase,replacePhrases,removePhrase,restoreReference,get timeline(){return timeline},get selected(){return selected},
+ return Object.freeze({select,addEvent,replacePartEvents,appendPartNotes,removeEvent,addPhrase,replacePhrases,removePhrase,restoreReference,get timeline(){return timeline},get selected(){return selected},
   get hasEntries(){return timeline.phrases.length>0||timeline.parts.some(p=>p.events.length>0)},
   at(ms){return {phrase:phraseAt(timeline,ms),target:selectedTarget(timeline,selected,ms)}}});
 }

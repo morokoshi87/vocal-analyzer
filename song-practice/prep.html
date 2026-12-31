@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20261231-1800-a">
+<html lang="ja" data-preview-schema="20261231-1830-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 <style>
 [hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 </style>
-<script type="module" src="prep.mjs?v=20261231-1800-a"></script>
+<script type="module" src="prep.mjs?v=20261231-1830-a"></script>
 </head>
 <body>
 <header><h1>楽曲練習（試作版）</h1><p>1. 音源または曲の区間を用意<br>2. 練習する範囲・パートを選ぶ<br>3. 録音して、聞き直す</p><p class="muted">見本の登録は任意です。録音は端末内に保存できます。精密比較・採点はまだできません。</p></header>
@@ -132,6 +132,17 @@
 <div id="compareTakePanel" hidden><label><input id="compareTake" type="checkbox" disabled> 前回の音程も表示（薄紫の丸）</label><p id="compareNotice" class="muted"></p></div>
 </section>
 <details id="referenceEditor"><summary>見本を追加・編集する</summary>
+<details id="voiceCandidatePanel" hidden><summary>用意した単独歌声から見本候補を調べる（試用）</summary>
+<p class="muted">「伴奏と歌声を別々に用意した」で歌声ファイルを選んだ場合に使えます。利用できる1つの声部だけの歌声を用意してください。混合音源・複数の声・伴奏からの採譜には対応しません。選んだ0.5〜15秒の音の高さが安定した部分だけを候補にし、音符の本来の長さ・技法・上手さは判定しません。</p>
+<label><input id="voiceCandidateConfirm" type="checkbox"> 自分が利用できる、伴奏や他の声のない1声部の歌声です</label>
+<label>調べるチャンネル<select id="voiceCandidateChannel"><option value="0">1（左／モノラル）</option><option value="1">2（右）</option></select></label>
+<label>見本候補を追加するパート<select id="voiceCandidatePart"><option value="lead">主旋律</option><option value="upper">上ハモ</option><option value="lower">下ハモ</option></select></label>
+<button id="analyzeVoiceCandidates" disabled>歌声の見本候補を調べる</button><button id="cancelVoiceCandidates" class="secondary" disabled>中止</button>
+<p id="voiceCandidateStatus" role="status"></p>
+<div id="voiceCandidateRows" role="group" aria-label="確認した見本候補"></div>
+<button id="applyVoiceCandidates" disabled>選んだ候補だけを見本に追加する</button>
+<p class="muted">候補は録音や見本を自動で変更しません。音源を聞いて確認した候補を選んで追加してください。同じパートに既に登録された区間と重なる場合は追加しません。追加後は通常の見本として編集できます。</p>
+</details>
 <details id="backupReferenceEditor"><summary>見本を自分の端末に保存・読み込む</summary>
 <p class="muted">登録した音符・フレーズ・選択パート・練習時間の情報だけをJSONファイルで保存します。音源や録音は含めません。ファイルを他端末で読み込む場合は、同じ曲・同じ練習区間を先に用意してください。</p>
 <button id="saveReferenceBackup">見本ファイルを保存</button>
