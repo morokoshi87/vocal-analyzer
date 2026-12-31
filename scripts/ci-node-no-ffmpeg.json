@@ -69,6 +69,7 @@
   "tests/release-version.test.cjs",
   "tests/replay.test.cjs",
   "tests/reviewed-shape-evaluator.test.cjs",
+  "tests/song-practice-timeline.test.cjs",
   "tests/sustained-range.test.cjs",
   "tests/target-hold-probe.test.cjs",
   "tests/target-practice-integration.test.cjs",

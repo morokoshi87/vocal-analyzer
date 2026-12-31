@@ -1,0 +1,64 @@
+'use strict';
+const assert=require('node:assert/strict');
+(async()=>{
+ const {createSongTimeline,selectedTarget,phraseAt,createTransportAnchor,songPosition,observeSelectedPitch}=await import('../song-practice/timeline.mjs');
+ // Artificial mathematical target ranges, not a song or a reference recording.
+ const note=(startMs,endMs,midi)=>({startMs,endMs,kind:'note',midi});
+ const gap=(startMs,endMs,kind)=>({startMs,endMs,kind});
+ const data={durationMs:2400,parts:[
+  {id:'lead',label:'主旋律',events:[note(0,600,69),note(600,1200,72),note(1200,1800,71),note(1800,2400,69)]},
+  {id:'upper',label:'上ハモ',events:[gap(0,300,'rest'),note(300,600,72),note(600,1200,69),note(1200,1800,71),gap(1800,2100,'unknown')]},
+  {id:'lower',label:'下ハモ',events:[note(0,1000,64)]}],
+  phrases:[{id:'p0',label:'区間1',startMs:0,endMs:1200},{id:'p1',label:'区間2',startMs:1500,endMs:2400}]};
+ const t=createSongTimeline(data);
+ assert(Object.isFrozen(t)&&Object.isFrozen(t.parts[0].events[0]));
+ data.parts[0].events[0].midi=1;
+ assert.equal(selectedTarget(t,'lead',0).event.midi,69);
+ assert.equal(selectedTarget(t,'upper',299.999).status,'rest');
+ assert.equal(selectedTarget(t,'upper',300).event.midi,72);
+ assert.equal(selectedTarget(t,'upper',600).event.midi,69);
+ assert.equal(selectedTarget(t,'lead',600).event.midi,72); // crossing
+ assert.equal(selectedTarget(t,'upper',1200).event.midi,71); // unison retains ID
+ assert.equal(selectedTarget(t,'upper',1200).partId,'upper');
+ assert.equal(selectedTarget(t,'upper',1800).status,'unknown');
+ assert.equal(selectedTarget(t,'upper',2100).status,'unknown'); // uncovered
+ assert.equal(selectedTarget(t,'missing',200).status,'unavailable-part');
+ assert.equal(selectedTarget(t,'upper',2400).status,'outside');
+ assert.equal(phraseAt(t,1199.9).id,'p0');assert.equal(phraseAt(t,1200),null);assert.equal(phraseAt(t,1500).id,'p1');
+ for(const events of [[note(0,100,69),note(99,120,70)],[note(0,2500,69)],[note(1,1,69)],[note(0,1,NaN)],[{...gap(0,1,'rest'),midi:69}]])
+  assert.throws(()=>createSongTimeline({durationMs:2400,parts:[{id:'x',label:'x',events}]}),TypeError);
+ assert.throws(()=>createSongTimeline({durationMs:1,parts:[{id:'a',label:'a',events:[]},{id:'a',label:'b',events:[]}]}),TypeError);
+ assert.throws(()=>createTransportAnchor({contextStartSec:0,clipStartMs:1,clipEndMs:0}));
+ assert.throws(()=>createTransportAnchor({contextStartSec:0,clipStartMs:0,clipEndMs:1,rate:0}));
+ let clockCases=0;
+ for(const rate of [.5,.75,1,1.25,1.5])for(const origin of [.01,7.3,100.1])for(const clipStartMs of [0,305.5,1100]){
+  const clipEndMs=clipStartMs+777.25,len=clipEndMs-clipStartMs;
+  const a=createTransportAnchor({contextStartSec:origin,clipStartMs,clipEndMs,rate,loop:true});
+  assert.equal(songPosition(a,origin-.0001).status,'not-started');
+  for(let pass=0;pass<=9;pass++)for(const offset of [0,.1,5.5,len/2,len-.1]){
+   const p=songPosition(a,origin+(pass*len+offset)/1000/rate);
+   assert.equal(p.pass,pass);
+   assert(Math.abs(p.songMs-(clipStartMs+offset))<1e-6);clockCases++;
+  }
+  const b=createTransportAnchor({contextStartSec:origin,clipStartMs,clipEndMs,rate});
+  assert.equal(songPosition(b,origin+len/1000/rate).status,'ended');
+  assert.equal(songPosition(b,origin+(len-.1)/1000/rate).status,'playing');
+ }
+ assert.equal(songPosition(createTransportAnchor({contextStartSec:0,clipStartMs:0,clipEndMs:1,loop:true}),Number.MAX_VALUE).status,'unknown');
+ const supported={timeSupported:true,inputSupported:true,sourceSupported:true};
+ const hz=m=>440*2**((m-69)/12);
+ // The lead's pitch at the crossing is 300 cents above selected upper.
+ const c=observeSelectedPitch(t,'upper',700,{hz:hz(72),...supported});
+ assert.equal(c.partId,'upper');assert(Math.abs(c.cents-300)<1e-8);
+ const d=observeSelectedPitch(t,'lead',700,{hz:hz(69),...supported});
+ assert(Math.abs(d.cents+300)<1e-8);
+ for(const ms of [150,1950,2200])assert.notEqual(observeSelectedPitch(t,'upper',ms,{hz:440,...supported}).status,'observed');
+ assert.equal(observeSelectedPitch(t,'upper',700,{hz:440,...supported,timeSupported:false}).status,'timing-held');
+ assert.equal(observeSelectedPitch(t,'upper',700,{hz:440,...supported,sourceSupported:false}).status,'source-held');
+ assert.equal(observeSelectedPitch(t,'upper',700,{hz:440,...supported,inputSupported:false}).status,'pitch-held');
+ assert.equal(observeSelectedPitch(t,'upper',700,{hz:440}).status,'timing-held');
+ assert.equal(observeSelectedPitch(t,'upper',700,{hz:NaN,...supported}).status,'pitch-held');
+ assert.equal(observeSelectedPitch(t,'upper',700,{hz:440,...supported}).cents,0);
+ assert.equal(observeSelectedPitch(t,'upper',1500,{hz:hz(71),...supported}).partId,'upper');
+ console.log('PASS song timeline: '+clockCases+' clock mappings, fixed parts, gaps, phrases, holds, validation');
+})().catch(e=>{console.error(e);process.exitCode=1});
