@@ -3,8 +3,9 @@
 // voices or user media. Real OfflineAudioContext renders the routed samples.
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {chromium}=require('playwright-core');
+const {inflateSync}=require('node:zlib'),crypto=require('node:crypto'),longMp3=require('./fixtures/song-long-mp3-math.json');
 const root=path.resolve(__dirname,'..');
-const modules=new Set(['/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/guide-recorder.mjs','/song-practice/audio-lease.mjs','/song-practice/capture-level.mjs']);
+const modules=new Set(['/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/capture-window.mjs','/song-practice/capture-window-worklet.mjs','/song-practice/live-pitch.mjs','/song-practice/guide-recorder.mjs','/song-practice/audio-lease.mjs','/song-practice/capture-level.mjs','/song-practice/native-mp3-preview.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(p==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>Song transport math fixture</title>')}
@@ -230,6 +231,70 @@ const server=http.createServer((req,res)=>{
   });
   assert.equal(guided.run.filter(x=>!x.cancel).length,3);assert.equal(guided.run.filter(x=>x.cancel).length,2);
   console.log('PASS independent guide recorder core (approximate timing) '+JSON.stringify(guided));
+  const mp3s=Object.entries(longMp3.fixtures).map(([name,f])=>{
+   const data=inflateSync(Buffer.from(f.zlibBase64,'base64'));assert.equal(data.length,f.bytes);assert.equal(crypto.createHash('sha256').update(data).digest('hex'),f.sha256);
+   return {name:name+'.mp3',bytes:[...data]};
+  });
+  const nativeReport=await page.evaluate(async fixtures=>{
+   const {createNativeMp3Preview}=await import('/song-practice/native-mp3-preview.mjs');
+   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+   const wait=async(check,ms=7000)=>{const end=performance.now()+ms;while(!check()){if(performance.now()>end)throw Error('timeout');await sleep(25)}};
+   const states=[],created=[],revoked=[],elements=[],results=[];
+   const urls={createObjectURL(file){const url=URL.createObjectURL(file);created.push(url);return url},revokeObjectURL(url){revoked.push(url);URL.revokeObjectURL(url)}};
+   const preview=createNativeMp3Preview({urls,createAudio:()=>{const el=new Audio();elements.push(el);return el},onState:(state,detail)=>states.push({state,...detail})});
+   const free=()=>navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l);
+   // Resolving the Web Locks callback releases asynchronously. Assert
+   // immediate media pause separately, then bounded lock availability.
+   const waitFree=async()=>{const end=performance.now()+1000;while(!await free()){if(performance.now()>end)throw Error('audio lease not released');await sleep(25)}};
+
+   try{
+    for(const f of fixtures){
+     const file=new File([Uint8Array.from(f.bytes)],f.name,{type:'audio/mpeg'});
+     // If the production helper accidentally reads the entire source
+     // through its File API rather than a tiny header slice, fail.
+     Object.defineProperty(file,'arrayBuffer',{value(){throw Error('whole-file JS read')}});
+     const data=await preview.prepare(file);
+     if(data.duration<64||data.duration>66||!preview.current.paused||!await free())throw Error('metadata / autoplay');
+     const before=states.length;
+     const start=await preview.play(61,62);
+     if(await free())throw Error('lease not held');
+     await wait(()=>!preview.playing);
+     const ending=states.slice(before).find(e=>e.state==='ended');
+     if(!ending||Math.abs(start.position-61)>.2||Math.abs(ending.position-62)>.2||!preview.current.paused)throw Error('play range '+JSON.stringify({start,ending,current:preview.current}));
+     await waitFree();results.push({name:f.name,duration:data.duration,start:start.position,end:ending.position});
+     await preview.play(0,.8);preview.stop();if(!preview.current.paused||preview.playing)throw Error('manual stop '+JSON.stringify(preview.current));await waitFree();
+     // Busy lock is nonqueued, and invalid range / file replacement
+     // must preserve the previous valid source.
+     await navigator.locks.request('vocal-analyzer-audio-v1',async()=>{let rejected=false;try{await preview.play(1,2)}catch{rejected=true}if(!rejected||preview.playing)throw Error('busy play')});
+     await sleep(100);if(preview.playing)throw Error('unexpected retry');
+     const beforeName=preview.current.name;
+     for(const bad of [new File([new Uint8Array(10)],'invalid.mp3'),new File([Uint8Array.of(73,68,51,4,0,0,0,0,0,0)],'broken.mp3')]){
+      let rejected=false;try{await preview.prepare(bad)}catch{rejected=true}if(!rejected||preview.current.name!==beforeName)throw Error('invalid replaced old source');
+     }
+     let rejected=false;try{await preview.play(64,100)}catch{rejected=true}if(!rejected)throw Error('bad range');
+    }
+    // Deliberately delay the small header read to exercise a user
+    // cancellation before object-URL creation. Old source stays loaded.
+    const oldName=preview.current.name,slow=new File([Uint8Array.from(fixtures[0].bytes)],'slow.mp3');
+    const slice=slow.slice.bind(slow);let finishHeader;
+    Object.defineProperty(slow,'slice',{value(...args){return {arrayBuffer:()=>new Promise(resolve=>{finishHeader=()=>slice(...args).arrayBuffer().then(resolve)})}}});
+    const preparing=preview.prepare(slow).then(()=>false,()=>true);
+    await wait(()=>!!finishHeader);preview.stop();finishHeader();
+    if(!await preparing||preview.current.name!==oldName||preview.busy)throw Error('cancelled source changed');
+    // Simulate a tab becoming hidden during listening using a separate
+    // document-like event source, without real microphone or external media.
+    const visibility=new EventTarget();visibility.hidden=false;
+    const visibilityPreview=createNativeMp3Preview({doc:visibility,urls,createAudio:()=>{const el=new Audio();elements.push(el);return el}});
+    try{await visibilityPreview.prepare(new File([Uint8Array.from(fixtures[0].bytes)],'visible.mp3'));
+     await visibilityPreview.play(1,2);visibility.hidden=true;visibility.dispatchEvent(new Event('visibilitychange'));
+     if(visibilityPreview.playing||!visibilityPreview.current.paused)throw Error('hidden did not pause');await waitFree();
+    }finally{visibilityPreview.close()}
+   }finally{preview.close()}
+   if(created.length!==new Set(revoked).size||revoked.length!==created.length||elements.some(el=>!el.paused))throw Error('resource cleanup '+JSON.stringify({created:created.length,revoked:revoked.length}));
+   await waitFree();return {results,created:created.length,revoked:revoked.length};
+  },mp3s);
+  console.log('PASS long native MP3 local-file listening probe (media positions only) '+JSON.stringify(nativeReport));
+
   assert.equal(report.cases.length,18);
   assert.ok(report.cases.every(x=>x.checked>250));assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
   console.log('PASS native song transport '+JSON.stringify({cases:report.cases.length,samplesChecked:report.cases.reduce((s,x)=>s+x.checked,0),maxError:Math.max(...report.cases.map(x=>x.maxError)),seekAt:report.seekAt,stopAt:report.stopAt,newStart:report.newStart,imported:report.imported,captured:report.captured,missingReason:report.missingReason}));
