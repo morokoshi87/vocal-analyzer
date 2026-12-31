@@ -78,7 +78,7 @@ $('load').onclick=async()=>{
   renderLoaded();$('status').textContent='音源の準備ができました。範囲や音量を選んでください。';
   for(const id of ['mixFile','accompanimentFile','vocalFile'])$(id).value='';
   $('commonOrigin').checked=false;
- }catch(e){if(!closing)$('status').textContent='読み込めませんでした。'+(e instanceof TypeError?e.message:'WAV形式や長さを確認してください。')+' 前の音源は残っています。'}
+ }catch(e){if(!closing)$('status').textContent='読み込めませんでした。'+(e instanceof TypeError?e.message:'WAV・MP3形式や長さを確認してください。')+' 前の音源は残っています。'}
  finally{if(!closing)controls()}
 };
 $('cancel').onclick=()=>{

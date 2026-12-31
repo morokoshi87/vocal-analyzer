@@ -14,14 +14,14 @@
 <header><h1>楽曲練習：音源準備</h1><p class="muted">試作版。まだ歌声の録音・音程比較・保存はできません。</p></header>
 <section aria-labelledby="importHeading">
 <h2 id="importHeading">1. 音源を用意する</h2>
-<p>自分が利用できる短い音源を選びます。試作版はWAV形式・1ファイル60秒、12 MiBまでです。音源は端末内で処理し、送信しません。</p>
+<p>自分が利用できる短い音源を選びます。試作版はWAV・MP3（1ファイル60秒、12 MiBまで）に対応します。伴奏と歌声を同時に使う場合はWAVを2つ選んでください。音源は端末内で処理し、送信しません。</p>
 <label>音源の種類
 <select id="sourceMode"><option value="mix">1つの音源</option><option value="separate">伴奏と歌声を別々に用意した</option></select>
 </label>
-<div id="mixedFields"><label>音源ファイル<input id="mixFile" type="file" accept=".wav,audio/wav,audio/x-wav"></label></div>
+<div id="mixedFields"><label>音源ファイル<input id="mixFile" type="file" accept=".wav,.mp3,audio/wav,audio/x-wav,audio/mpeg"></label></div>
 <div id="separateFields" hidden>
-<label>伴奏<input id="accompanimentFile" type="file" accept=".wav,audio/wav,audio/x-wav"></label>
-<label>歌声<input id="vocalFile" type="file" accept=".wav,audio/wav,audio/x-wav"></label>
+<label>伴奏<input id="accompanimentFile" type="file" accept=".wav,.mp3,audio/wav,audio/x-wav,audio/mpeg"></label>
+<label>歌声<input id="vocalFile" type="file" accept=".wav,.mp3,audio/wav,audio/x-wav,audio/mpeg"></label>
 <p class="muted">どちらか1つでも使えます。2つを使う場合、この試作版では最初の時刻が同じ素材を用意してください。</p>
 <label><input id="commonOrigin" type="checkbox"> 伴奏と歌声は同じ時刻から始まる音源です</label>
 </div>

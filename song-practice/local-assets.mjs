@@ -1,4 +1,4 @@
-// First, bounded offline import for short PCM/float WAV files that the user
+// First, bounded offline import for short PCM/float WAV or bounded MP3 files that the user
 // explicitly selects. No URL/fetch, audio separation, auto-alignment,
 // playback, saving, microphone, or account access.
 export const LOCAL_ASSET_LIMITS=Object.freeze({
@@ -35,7 +35,62 @@ export function readLocalWaveInfo(bytes){
  if(!format||dataBytes===null||dataBytes%format.blockAlign!==0)fail('WAVの音声情報が不正です。');
  const frames=dataBytes/format.blockAlign,duration=frames/format.sampleRate;
  if(duration<=0||duration>LOCAL_ASSET_LIMITS.durationSeconds)fail('試験版では1音源60秒までです。短い区間を選んでください。');
- return Object.freeze({...format,frames,duration});
+ return Object.freeze({...format,format:'wav',frames,duration});
+}
+// Count complete Layer III frames, not the duration claimed by metadata.
+// Limit to a constant sample rate/channel count and conventional frame sizes.
+// Remove ID3 tags before native decoding, preserving MPEG gapless metadata.
+const MP3_BITRATE_V1=[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320];
+const MP3_BITRATE_V2=[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
+export function readLocalMp3Info(bytes){
+ if(!(bytes instanceof ArrayBuffer)||bytes.byteLength<4||bytes.byteLength>LOCAL_ASSET_LIMITS.fileBytes)fail('短いMP3音源を選んでください。');
+ const v=new DataView(bytes),bad=()=>fail('対応するMP3形式ではありません（一定のサンプルレート・モノラルまたはステレオ）。');
+ let start=0,end=bytes.byteLength;
+ if(end>=10&&String.fromCharCode(v.getUint8(0),v.getUint8(1),v.getUint8(2))==='ID3'){
+  const major=v.getUint8(3),flags=v.getUint8(5);
+  if(![2,3,4].includes(major)||v.getUint8(4)===255||flags&(major===2?0x3f:major===3?0x1f:0x1f))bad(); // no footer
+  let tagSize=0;
+  for(let i=6;i<10;i++){const x=v.getUint8(i);if(x&128)bad();tagSize=tagSize*128+x}
+  start=10+tagSize;
+ }
+ if(end-start>=128&&String.fromCharCode(v.getUint8(end-128),v.getUint8(end-127),v.getUint8(end-126))==='TAG')end-=128;
+ let sampleRate=null,channels=null,samplesPerFrame=null,count=0,firstHeader=null;
+ for(let at=start;at<end;){
+  if(at+4>end)bad();
+  const h=v.getUint32(at),version=(h>>>19)&3,layer=(h>>>17)&3,bi=(h>>>12)&15,si=(h>>>10)&3;
+  if((h>>>21)!==0x7ff||version===1||layer!==1||bi===0||bi===15||si===3||(h&3)===2)bad();
+  const rate=[44100,48000,32000][si]/(version===3?1:version===2?2:4),
+   ch=((h>>>6)&3)===3?1:2,spf=version===3?1152:576,
+   bitrate=(version===3?MP3_BITRATE_V1:MP3_BITRATE_V2)[bi]*1000,
+   length=Math.floor(spf/8*bitrate/rate)+((h>>>9)&1),
+   side=version===3?(ch===1?17:32):(ch===1?9:17),crc=((h>>>16)&1)?0:2;
+  if(length<4+crc+side||at+length>end)bad();
+  if(count===0){sampleRate=rate;channels=ch;samplesPerFrame=spf;firstHeader={length,side,crc}}
+  else if(sampleRate!==rate||channels!==ch||samplesPerFrame!==spf)bad();
+  count++;
+  if(count*spf/rate>LOCAL_ASSET_LIMITS.durationSeconds)fail('試験版では1音源60秒までです。短い区間を選んでください。');
+  at+=length;
+ }
+ if(count<3)bad();
+ // Reject implausible container hints before passing compressed data to
+ // the browser. The physical frame walk remains the authoritative bound.
+ const firstEnd=start+firstHeader.length,tag=start+4+firstHeader.crc+firstHeader.side;
+ if(start+40<=firstEnd&&four(v,start+36)==='VBRI')bad(); // unsupported seek table
+ if(tag+8<=firstEnd&&['Xing','Info'].includes(four(v,tag))){
+  const flags=v.getUint32(tag+4);let cursor=tag+8;
+  if(flags>15)bad();
+  if(flags&1){if(cursor+4>firstEnd)bad();const n=v.getUint32(cursor);if(n!==count&&n!==count-1)bad();cursor+=4}
+  if(flags&2){if(cursor+4>firstEnd||v.getUint32(cursor)!==end-start)bad();cursor+=4}
+  if(flags&4)cursor+=100;
+  if(flags&8)cursor+=4;
+  if(cursor>firstEnd)bad();
+ }
+ const frames=count*samplesPerFrame;
+ return Object.freeze({format:'mp3',channels,sampleRate,frames,duration:frames/sampleRate,samplesPerFrame,start,end});
+}
+export function readLocalAudioInfo(bytes){
+ if(bytes instanceof ArrayBuffer&&bytes.byteLength>=12&&four(new DataView(bytes),0)==='RIFF')return readLocalWaveInfo(bytes);
+ return readLocalMp3Info(bytes);
 }
 function fileEntry(id,file){
  if(!file||typeof file.name!=='string'||!file.name.trim()||!safeInt(file.size)||file.size<=0||
@@ -70,16 +125,20 @@ export function createLocalSongAssets(context){
   try{
    const candidates=[];let projected=0;
    // Read/preflight all sources before decoding any; no compressed-file
-   // decoder is invoked until its exact bounded PCM layout is confirmed.
+   // decoder is invoked until its bounded layout is checked.
    for(const {id,file} of entries){
     const bytes=await file.arrayBuffer();
     if(job.cancelled)return cancelled;
     if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==file.size)fail('ファイルの読み込みに失敗しました。');
-    const info=readLocalWaveInfo(bytes),maxFrames=Math.ceil(info.duration*context.sampleRate)+2;
+    const info=readLocalAudioInfo(bytes);
+    // Independent MP3 stem encoders can introduce different offsets.
+    // Until those are measured, require WAV for the two-track contract.
+    if(entries.length===2&&info.format!=='wav')fail('伴奏と歌声を同時に使う場合は、時刻を揃えたWAVを2つ選んでください。');
+    const maxFrames=Math.ceil(info.duration*context.sampleRate)+2;
     projected+=decodedSize(info.channels,maxFrames);
     if(projected>LOCAL_ASSET_LIMITS.decodedBytes||snapshot.decodedBytes+projected>LOCAL_ASSET_LIMITS.peakDecodedBytes)
      fail('音源が大きすぎます。短い区間にするか、今の音源を外してから読み込んでください。');
-    candidates.push({id,name:file.name,bytes,info,maxFrames});
+    candidates.push({id,name:file.name,bytes:info.format==='mp3'&&(info.start!==0||info.end!==bytes.byteLength)?bytes.slice(info.start,info.end):bytes,info,maxFrames});
    }
    const tracks=[];let actual=0;
    for(const c of candidates){
@@ -88,9 +147,12 @@ export function createLocalSongAssets(context){
     const b=await context.decodeAudioData(c.bytes);
     if(job.cancelled)return cancelled;
     const info=c.info,expected=info.duration*context.sampleRate;
+    // MPEG decoder delay, Xing info frame and gapless padding can trim a
+    // few frames. Do not use the encoded frame count as a precise timeline.
+    const trimLimit=info.format==='mp3'?Math.ceil(4*info.samplesPerFrame/info.sampleRate*context.sampleRate)+2:2;
     if(!b||!safeInt(b.length)||b.length<1||b.length>c.maxFrames||
        b.numberOfChannels!==info.channels||b.sampleRate!==context.sampleRate||
-       !finite(b.duration)||Math.abs(b.length-expected)>2||
+       !finite(b.duration)||expected-b.length>trimLimit||b.length-expected>2||
        Math.abs(b.duration-b.length/b.sampleRate)>1e-6)fail('音源の長さや形式を確認できませんでした。');
     actual+=decodedSize(b.numberOfChannels,b.length);
     if(actual>LOCAL_ASSET_LIMITS.decodedBytes||snapshot.decodedBytes+actual>LOCAL_ASSET_LIMITS.peakDecodedBytes)fail('音源が大きすぎます。');

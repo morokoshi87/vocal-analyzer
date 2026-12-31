@@ -10,7 +10,7 @@ function wav({frames=4800,rate=48000,channels=1,bits=16,code=1}={}){
 }
 const file=(name,b)=>({name,size:b.byteLength,arrayBuffer:async()=>b.slice(0)});
 (async()=>{
- const {readLocalWaveInfo,createLocalSongAssets,LOCAL_ASSET_LIMITS}=await import('../song-practice/local-assets.mjs');
+ const {readLocalWaveInfo,readLocalMp3Info,readLocalAudioInfo,createLocalSongAssets,LOCAL_ASSET_LIMITS}=await import('../song-practice/local-assets.mjs');
  let calls=0,failAt=0,resolveDecode=null,delay=false,decodeWrong=false;
  const ctx={sampleRate:48000,async decodeAudioData(bytes){
   calls++;const i=readLocalWaveInfo(bytes);if(calls===failAt)throw Error('decode error');
@@ -24,6 +24,46 @@ const file=(name,b)=>({name,size:b.byteLength,arrayBuffer:async()=>b.slice(0)});
  for(const edit of [v=>v.setUint32(4,30,true),v=>v.setUint32(40,999999,true),v=>v.setUint16(20,17,true),v=>v.setUint16(22,8,true),v=>v.setUint32(28,4,true)]){
   const b=wav();edit(new DataView(b));assert.throws(()=>readLocalWaveInfo(b),TypeError);
  }
+ // Fixed MPEG header layouts (not decodable audio). Every frame must
+ // fit; VBR changes the bitrate but never the rate or channel count.
+ function mp3({count=10,version=3,stereo=false,vbr=false,tag=false}={}){
+  const sampleRate=version===3?44100:version===2?22050:11025,spf=version===3?1152:576;
+  const frames=[];
+  for(let i=0;i<count;i++){
+   const bi=vbr&&i%2?5:9,rate=version===3?(bi===5?64:128):(bi===5?40:80),pad=i%2;
+   const b=Buffer.alloc(Math.floor(spf/8*rate*1000/sampleRate)+pad);
+   b.writeUInt32BE((0xffe00000|(version<<19)|(1<<17)|(1<<16)|(bi<<12)|(pad<<9)|((stereo?0:3)<<6))>>>0);frames.push(b);
+  }
+  const tagBytes=Buffer.from([73,68,51,4,0,0,0,0,0,3,1,2,3]),endTag=Buffer.alloc(128);endTag.write('TAG');
+  const all=tag?Buffer.concat([tagBytes,...frames,endTag]):Buffer.concat(frames);
+  return all.buffer.slice(all.byteOffset,all.byteOffset+all.byteLength);
+ }
+ for(const version of [0,2,3])for(const stereo of [false,true])for(const vbr of [false,true])for(const tag of [false,true]){
+  const bytes=mp3({version,stereo,vbr,tag}),info=readLocalAudioInfo(bytes);
+  assert.equal(info.format,'mp3');assert.equal(info.channels,stereo?2:1);
+  assert.equal(info.frames,10*(version===3?1152:576));assert.equal(info.start,tag?13:0);
+  assert.equal(info.end,bytes.byteLength-(tag?128:0));
+ }
+ for(const edit of [v=>v.setUint8(0,0),v=>v.setUint8(2,0),v=>v.setUint8(418,0),
+                    v=>v.setUint8(419,0),v=>v.setUint8(420,0)]){
+  const b=mp3();edit(new DataView(b));assert.throws(()=>readLocalMp3Info(b));
+ }
+ assert.throws(()=>readLocalMp3Info(mp3().slice(0,-1)));
+ assert.throws(()=>readLocalMp3Info(mp3({count:2300})),/60秒/);
+ const badTag=mp3({tag:true});new DataView(badTag).setUint8(6,128);assert.throws(()=>readLocalMp3Info(badTag));
+ const hint=mp3(),hv=new DataView(hint);hv.setUint32(21,0x58696e67);hv.setUint32(25,1);hv.setUint32(29,0xffffffff);
+ assert.throws(()=>readLocalMp3Info(hint));
+ const compressCtx={sampleRate:48000,trim:1000,async decodeAudioData(bytes){
+  const i=readLocalAudioInfo(bytes);this.last=i;
+  const length=Math.round(i.duration*this.sampleRate)-this.trim;
+  return {length,duration:length/this.sampleRate,sampleRate:this.sampleRate,numberOfChannels:i.channels};
+ }};
+ const comp=createLocalSongAssets(compressCtx),compressed=file('fixture.mp3',mp3({tag:true}));
+ await comp.load({mode:'mix',files:{mix:compressed}});assert.equal(compressCtx.last.start,0);
+ const oldComp=comp.current;
+ await assert.rejects(comp.load({mode:'separate',files:{accompaniment:compressed,vocal:compressed},commonOrigin:true}),/WAV/);
+ compressCtx.trim=6000;await assert.rejects(comp.load({mode:'mix',files:{mix:compressed}}),/長さ/);
+ assert.equal(comp.current,oldComp);
  const a=createLocalSongAssets(ctx),valid=file('a.wav',wav()),b=file('b.wav',wav({frames:2400}));
  await assert.rejects(a.load({mode:'mix',files:{mix:{...valid,size:LOCAL_ASSET_LIMITS.fileBytes+1,arrayBuffer:()=>assert.fail('read oversized')}}}));
  assert.equal(calls,0);

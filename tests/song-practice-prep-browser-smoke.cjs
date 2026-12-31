@@ -3,6 +3,15 @@
 // microphone, song recording, account, storage or external requests.
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {chromium}=require('playwright-core');
+const {spawnSync}=require('node:child_process');
+function mp3Fixture(name,args){
+ const input=wav('math.wav',1.2,137).buffer,dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'va-mp3-'));
+ try{
+  const output=path.join(dir,name);
+  const r=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-f','wav','-i','pipe:0','-acodec','libmp3lame',...args,output],{input});
+  assert.equal(r.status,0,r.stderr?.toString());return {name,mimeType:'audio/mpeg',buffer:fs.readFileSync(output)};
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+}
 const root=path.resolve(__dirname,'..');
 const routes=new Set(['/song-practice/prep.html','/song-practice/prep.mjs','/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs','/song-practice/audio-lease.mjs']);
 const server=http.createServer((req,res)=>{
@@ -124,6 +133,15 @@ function wav(name,seconds,hz){
   await base.evaluate(()=>window.__micDenied=false);await base.locator('#quickStart').click();await base.waitForFunction(()=>running);
   await base.locator('#quickStop').click();await base.waitForFunction(()=>!running&&rec===null);await noLease();
   await base.evaluate(()=>window.__syntheticContext?.close());await base.close();
+  // The native MP3 decoder receives actual locally encoded mathematical
+  // signals, not fake frame payloads. Test CBR and VBR / MPEG2, mono/stereo.
+  for(const [name,args] of [['cbr.mp3',['-b:a','128k','-ar','44100','-ac','2']],['vbr.mp3',['-q:a','4','-ar','22050','-ac','1']]]){
+   await $('mixFile').setInputFiles(mp3Fixture(name,args));await $('load').click();
+   await page.waitForFunction(()=>/準備ができました|読み込めません/.test(document.querySelector('#status').textContent));
+   assert.match(await $('status').textContent(),/準備ができました/);
+   assert.match(await $('tracks').textContent(),new RegExp(name.replace('.','\\.')));
+   const end=Number(await $('rangeEnd').inputValue());assert.ok(end>=1.1&&end<=1.35,end);
+  }
   await $('clear').click();await visible('controls',false);assert.match(await $('readyText').textContent(),/ありません/);
   assert.equal(await page.evaluate(()=>localStorage.length),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);
