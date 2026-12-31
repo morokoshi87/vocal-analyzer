@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {chromium}=require('playwright-core');
 const root=path.resolve(__dirname,'..');
-const modules=new Set(['/song-practice/timeline.mjs','/song-practice/transport.mjs']);
+const modules=new Set(['/song-practice/timeline.mjs','/song-practice/transport.mjs','/song-practice/local-assets.mjs']);
 const server=http.createServer((req,res)=>{
  const p=new URL(req.url,'http://localhost').pathname;
  if(p==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><title>Song transport math fixture</title>')}
@@ -71,11 +71,41 @@ const server=http.createServer((req,res)=>{
    if(!(at(a,seekAt+.02)===0&&at(b,seekAt+.02)===0))throw Error('Prior group continued in seek gap');
    if(!(Math.abs(at(a,newStart+.05)-step(.65,0)/2)<EPS&&at(b,newStart+.05)===0))throw Error('Seek or remembered independent mute failed');
    if(!(a.slice(Math.ceil((stopAt+.005)*sr)).every(x=>x===0)&&b.slice(Math.ceil((stopAt+.005)*sr)).every(x=>x===0)))throw Error('Stop left audible digital samples');
-   return {cases,seekAt,stopAt,newStart};
+   // Real File + native decoder: explicitly selected short WAVs only.
+   // Distinct constant-valued mathematical channels; no music.
+   const {createLocalSongAssets}=await import('/song-practice/local-assets.mjs');
+   function wave(name,rate,duration,channel,amplitude){
+    const n=Math.round(rate*duration),bytes=new ArrayBuffer(44+n*4),v=new DataView(bytes);
+    const four=(at,x)=>{for(let i=0;i<x.length;i++)v.setUint8(at+i,x.charCodeAt(i))};
+    four(0,'RIFF');v.setUint32(4,bytes.byteLength-8,true);four(8,'WAVE');four(12,'fmt ');v.setUint32(16,16,true);
+    v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,rate,true);
+    v.setUint32(28,rate*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);
+    four(36,'data');v.setUint32(40,n*4,true);
+    for(let i=0;i<n;i++)v.setInt16(44+i*4+channel*2,Math.round(amplitude*32768),true);
+    return new File([bytes],name,{type:'audio/wav'});
+   }
+   const ac=new OfflineAudioContext(2,sr,sr),assets=createLocalSongAssets(ac);
+   const f1=wave('a.wav',44100,.6,0,.25),f2=wave('b.wav',48000,.4,1,.125);
+   const mixed=await assets.load({mode:'mix',files:{mix:f1}});
+   const held=mixed.snapshot;let failed=0;
+   for(const request of [
+    {mode:'separate',files:{accompaniment:f1,vocal:f2}},
+    {mode:'separate',files:{accompaniment:f1,vocal:new File([new Uint8Array(48)],'bad.wav')},commonOrigin:true}
+   ]){try{await assets.load(request)}catch(e){failed++}if(assets.current!==held)throw Error('Failed import destroyed preceding audio')}
+   if(failed!==2)throw Error('Bad input accepted');
+   const pair=await assets.load({mode:'separate',files:{accompaniment:f1,vocal:f2},commonOrigin:true});
+   if(Math.abs(pair.snapshot.durationMs-400)>0.05||pair.snapshot.tracks[0].buffer.sampleRate!==sr||
+      Math.abs(pair.snapshot.tracks[0].durationMs-600)>0.05)throw Error('Decoded length/rate mismatch');
+   const p=createSongTransport(ac,pair.snapshot.tracks.map(track=>({id:track.id,buffer:track.buffer,volume:track.id==='vocal'?0:1})));
+   p.start({clipStartMs:100,clipEndMs:300,loop:false,contextStartSec:.05});
+   const audio=await ac.startRendering(),playLeft=audio.getChannelData(0),playRight=audio.getChannelData(1);
+   if(Math.abs(playLeft[Math.round(.15*sr)]-.125)>1e-5||playRight.some(x=>x!==0)||playLeft.slice(Math.round(.26*sr)).some(x=>x!==0))throw Error('Imported audio transport/mute/stop failed');
+   if(!assets.clear()||assets.current.tracks.length)throw Error('Asset clear failed');
+   return {cases,seekAt,stopAt,newStart,imported:{rate:sr,durationMs:pair.snapshot.durationMs,firstMs:pair.snapshot.tracks[0].durationMs,failedPreserved:failed}};
   });
   assert.equal(report.cases.length,18);
   assert.ok(report.cases.every(x=>x.checked>250));assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
-  console.log('PASS native song transport '+JSON.stringify({cases:report.cases.length,samplesChecked:report.cases.reduce((s,x)=>s+x.checked,0),maxError:Math.max(...report.cases.map(x=>x.maxError)),seekAt:report.seekAt,stopAt:report.stopAt,newStart:report.newStart}));
+  console.log('PASS native song transport '+JSON.stringify({cases:report.cases.length,samplesChecked:report.cases.reduce((s,x)=>s+x.checked,0),maxError:Math.max(...report.cases.map(x=>x.maxError)),seekAt:report.seekAt,stopAt:report.stopAt,newStart:report.newStart,imported:report.imported}));
   await context.close();
  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve))}
 })().catch(e=>{console.error(e);process.exitCode=1});

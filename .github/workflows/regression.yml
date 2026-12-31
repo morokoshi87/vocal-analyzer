@@ -101,6 +101,7 @@ jobs:
           "$CHROMIUM_PATH" --version
           node tests/clip-listening-browser-smoke.cjs
           node tests/song-practice-transport-browser-smoke.cjs
+          node tests/song-practice-prep-browser-smoke.cjs
 
   regression:
     # Preserve the existing named result; skipped required workflows can
