@@ -219,7 +219,7 @@ const assert=require('node:assert/strict');
  assert.deepEqual(wavePCM,beforeWave);
  assert.equal(encodeTakeWave(new Float32Array(96000*15),96000).byteLength,44+2*96000*15);
  for(const [pcm,rate] of [[new Float32Array(0),48000],[new Float32Array(8000*15+1),8000],[new Float32Array([NaN]),48000],[new Float32Array([Infinity]),48000],[wavePCM,7999],[wavePCM,96001]])assert.throws(()=>encodeTakeWave(pcm,rate));
- const {validateTakeMetadata}=await import('../song-practice/take-store.mjs');
+ const {validateTakeMetadata,archiveFavoriteSequence}=await import('../song-practice/take-store.mjs');
  const {validateExpressionGoal,sameExpressionGoal,nextExpressionGoal,reflectionGoalDraft}=await import('../song-practice/expression-goal.mjs');
  const {validateReflection,makeReflection,sameReflection}=await import('../song-practice/self-review.mjs');
  const reflectionA={good:'数学の観察A',next:'次の条件A',updatedAt:1002},reflectionB={good:'',next:'次の条件B',updatedAt:1003};
@@ -253,6 +253,15 @@ const assert=require('node:assert/strict');
  const takeMeta={schema:'vocal-analyzer-song-take-v1',id:'00000000-0000-4000-8000-000000000001',recordedAt:1234,label:'数学テスト',
   part:'upper',offsetMs:32000,startMs:0,endMs:2000,sampleRate:48000,frames:96000,reference:backupText};
  assert.deepEqual(validateTakeMetadata(takeMeta),takeMeta);
+ const earlierFavorite={...takeMeta,favorite:true},laterFavorite={...takeMeta,
+  id:'00000000-0000-4000-8000-000000000003',offsetMs:34000,favorite:true,reference:serializeReference({...backupCtx,offsetMs:34000,timeline:phraseEdit.timeline,selectedPart:'upper'})};
+ assert.deepEqual(archiveFavoriteSequence([laterFavorite,earlierFavorite]),[earlierFavorite,laterFavorite]);
+ const overlapFavorite={...laterFavorite,offsetMs:33999,reference:serializeReference({...backupCtx,offsetMs:33999,timeline:phraseEdit.timeline,selectedPart:'upper'})};
+ for(const val of [[],[earlierFavorite],[earlierFavorite,earlierFavorite],[earlierFavorite,{...laterFavorite,favorite:false}],
+  [earlierFavorite,overlapFavorite],[earlierFavorite,{...laterFavorite,part:'lead',reference:serializeReference({...backupCtx,offsetMs:34000,timeline:phraseEdit.timeline,selectedPart:'lead'})}],
+  [earlierFavorite,{...laterFavorite,offsetMs:62000,reference:windowText}]]){
+  assert.throws(()=>archiveFavoriteSequence(val));
+ }
  assert.deepEqual(validateTakeMetadata({...takeMeta,goal:goalA,reflection:reflectionA}).reflection,reflectionA);assert.throws(()=>validateTakeMetadata({...takeMeta,reflection:null}));
  assert.deepEqual(validateTakeMetadata({...takeMeta,goal:goalA}).goal,goalA);assert.throws(()=>validateTakeMetadata({...takeMeta,goal:{...goalA,extra:true}}));
  assert.equal(validateTakeMetadata({...takeMeta,offsetMs:62000,reference:windowText}).offsetMs,62000);

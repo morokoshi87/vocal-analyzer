@@ -1,10 +1,10 @@
 // Explicit device-only take archive. Separate metadata/audio stores, one
 // atomic transaction per write. No automatic eviction and no network.
-import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-0900-a';
-import {validateReflection,sameReflection} from './self-review.mjs?v=20270101-0900-a';
-import {validateExpressionGoal} from './expression-goal.mjs?v=20270101-0900-a';
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20270101-0900-a';
-import {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA,NATIVE_TAKE_LIMIT,NATIVE_TAKE_BYTES_LIMIT} from './native-take-metadata.mjs?v=20270101-0900-a';
+import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-0930-a';
+import {validateReflection,sameReflection} from './self-review.mjs?v=20270101-0930-a';
+import {validateExpressionGoal} from './expression-goal.mjs?v=20270101-0930-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20270101-0930-a';
+import {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA,NATIVE_TAKE_LIMIT,NATIVE_TAKE_BYTES_LIMIT} from './native-take-metadata.mjs?v=20270101-0930-a';
 const DB='vocal-analyzer-song-takes-v1',NATIVE_DB='vocal-analyzer-native-guide-takes-v1',META='metadata',AUDIO='audio';
 export const TAKE_STORE_LIMIT=12;
 export const GUIDE_TAKE_SCHEMA='vocal-analyzer-song-guide-take-v1';
@@ -50,6 +50,22 @@ export function validateGuideMetadata(m){
   playbackVolumes,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{}),...(Object.hasOwn(m,'goal')?{goal:validateExpressionGoal(m.goal)}:{}),...(Object.hasOwn(m,'reflection')?{reflection:validateReflection(m.reflection)}:{})};
 }
 function validateArchiveMetadata(m){return m?.schema===GUIDE_TAKE_SCHEMA?validateGuideMetadata(m):validateTakeMetadata(m)}
+
+// These are reference ranges from saved records, not evidence of the
+// identity of the user's song or the physical capture clock.
+export function archiveFavoriteSequence(selected){
+ if(!Array.isArray(selected)||selected.length<2||selected.length>6)throw Error('聞くベスト候補を2〜6件選んでください。');
+ const rows=selected.map(validateArchiveMetadata).sort((a,b)=>(a.offsetMs+a.startMs)-(b.offsetMs+b.startMs));
+ if(rows.some(row=>row.favorite!==true)||new Set(rows.map(row=>row.id)).size!==rows.length)
+  throw Error('異なるベスト候補を選んでください。');
+ const first=rows[0],kind=JSON.parse(first.reference).kind;
+ if(rows.some(row=>row.part!==first.part))throw Error('同じパートの候補を選んでください。');
+ if(rows.some(row=>row.schema!==first.schema||JSON.parse(row.reference).kind!==kind))
+  throw Error('同じ練習方法と録音方式の候補を選んでください。');
+ for(let i=1;i<rows.length;i++)if(rows[i].offsetMs+rows[i].startMs<rows[i-1].offsetMs+rows[i-1].endMs)
+  throw Error('重なる範囲からは1件だけ選んでください。');
+ return Object.freeze(rows.map(Object.freeze));
+}
 function audioBytes(m){return m.frames*4*(m.channelCount??1)+(m.blobBytes??0)}
 function validateGuideAudio(data,meta){
  if(!data||!Array.isArray(data.channels)||data.channels.length!==meta.channelCount||

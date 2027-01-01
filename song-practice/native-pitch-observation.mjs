@@ -1,7 +1,7 @@
 // Recording-clock-only observation shared by current and saved native MP3
 // takes. The caller owns capture, worker, playback and archive exclusion.
-import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270101-0900-a';
-import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270101-0900-a';
+import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270101-0930-a';
+import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270101-0930-a';
 
 export function createNativePitchObservation({elements,getOwner,blocked,working,playing,analyze,cancel,listen,stop,countsText,ownerChanged}){
  const {chart,counts,clipPanel,status,clipStatus,start,end,run,cancelButton,listenButton,stopButton}=elements;
