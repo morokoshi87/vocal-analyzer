@@ -1212,6 +1212,16 @@ function wav(name,seconds,hz){
   assert.equal(await page.evaluate(()=>window.__songMicCalls),nativeManualMicCount);
   page.once('dialog',d=>d.accept());await differentRefRow.locator('[data-archive-action="remove"]').click();
   await differentRefRow.waitFor({state:'detached'});
+  // Keep an ordinary comparison and an unsaved history reflection open
+  // when switching to the native recorder. Those controls must agree with
+  // the actual exclusion state, then restore without losing their draft.
+  await goalRow.locator('[data-archive-action="compare"]').click();
+  await goalRow.locator('[data-archive-action="reflection"]').click();
+  await $('historyReflectionGood').fill('まだ保存していない数学メモ');
+  assert.equal(await $('listenArchiveCompare').isDisabled(),false);
+  assert.equal(await $('saveHistoryReflection').isDisabled(),false);
+  assert.equal(await $('expressionGoalDraft').isDisabled(),false);
+  assert.equal(await $('phrasePicker').isDisabled(),false);
   // Independent long MP3 guided recording. The result is temporary,
   // distinct from the current strict take and its registered timeline.
   const priorStrict=await $('takeStatus').textContent();
@@ -1242,11 +1252,17 @@ function wav(name,seconds,hz){
   assert.equal(await page.locator('#nativeGuideLiveChart [data-recorded-target],#nativeGuideLiveChart [data-recorded-previous],#nativeGuideLiveChart path').count(),0);
   assert.equal(await $('recordSong').isDisabled(),true);
   assert.equal(await $('applyNativeMp3').isDisabled(),true);assert.equal(await $('openArchive').isDisabled(),true);assert.equal(await $('goToSavedTakes').isDisabled(),true);
+  for(const id of ['listenArchiveCompare','clearArchiveCompare','clearArchiveCompareSelection','historyReflectionGood','historyReflectionNext','saveHistoryReflection','cancelHistoryReflection','currentReflectionGood','expressionGoalDraft','phrasePicker'])assert.equal(await $(id).isDisabled(),true,id);
+  assert.equal(await $('historyReflectionGood').inputValue(),'まだ保存していない数学メモ');
   assert.equal(await page.evaluate(()=>navigator.locks.request('vocal-analyzer-audio-v1',{ifAvailable:true},l=>!!l)),false);
   await page.waitForFunction(()=>document.querySelector('#nativeGuideStatus').textContent.includes('録音が終わりました'));
   await noLease();assert.equal(await $('nativeGuideLive').isVisible(),false);assert.equal(await $('nativeGuideLiveChart').getAttribute('data-live-points'),null);assert.equal(await page.locator('#nativeReferenceChart [data-native-reference-cursor]').getAttribute('visibility'),'hidden');assert.equal(await $('nativeGuideResult').isVisible(),true);
   assert.equal(await page.evaluate(()=>window.__songStream.getAudioTracks()[0].readyState),'ended');
   assert.equal(await $('takeStatus').textContent(),priorStrict);assert.equal(await $('listenTake').isDisabled(),false);
+  for(const id of ['listenArchiveCompare','clearArchiveCompare','clearArchiveCompareSelection','historyReflectionGood','historyReflectionNext','saveHistoryReflection','cancelHistoryReflection','currentReflectionGood','expressionGoalDraft','phrasePicker'])assert.equal(await $(id).isDisabled(),false,id);
+  assert.equal(await $('historyReflectionGood').inputValue(),'まだ保存していない数学メモ');
+  page.once('dialog',d=>d.accept());await $('cancelHistoryReflection').click();
+  await $('clearArchiveCompare').click();
   const guideResultText=await $('nativeGuideResultInfo').textContent();assert.match(guideResultText,/61.00〜63.00秒/);
   assert.match(await $('nativeGuideResultGoal').textContent(),/表現目標A/);
   assert.match(await $('nativeGuideResultRef').textContent(),/録音時の登録見本あり/);
