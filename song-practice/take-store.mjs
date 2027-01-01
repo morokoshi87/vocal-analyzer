@@ -1,10 +1,11 @@
 // Explicit device-only take archive. Separate metadata/audio stores, one
 // atomic transaction per write. No automatic eviction and no network.
-import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-2330-a';
-import {validateReflection,sameReflection} from './self-review.mjs?v=20270101-2330-a';
-import {validateExpressionGoal} from './expression-goal.mjs?v=20270101-2330-a';
-import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20270101-2330-a';
-import {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA,NATIVE_TAKE_LIMIT,NATIVE_TAKE_BYTES_LIMIT} from './native-take-metadata.mjs?v=20270101-2330-a';
+import {readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270102-0100-a';
+import {validateReflection,sameReflection} from './self-review.mjs?v=20270102-0100-a';
+import {validateExpressionGoal} from './expression-goal.mjs?v=20270102-0100-a';
+import {externalSongLabel,sameSongLabel} from './take-reference.mjs?v=20270102-0100-a';
+import {SONG_CAPTURE_MAX_SECONDS} from './capture-window.mjs?v=20270102-0100-a';
+import {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA,NATIVE_TAKE_LIMIT,NATIVE_TAKE_BYTES_LIMIT} from './native-take-metadata.mjs?v=20270102-0100-a';
 const DB='vocal-analyzer-song-takes-v1',NATIVE_DB='vocal-analyzer-native-guide-takes-v1',META='metadata',AUDIO='audio';
 export const TAKE_STORE_LIMIT=12;
 export const GUIDE_TAKE_SCHEMA='vocal-analyzer-song-guide-take-v1';
@@ -21,8 +22,12 @@ export function validateTakeMetadata(m){
     typeof m.reference!=='string'||m.reference.length>REFERENCE_LIMIT||(Object.hasOwn(m,'favorite')&&typeof m.favorite!=='boolean'))throw TypeError('記録の形式を確認できません。');
  const ref=readReferenceBackup(new TextEncoder().encode(m.reference).buffer);
  if(ref.offsetMs!==m.offsetMs||ref.selectedPart!==m.part||m.endMs>ref.durationMs)throw TypeError('録音時の見本を確認できません。');
+ if(Object.hasOwn(m,'songLabel')){
+  const label=externalSongLabel(m.songLabel);
+  if(ref.kind!=='external'||!label||label!==m.songLabel)throw TypeError('録音時の曲名を確認できません。');
+ }
  return {schema:m.schema,id:m.id,recordedAt:m.recordedAt,label:m.label,part:m.part,offsetMs:m.offsetMs,
-  startMs:m.startMs,endMs:m.endMs,sampleRate:m.sampleRate,frames:m.frames,reference:m.reference,...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{}),...(Object.hasOwn(m,'goal')?{goal:validateExpressionGoal(m.goal)}:{}),...(Object.hasOwn(m,'reflection')?{reflection:validateReflection(m.reflection)}:{})};
+  startMs:m.startMs,endMs:m.endMs,sampleRate:m.sampleRate,frames:m.frames,reference:m.reference,...(Object.hasOwn(m,'songLabel')?{songLabel:m.songLabel}:{}),...(Object.hasOwn(m,'favorite')?{favorite:m.favorite}:{}),...(Object.hasOwn(m,'goal')?{goal:validateExpressionGoal(m.goal)}:{}),...(Object.hasOwn(m,'reflection')?{reflection:validateReflection(m.reflection)}:{})};
 }
 // Approximate-clock recordings deliberately use a separate schema. The
 // nominal guide interval and actual decoded sample count are not equated.
@@ -35,7 +40,7 @@ export function validateGuideMetadata(m){
     ![1,2].includes(m.channelCount)||!int(m.blobBytes)||m.blobBytes<1||m.blobBytes>MAX_GUIDE_BLOB||
     !Number.isFinite(m.referenceLeadMs)||Math.abs(m.referenceLeadMs-200)>1||
     typeof m.reference!=='string'||m.reference.length>REFERENCE_LIMIT||(Object.hasOwn(m,'favorite')&&typeof m.favorite!=='boolean')||
-    !Array.isArray(m.playbackVolumes)||m.playbackVolumes.length<1||m.playbackVolumes.length>2)throw TypeError('試用録音の形式を確認できません。');
+    Object.hasOwn(m,'songLabel')||!Array.isArray(m.playbackVolumes)||m.playbackVolumes.length<1||m.playbackVolumes.length>2)throw TypeError('試用録音の形式を確認できません。');
  const planned=(m.endMs-m.startMs+m.referenceLeadMs)/1000;
  if(m.frames/m.sampleRate<planned-.12||m.frames/m.sampleRate>planned+.45)throw TypeError('試用録音の長さを確認できません。');
  const ref=readReferenceBackup(new TextEncoder().encode(m.reference).buffer);
@@ -60,6 +65,7 @@ export function archiveFavoriteSequence(selected){
   throw Error('異なるベスト候補を選んでください。');
  const first=rows[0],kind=JSON.parse(first.reference).kind;
  if(rows.some(row=>row.part!==first.part))throw Error('同じパートの候補を選んでください。');
+ if(rows.some(row=>!sameSongLabel(row,first)))throw Error('記録した曲名が同じ候補を選んでください。曲名ありと未指定も別に扱います。');
  if(rows.some(row=>row.schema!==first.schema||JSON.parse(row.reference).kind!==kind))
   throw Error('同じ練習方法と録音方式の候補を選んでください。');
  for(let i=1;i<rows.length;i++)if(rows[i].offsetMs+rows[i].startMs<rows[i-1].offsetMs+rows[i-1].endMs)

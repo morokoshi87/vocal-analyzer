@@ -1,4 +1,4 @@
-import {referenceBackupMatches,serializeReference,readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-2330-a';
+import {referenceBackupMatches,serializeReference,readReferenceBackup,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270102-0100-a';
 
 // A reference is supplied by the user, not inferred from its source name
 // or audio. The exact absolute segment and some registered content are required.

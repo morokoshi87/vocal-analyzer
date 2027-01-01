@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-preview-schema="20270101-2330-a">
+<html lang="ja" data-preview-schema="20270102-0100-a">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,8 +8,9 @@
 <style>
 [hidden]{display:none!important}:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#111827;color:#f3f4f6}*{box-sizing:border-box}body{max-width:640px;margin:0 auto;padding:14px}h1{font-size:1.45rem;margin:0 0 .4em}h2{font-size:1.1rem;margin:.3em 0}p{margin:.4em 0}section{background:#1f2937;padding:14px;border-radius:12px;margin:14px 0}button,select,input{font:inherit;max-width:100%}button{border:0;border-radius:9px;padding:10px 14px;min-height:44px;background:#2563eb;color:white;margin:5px 3px 5px 0}button.secondary{background:#475569}button:disabled{opacity:.45}label{display:block;margin:8px 0}input[type=file]{display:block;width:100%;padding:8px 0}input[type=range]{width:100%}input[type=number]{width:7em;padding:6px}a{color:#bfdbfe}small,.muted{color:#cbd5e1}#status{white-space:pre-wrap;overflow-wrap:anywhere}#phrasePicker{width:100%}#tracks p,#manualStatus,#currentPhrase,#manualRows,#archiveRows{overflow-wrap:anywhere}#pitchChart,#recordedPitchChart,#archivePitchChart,#nativeRecordedPitchChart,#nativeArchivePitchChart,#nativeGuideLiveChart,#nativeReferenceChart,#voiceObservationChart{display:block;width:100%;height:auto;background:#111827;border-radius:8px}#manualRows button{min-height:38px;padding:6px 10px}#manualRows li{margin:6px 0}#phraseText{width:100%;padding:6px}#position{font-variant-numeric:tabular-nums;font-size:1.2rem}#phrasePanel{background:#111827;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}#currentPhrase{font-size:1.2rem;font-weight:700;color:#fef08a;min-height:1.6em}#previousPhrase,#nextPhrase{font-size:.9rem;color:#cbd5e1}
 #practiceEntry > details > summary,#nativeHistoryPanel > summary{cursor:pointer;font-weight:600;padding:10px 2px;min-height:44px}#practiceEntry > details{border-top:1px solid #374151;margin:6px 0}#historyHubStart{scroll-margin-top:12px}.basicPracticeBridge a{display:inline-block;padding:8px 2px;min-height:44px}.basicPracticeBridge summary{cursor:pointer}
+#readyText,#recordSelectionSummary,#takeStatus,#previousTakeStatus,#archivePitchName,#archiveCompareName,#archiveCompareSelection,#historyReflectionName,#archiveSequenceRows,#archiveSequenceSelection{overflow-wrap:anywhere}
 </style>
-<script type="module" src="prep.mjs?v=20270101-2330-a"></script>
+<script type="module" src="prep.mjs?v=20270102-0100-a"></script>
 </head>
 <body>
 <header><h1>楽曲練習（試作版）</h1><nav aria-label="練習モード"><a id="openBasicPractice" href="../index.html" target="_blank" rel="noopener noreferrer">基礎練習を開く（別タブ）</a><p id="openBasicPracticeStatus" role="status"></p></nav><p>1. 練習方法を選ぶ<br>2. 練習する部分を選ぶ<br>3. 録音して、聞き直す</p><p class="muted">見本の登録は任意です。録音は端末内に保存できます。精密比較・採点はまだできません。</p><button id="goToSavedTakes" class="secondary">保存した録音を見る</button></header>
@@ -18,6 +19,8 @@
 <p>使いたい方法を1つ選んでください。</p>
 <details id="externalSetup"><summary>別のプレイヤーで曲を聴いて練習する</summary>
 <p class="muted">このアプリでは曲を取得・再生しません。イヤホンで別プレイヤーの曲を聴き、開始位置を自分で合わせます。</p>
+<label>曲名（任意）<input id="externalSongLabel" type="text" maxlength="80" placeholder="曲名を入力"></label>
+<p class="muted">曲名は「この区間を練習する」で反映します。自分で付ける記録用の名前で、曲を取得する機能ではありません。</p>
 <label>曲の開始位置（秒）<input id="externalStart" type="number" min="0" max="3600" step=".1" value="0" inputmode="decimal"></label>
 <label>練習する長さ（秒）<input id="externalLength" type="number" min="1" max="15" step="1" value="15" inputmode="decimal"></label>
 <button id="prepareExternal">この区間を練習する</button>

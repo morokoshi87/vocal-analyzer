@@ -256,7 +256,11 @@ function wav(name,seconds,hz){
   // External player mode requires no source file. It is a local time
   // window, not an inferred transcription of any song.
   await $('externalSetup').locator('summary').click();await $('externalStart').fill('32');await $('externalLength').fill('2');
-  await $('prepareExternal').click();assert.match(await $('readyText').textContent(),/32〜34秒/);
+  await $('externalSongLabel').fill(' 数学曲A ');
+  await $('prepareExternal').click();assert.match(await $('readyText').textContent(),/曲名：数学曲A.*32〜34秒/);
+  assert.equal(await $('externalSongLabel').inputValue(),'数学曲A');
+  await $('externalSongLabel').fill('数学曲B（準備前の入力）');
+  assert.match(await $('recordSelectionSummary').textContent(),/曲名：数学曲A/);
   assert.equal(await $('goToRange').isVisible(),true);await $('goToRange').click();
   assert.match(await $('rangeSummary').textContent(),/32.000〜34.000秒/);
   assert.match(await $('recordSelectionSummary').textContent(),/主旋律・32.000〜34.000秒/);
@@ -546,7 +550,7 @@ function wav(name,seconds,hz){
   assert.equal(await $('showSavedTake').isVisible(),true);
   const beforeShowSavedStarts=(await events()).starts,beforeShowSavedMics=await page.evaluate(()=>window.__songMicCalls);
   await $('showSavedTake').click();await page.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('今回の保存した録音を表示'));
-  assert.match(await page.locator('[data-archive-id]').textContent(),/数学の今回/);
+  assert.match(await page.locator('[data-archive-id]').textContent(),/数学の今回.*曲名：数学曲A/);
   assert.equal(await page.evaluate(()=>document.activeElement?.dataset.archiveAction),'listen');
   assert.equal((await events()).starts,beforeShowSavedStarts);assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeShowSavedMics);
 
@@ -560,6 +564,7 @@ function wav(name,seconds,hz){
   await savedPage.locator('#openArchive').click();
   await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===2);
   const row=savedPage.locator('[data-archive-id]').filter({hasText:'数学の前回'});
+  assert.match(await row.textContent(),/曲名：数学曲A/);
   // Read-only analysis after reloading saved, original PCM. It can be
   // done before any song/recording preparation, with the recorded reference.
   await savedPage.locator('[data-archive-id]').filter({hasText:'数学の今回'}).locator('[data-archive-action="analyze"]').click();
@@ -584,17 +589,29 @@ function wav(name,seconds,hz){
   // The ordinary external-player path also has a temporary listening list.
   // A distinct mathematical recording range is explicitly added for the test.
   const archiveFirstId=await row.getAttribute('data-archive-id');
-  const archiveSecondId=await savedPage.evaluate(async id=>{
+  const [archiveSecondId,otherSongId]=await savedPage.evaluate(async id=>{
    const {createTakeStore}=await import('/song-practice/take-store.mjs');const st=createTakeStore(),r=await st.read(id);
    const offsetMs=r.metadata.offsetMs+r.metadata.endMs+1000,ref=JSON.parse(r.metadata.reference);
    if(ref.kind!=='external')throw Error('test requires external reference');
    const meta={...r.metadata,id:crypto.randomUUID(),label:'次の数学フレーズ',offsetMs,startMs:0,endMs:500,frames:Math.round(r.metadata.sampleRate*.5),reference:JSON.stringify({...ref,offsetMs})};
-   await st.save(meta,r.pcm.slice(0,meta.frames));return meta.id;
+   await st.save(meta,r.pcm.slice(0,meta.frames));
+   const other={...r.metadata,id:crypto.randomUUID(),label:'別の数学曲',songLabel:'数学曲B'};
+   await st.save(other,r.pcm);return [meta.id,other.id];
   },archiveFirstId);
-  await savedPage.locator('#openArchive').click();await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===3);
+  await savedPage.locator('#openArchive').click();await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===4);
+  await row.locator('[data-archive-action="filter"]').click();
+  await savedPage.waitForFunction(()=>document.querySelector('#archiveFilterInfo').textContent.includes('数学の前回'));
+  assert.equal(await savedPage.locator('[data-archive-id="'+otherSongId+'"]').count(),0);
+  await savedPage.locator('#archiveStrictFilter').uncheck();
+  await savedPage.waitForFunction(()=>document.querySelector('#archiveFilterInfo').textContent.includes('表現目標や録音条件が違う'));
+  assert.equal(await savedPage.locator('[data-archive-id="'+otherSongId+'"]').count(),0);
+  await savedPage.locator('#clearArchiveFilter').click();await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===4);
   await savedPage.locator('#archiveSequencePanel > summary').click();
   const choice=id=>savedPage.locator('[data-archive-sequence-id="'+id+'"]');
   await choice(archiveSecondId).check();assert.equal(await savedPage.locator('#playArchiveSequence').isDisabled(),true);
+  await choice(otherSongId).check();assert.equal(await savedPage.locator('#playArchiveSequence').isDisabled(),true);
+  assert.match(await savedPage.locator('#archiveSequenceSelection').textContent(),/記録した曲名が同じ/);
+  await choice(otherSongId).uncheck();
   await choice(archiveFirstId).check();assert.match(await savedPage.locator('#archiveSequenceSelection').textContent(),/数学の前回.*→.*次の数学フレーズ/);
   const archiveMetaBefore=await savedPage.evaluate(async()=>{const {createTakeStore}=await import('/song-practice/take-store.mjs');return createTakeStore().list()});
   savedPage.once('dialog',d=>d.dismiss());await savedPage.locator('#playArchiveSequence').click();
@@ -609,7 +626,7 @@ function wav(name,seconds,hz){
   await noLease();assert.equal(await savedPage.locator('#stopArchiveSequence').isDisabled(),true);
   assert.deepEqual(await savedPage.evaluate(async()=>{const {createTakeStore}=await import('/song-practice/take-store.mjs');return createTakeStore().list()}),archiveMetaBefore);
   assert.equal(await savedPage.locator('#referenceSection').isVisible(),false);
-  await savedPage.evaluate(async id=>{const {createTakeStore}=await import('/song-practice/take-store.mjs');await createTakeStore().remove(id)},archiveSecondId);
+  await savedPage.evaluate(async ids=>{const {createTakeStore}=await import('/song-practice/take-store.mjs');const st=createTakeStore();for(const id of ids)await st.remove(id)},[archiveSecondId,otherSongId]);
   await savedPage.locator('#openArchive').click();await savedPage.waitForFunction(()=>document.querySelectorAll('[data-archive-id]').length===2);
   assert.equal(await savedPage.locator('#archiveSequencePanel').isVisible(),false);
   // Portable backup deliberately moved to an independent browser context,
@@ -627,7 +644,7 @@ function wav(name,seconds,hz){
   await otherPage.waitForFunction(()=>document.querySelector('#takeBackupStatus').textContent.includes('読み込みました')&&document.querySelectorAll('[data-archive-id]').length===1);
   assert.equal(await otherPage.locator('#referenceSection').isVisible(),false);
   const transferred=otherPage.locator('[data-archive-id]').filter({hasText:'数学の前回'});
-  assert.equal(await transferred.getAttribute('data-favorite'),'true');
+  assert.equal(await transferred.getAttribute('data-favorite'),'true');assert.match(await transferred.textContent(),/曲名：数学曲A/);
   const rew=otherPage.waitForEvent('download');await transferred.locator('[data-archive-action="download"]').click();
   assert.deepEqual(fs.readFileSync(await (await rew).path()),savedBytes);
   const repack=otherPage.waitForEvent('download');await transferred.locator('[data-archive-action="backup"]').click();
@@ -660,6 +677,23 @@ function wav(name,seconds,hz){
   assert.equal(await savedPage.locator('#referenceSection').isVisible(),true);
   assert.ok(await savedPage.locator('#pitchChart [data-part]').count()>0);
   assert.equal(await savedPage.locator('#externalStart').inputValue(),'32');
+  assert.equal(await savedPage.locator('#externalSongLabel').inputValue(),'数学曲A');
+  assert.match(await savedPage.locator('#recordSelectionSummary').textContent(),/曲名：数学曲A/);
+  // Re-preparing the same numeric range for another curve label requires
+  // explicit confirmation. Resuming the stored take restores its label,
+  // even when the numeric source context itself still matches.
+  await savedPage.locator('#externalSetup > summary').click();
+  await savedPage.locator('#externalSongLabel').fill('数学曲B');
+  savedPage.once('dialog',d=>d.accept());await savedPage.locator('#prepareExternal').click();
+  assert.match(await savedPage.locator('#recordSelectionSummary').textContent(),/曲名：数学曲B/);
+  savedPage.once('dialog',d=>d.dismiss());await row.locator('[data-archive-action="resume"]').click();
+  await savedPage.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('再開を中止'));
+  assert.equal(await savedPage.locator('#externalSongLabel').inputValue(),'数学曲B');
+  savedPage.once('dialog',d=>d.accept());await row.locator('[data-archive-action="resume"]').click();
+  await savedPage.waitForFunction(()=>document.querySelector('#recordSelectionSummary').textContent.includes('曲名：数学曲A'));
+  assert.equal(await savedPage.locator('#externalSongLabel').inputValue(),'数学曲A');
+  assert.match(await row.textContent(),/曲名：数学曲A/);
+
   assert.equal(await savedPage.locator('#rangeStart').inputValue(),'0');
   assert.equal(await savedPage.locator('#rangeEnd').inputValue(),'2');
   assert.equal(await savedPage.locator('#listenTake').isDisabled(),true);
