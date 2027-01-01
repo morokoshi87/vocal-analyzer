@@ -1,39 +1,39 @@
-import {createFavoriteSequenceView} from './favorite-sequence-view.mjs?v=20270101-0930-a';
-import {matchesNativeReference,nativeReferenceSnapshot,readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-0930-a';
-import {createNativeReferenceView} from './native-reference-view.mjs?v=20270101-0930-a';
-import {appendNativeLivePoint,renderNativeLiveTrace} from './native-live-trace.mjs?v=20270101-0930-a';
-import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20270101-0930-a';
-import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20270101-0930-a';
-import {createNativePitchObservation} from './native-pitch-observation.mjs?v=20270101-0930-a';
-import {createNativeHistoryView} from './native-history-view.mjs?v=20270101-0930-a';
-import {nativeSourceLabel} from './native-take-metadata.mjs?v=20270101-0930-a';
-import {createLocalSongAssets} from './local-assets.mjs?v=20270101-0930-a';
-import {createSongTransport} from './transport.mjs?v=20270101-0930-a';
-import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20270101-0930-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20270101-0930-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20270101-0930-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0930-a';
-import {createManualView} from './manual-view.mjs?v=20270101-0930-a';
-import {makeReflection} from './self-review.mjs?v=20270101-0930-a';
-import {nextExpressionGoal,reflectionGoalDraft} from './expression-goal.mjs?v=20270101-0930-a';
-import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20270101-0930-a';
-import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20270101-0930-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20270101-0930-a';
+import {createFavoriteSequenceView} from './favorite-sequence-view.mjs?v=20270101-1000-a';
+import {matchesNativeReference,nativeReferenceSnapshot,readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-1000-a';
+import {createNativeReferenceView} from './native-reference-view.mjs?v=20270101-1000-a';
+import {appendNativeLivePoint,renderNativeLiveTrace} from './native-live-trace.mjs?v=20270101-1000-a';
+import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20270101-1000-a';
+import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20270101-1000-a';
+import {createNativePitchObservation} from './native-pitch-observation.mjs?v=20270101-1000-a';
+import {createNativeHistoryView} from './native-history-view.mjs?v=20270101-1000-a';
+import {nativeSourceLabel} from './native-take-metadata.mjs?v=20270101-1000-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20270101-1000-a';
+import {createSongTransport} from './transport.mjs?v=20270101-1000-a';
+import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20270101-1000-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20270101-1000-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20270101-1000-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-1000-a';
+import {createManualView} from './manual-view.mjs?v=20270101-1000-a';
+import {makeReflection} from './self-review.mjs?v=20270101-1000-a';
+import {nextExpressionGoal,reflectionGoalDraft} from './expression-goal.mjs?v=20270101-1000-a';
+import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20270101-1000-a';
+import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20270101-1000-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20270101-1000-a';
 
-import {encodeTakeWave} from './take-wave.mjs?v=20270101-0930-a';
+import {encodeTakeWave} from './take-wave.mjs?v=20270101-1000-a';
 
-import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-0930-a';
-import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA,archiveFavoriteSequence} from './take-store.mjs?v=20270101-0930-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-1000-a';
+import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA,archiveFavoriteSequence} from './take-store.mjs?v=20270101-1000-a';
 
-import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270101-0930-a';
+import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270101-1000-a';
 
-import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270101-0930-a';
+import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270101-1000-a';
 
-import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20270101-0930-a';
+import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20270101-1000-a';
 
-import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0930-a';
+import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-1000-a';
 
-const PREVIEW_SCHEMA='20270101-0930-a';
+const PREVIEW_SCHEMA='20270101-1000-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -843,9 +843,9 @@ $('recordSong').onclick=()=>{
 };
 $('cancelRecord').onclick=()=>recorder?.cancel();
 $('confirmRecord').onclick=()=>recorder?.confirmStart();
-function pitchCounts(result){
+function pitchCounts(result,subject='録音全体',edge='録音の端'){
  const c=result.counts,total=result.rows.length;
- return '録音全体の測定点 '+c.detected+' / '+total+'（'+(100*c.detected/total).toFixed(0)+'%）。測れなかった点：録音の端 '+c.edge+'、入力が小さい '+c.below_gate+'、音程が不確か '+c.uncertain+'。歌った割合や歌の上手さではありません。';
+ return subject+'の測定点 '+c.detected+' / '+total+'（'+(100*c.detected/total).toFixed(0)+'%）。測れなかった点：'+edge+' '+c.edge+'、入力が小さい '+c.below_gate+'、音程が不確か '+c.uncertain+'。歌った割合や歌の上手さではありません。';
 }
 function showRecordedPitch(){
  $('recordedPitchHelp').textContent=isGuideTake(take)?'音源同時再生の試用録音そのものを約0.01秒ごとに調べます。'+(take.buffer.numberOfChannels>1?'音程分析は録音の片側のチャンネルです。':'')+'曲との時刻対応が未確認なので見本バーは表示しません。空白は測れなかった部分。採点はしません。':'今回の録音を約0.01秒ごとの音程推定で調べます。黄線は推定音程、破線は録音時に登録されていた見本の音です。空白は測れなかった部分。曲との時刻のずれや、マイクに入った他の音は確認できないため、採点には使いません。';
@@ -873,7 +873,7 @@ function startPitchJob({pcm,sampleRate,kind,status,valid,onResult}){
  const subject=kind==='voice-reference'?'歌声音源':'録音',retained=kind==='voice-reference'?'音源・見本は残っています。':'録音は残っています。';
  let worker=null;
  try{
-  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20270101-0930-a',import.meta.url),{type:'module'});
+  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20270101-1000-a',import.meta.url),{type:'module'});
   const j={worker,kind,status,timer:null};pitchJob=j;
   function fail(){if(pitchJob!==j)return;cancelPitchJob(false);if(!closing&&valid()){status.textContent='解析できませんでした。'+retained;controls()}}
   j.timer=setTimeout(fail,30000);
@@ -939,6 +939,9 @@ function availableVoiceTrack(){
 }
 function clearVoiceCandidate(message){
  voiceCandidate=null;$('voiceCandidateRows').replaceChildren();$('voiceCandidateStatus').textContent=message;
+ $('voiceObservationPanel').hidden=true;$('voiceObservationPanel').open=false;
+ $('voiceObservationRange').textContent=$('voiceObservationCounts').textContent='';
+ renderRecordedPitch($('voiceObservationChart'),null,null);
 }
 function voiceCandidateMatches(c){
  if(!c||assets?.current!==c.snapshot||reference.timeline!==c.timeline||
@@ -961,10 +964,18 @@ function updateVoiceCandidateControls(){
  for(const check of checks)check.disabled=blocked||!!pitchJob;
  $('applyVoiceCandidates').disabled=blocked||!!pitchJob||!voiceCandidateMatches(voiceCandidate)||![...checks].some(x=>x.checked);
 }
-function showVoiceCandidates(chosen,events){
- chosen.events=events;
+$('voiceObservationPanel').ontoggle=()=>{
+ const c=voiceCandidate,chart=$('voiceObservationChart');
+ if(!$('voiceObservationPanel').open||!c?.observation||!voiceCandidateMatches(c)||Object.hasOwn(chart.dataset,'total'))return;
+ renderRecordedPitch(chart,c.observation,null);
+};
+function showVoiceCandidates(chosen,events,result,win){
+ chosen.events=events;chosen.observation=result;
  const rows=$('voiceCandidateRows');rows.replaceChildren();
- const offset=sourceContext().offsetMs;
+ const offset=sourceContext().offsetMs,from=offset+win.sampleStartMs,to=from+result.durationMs;
+ $('voiceObservationRange').textContent='調べた範囲：曲の '+(from/1000).toFixed(3)+'〜'+(to/1000).toFixed(3)+'秒。横軸の0秒はこの範囲の先頭です。';
+ $('voiceObservationCounts').textContent=pitchCounts(result,'音源の選んだ範囲','音源の範囲の端');
+ $('voiceObservationPanel').hidden=false;
  events.forEach((e,i)=>{
   const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.dataset.voiceCandidate=String(i);
   check.onchange=updateVoiceCandidateControls;label.append(check,document.createTextNode(' '+noteName(e.midi)+'：'+((offset+e.startMs)/1000).toFixed(3)+'〜'+((offset+e.endMs)/1000).toFixed(3)+'秒（参考）'));rows.append(label);
@@ -982,7 +993,7 @@ $('analyzeVoiceCandidates').onclick=()=>{
   const chosen={snapshot:assets.current,timeline:reference.timeline,part,channel,range:selected,events:[]};voiceCandidate=chosen;
   startPitchJob({pcm:win.pcm,sampleRate:win.sampleRate,kind:'voice-reference',status:$('voiceCandidateStatus'),
    valid:()=>voiceCandidate===chosen&&voiceCandidateMatches(chosen),
-   onResult:result=>showVoiceCandidates(chosen,stableNoteCandidates(result,win))});
+   onResult:result=>showVoiceCandidates(chosen,stableNoteCandidates(result,win),result,win)});
  }catch(e){$('voiceCandidateStatus').textContent='選んだ範囲を確認してください（0.5〜15秒）。音源・見本は残っています。';updateVoiceCandidateControls()}
 };
 $('cancelVoiceCandidates').onclick=()=>{if(pitchJob?.kind==='voice-reference'){cancelPitchJob();updateVoiceCandidateControls()}};

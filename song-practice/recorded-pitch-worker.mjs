@@ -1,4 +1,4 @@
-import {analyzeRecordedPitch} from './recorded-pitch.mjs?v=20270101-0930-a';
+import {analyzeRecordedPitch} from './recorded-pitch.mjs?v=20270101-1000-a';
 self.onmessage=e=>{
  try{
   const {pcm,sampleRate}=e.data;

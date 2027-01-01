@@ -943,7 +943,9 @@ function wav(name,seconds,hz){
   assert.equal(await $('voiceCandidatePanel').isVisible(),false);
   if(!await $('ownSource').evaluate(e=>e.open))await $('ownSource').locator('summary').click();
   await $('sourceMode').selectOption('separate');await $('useWaveWindow').uncheck();
-  await $('vocalFile').setInputFiles(wav('isolated-math-tone.wav',1.2,220));
+  const isolatedMath=wav('isolated-math-tone.wav',1.2,220);
+  isolatedMath.buffer.fill(0,44+Math.round(.4*48000)*2,44+Math.round(.8*48000)*2);
+  await $('vocalFile').setInputFiles(isolatedMath);
   await $('load').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('準備ができました'));
   await $('referenceEditor').locator(':scope > summary').click();await $('voiceCandidatePanel').locator(':scope > summary').click();
   assert.equal(await $('analyzeVoiceCandidates').isDisabled(),true);
@@ -954,11 +956,26 @@ function wav(name,seconds,hz){
   await $('analyzeVoiceCandidates').click();
   await page.waitForFunction(()=>document.querySelector('#voiceCandidateStatus').textContent.includes('安定した音の高さの候補があります'));
   const candidateChecks=page.locator('#voiceCandidateRows input[data-voice-candidate]');
-  assert.equal(await candidateChecks.count(),1);assert.equal(await candidateChecks.first().isChecked(),false);
+  assert.equal(await candidateChecks.count(),2);assert.equal(await candidateChecks.first().isChecked(),false);
   assert.match(await $('voiceCandidateRows').textContent(),/A3/);assert.equal(await $('applyVoiceCandidates').isDisabled(),true);
   assert.equal(await page.locator('#pitchChart [data-part]').count(),1);
+  assert.equal(await $('voiceObservationPanel').isVisible(),true);
+  assert.equal(await $('voiceObservationPanel').evaluate(e=>e.open),false);
+  assert.equal(await $('voiceObservationChart').getAttribute('data-total'),null);
+  await $('voiceObservationPanel').locator(':scope > summary').click();
+  await page.waitForFunction(()=>Number(document.querySelector('#voiceObservationChart').dataset.detected)>50);
+  assert.match(await $('voiceObservationRange').textContent(),/曲の 0\.000〜1\.(?:199|200)秒/);
+  assert.match(await $('voiceObservationCounts').textContent(),/音源の選んだ範囲の測定点/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);
+  assert.ok(await $('voiceObservationChart').evaluate(chart=>{
+   const x=32+258*.5;
+   const lines=[...chart.querySelectorAll('line[data-recorded-current]')];
+   return lines.some(el=>Number(el.getAttribute('x2'))<x)&&lines.some(el=>Number(el.getAttribute('x1'))>x)&&
+    !lines.some(el=>Number(el.getAttribute('x1'))<x&&Number(el.getAttribute('x2'))>x)&&chart.querySelectorAll('[data-recorded-target]').length===0;
+  }));
   await candidateChecks.first().check();await $('applyVoiceCandidates').click();
   assert.match(await $('voiceCandidateStatus').textContent(),/追加しました/);
+  assert.equal(await $('voiceObservationPanel').isVisible(),false);assert.equal(await $('voiceObservationChart').getAttribute('data-total'),null);
   assert.equal(await page.locator('#pitchChart [data-part="upper"][data-midi="57"]').count(),1);
   assert.equal(await page.locator('#pitchChart [data-part="lead"][data-midi="60"]').count(),1);
   assert.equal(await $('targetPart').inputValue(),'lead');
@@ -966,7 +983,10 @@ function wav(name,seconds,hz){
   await candidateChecks.first().check();await $('applyVoiceCandidates').click();
   assert.match(await $('voiceCandidateStatus').textContent(),/重なり/);
   assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
+  await $('voiceObservationPanel').locator(':scope > summary').click();
+  await page.waitForFunction(()=>!!document.querySelector('#voiceObservationChart').dataset.total);
   await $('rangeStart').fill('0.1');assert.equal(await candidateChecks.count(),0);assert.equal(await $('applyVoiceCandidates').isDisabled(),true);
+  assert.equal(await $('voiceObservationPanel').isVisible(),false);assert.equal(await $('voiceObservationChart').getAttribute('data-total'),null);
   assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
   assert.equal((await events()).starts,beforeCandidateStarts);assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeCandidateMics);
   assert.equal(await $('voiceCandidateChannel').locator('option[value="1"]').evaluate(e=>e.disabled),true);assert.equal(await $('voiceCandidateChannel').inputValue(),'0');
