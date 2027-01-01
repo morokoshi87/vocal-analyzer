@@ -388,7 +388,7 @@ const assert=require('node:assert/strict');
  assert.deepEqual(readTakeBackup(mono).channels,[channels[0]]);
  // Native media position observations are not fixed-lead metadata. V3
  // backups require an explicit reader, while V1/V2 remain byte-for-byte.
- const {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA,sameNativeSection,sameNativeArchivePractice}=await import('../song-practice/native-take-metadata.mjs');
+ const {validateNativeTakeMetadata,NATIVE_TAKE_SCHEMA,sameNativeSection,sameNativeArchivePractice,nativeFavoriteSequence}=await import('../song-practice/native-take-metadata.mjs');
  const {encodeNativeTakeBackup,readNativeTakeBackup}=await import('../song-practice/take-backup.mjs');
  const nm={schema:NATIVE_TAKE_SCHEMA,id:'132d94c7-bb02-4daf-8f2a-800b2c3891de',recordedAt:0,label:'数学試験',sourceName:'math.mp3',
   requestedStartMs:61000,requestedEndMs:62000,seekPositionMs:61001,mediaEndPositionMs:62018,playingEventDelayMs:17,
@@ -452,6 +452,20 @@ const assert=require('node:assert/strict');
  }
  assert.ok(sameNativeArchivePractice(nm,{...nm,label:'録音名'}));
  assert.equal(sameNativeSection(null,nm),false);
+ // Explicit listening sequence: intact recordings only, no source or
+ // timing inference. Reject duplicate/overlapping ranges and mixed parts.
+ const second={...nm,id:'132d94c7-bb02-4daf-8f2a-800b2c3891df',favorite:true,requestedStartMs:63400,requestedEndMs:64400,seekPositionMs:63400,mediaEndPositionMs:64400};
+ const first={...snapshotBase,favorite:true};
+ assert.deepEqual(nativeFavoriteSequence([second,first]),[first,second]);
+ for(const candidates of [[],[first],[first,first],[first,{...second,favorite:false}],
+  [first,{...second,sourceName:'other.mp3'}],[first,{...second,requestedStartMs:63399,requestedEndMs:64399,seekPositionMs:63399,mediaEndPositionMs:64399}]]){
+  assert.throws(()=>nativeFavoriteSequence(candidates));
+ }
+ const later={...snapshotBase,id:second.id,favorite:true,requestedStartMs:65000,requestedEndMs:67400,seekPositionMs:65000,mediaEndPositionMs:67400,
+  referenceJson:nativeReferenceSnapshot({...nativeRefTest,offsetMs:65000,selectedPart:'upper'},{start:65,length:2.4})};
+ assert.throws(()=>nativeFavoriteSequence([first,later]),/パート/);
+ const samePart={...later,referenceJson:nativeReferenceSnapshot({...nativeRefTest,offsetMs:65000},{start:65,length:2.4})};
+ assert.deepEqual(nativeFavoriteSequence([samePart,first]),[first,samePart]);
 
  for(const value of [null,'{}',referenceJson+' ',JSON.stringify({...JSON.parse(referenceJson),offsetMs:60000})])
   assert.throws(()=>validateNativeTakeMetadata({...snapshotBase,referenceJson:value}));

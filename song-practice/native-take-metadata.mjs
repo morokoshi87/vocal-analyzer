@@ -1,9 +1,9 @@
 // Native local MP3 guide capture is a third recording method. The media
 // position and event delay are observations on distinct clocks, not offset
 // corrections or source identity. Keep it out of old strict/guide schemas.
-import {validateExpressionGoal,sameExpressionGoal} from './expression-goal.mjs?v=20270101-0800-a';
-import {readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-0800-a';
-import {validateReflection} from './self-review.mjs?v=20270101-0800-a';
+import {validateExpressionGoal,sameExpressionGoal} from './expression-goal.mjs?v=20270101-0900-a';
+import {readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-0900-a';
+import {validateReflection} from './self-review.mjs?v=20270101-0900-a';
 
 export const NATIVE_TAKE_SCHEMA='vocal-analyzer-native-guide-take-v1';
 export const NATIVE_TAKE_LIMIT=6;
@@ -60,4 +60,21 @@ export function sameNativeSection(a,b){
 export function sameNativeArchivePractice(a,b){
  return sameNativeSection(a,b)&&a.referenceJson===b.referenceJson&&
   a.sampleRate===b.sampleRate&&a.channelCount===b.channelCount&&sameExpressionGoal(a.goal,b.goal);
+}
+
+// The user chooses one favorite per distinct reference range. This is a
+// listening list of intact recordings, not a reconstructed song or a claim
+// about source identity, exact alignment, quality, or missing intervals.
+export function nativeFavoriteSequence(selected){
+ if(!Array.isArray(selected)||selected.length<2||selected.length>NATIVE_TAKE_LIMIT)
+  throw Error('聞くベスト候補を2件以上選んでください。');
+ const rows=selected.map(validateNativeTakeMetadata).sort((a,b)=>a.requestedStartMs-b.requestedStartMs);
+ if(rows.some(r=>r.favorite!==true)||new Set(rows.map(r=>r.id)).size!==rows.length)
+  throw Error('異なるベスト候補を選んでください。');
+ if(rows.some(r=>r.sourceName!==rows[0].sourceName))throw Error('同じ音源名の候補を選んでください。');
+ for(let i=1;i<rows.length;i++)if(rows[i].requestedStartMs<rows[i-1].requestedEndMs)
+  throw Error('重なる範囲からは1件だけ選んでください。');
+ const parts=rows.map(r=>r.referenceJson?readNativeReferenceSnapshot(r.referenceJson,{start:r.requestedStartMs/1000,length:(r.requestedEndMs-r.requestedStartMs)/1000}).selectedPart:null);
+ if(new Set(parts.filter(Boolean)).size>1)throw Error('登録見本のパートが違います。同じパートの候補を選んでください。');
+ return Object.freeze(rows.map(Object.freeze));
 }

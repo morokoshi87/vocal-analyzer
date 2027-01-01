@@ -1,38 +1,38 @@
-import {matchesNativeReference,nativeReferenceSnapshot,readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-0800-a';
-import {createNativeReferenceView} from './native-reference-view.mjs?v=20270101-0800-a';
-import {appendNativeLivePoint,renderNativeLiveTrace} from './native-live-trace.mjs?v=20270101-0800-a';
-import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20270101-0800-a';
-import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20270101-0800-a';
-import {createNativePitchObservation} from './native-pitch-observation.mjs?v=20270101-0800-a';
-import {createNativeHistoryView} from './native-history-view.mjs?v=20270101-0800-a';
-import {nativeSourceLabel} from './native-take-metadata.mjs?v=20270101-0800-a';
-import {createLocalSongAssets} from './local-assets.mjs?v=20270101-0800-a';
-import {createSongTransport} from './transport.mjs?v=20270101-0800-a';
-import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20270101-0800-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20270101-0800-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20270101-0800-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0800-a';
-import {createManualView} from './manual-view.mjs?v=20270101-0800-a';
-import {makeReflection} from './self-review.mjs?v=20270101-0800-a';
-import {nextExpressionGoal,reflectionGoalDraft} from './expression-goal.mjs?v=20270101-0800-a';
-import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20270101-0800-a';
-import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20270101-0800-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20270101-0800-a';
+import {matchesNativeReference,nativeReferenceSnapshot,readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-0900-a';
+import {createNativeReferenceView} from './native-reference-view.mjs?v=20270101-0900-a';
+import {appendNativeLivePoint,renderNativeLiveTrace} from './native-live-trace.mjs?v=20270101-0900-a';
+import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20270101-0900-a';
+import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20270101-0900-a';
+import {createNativePitchObservation} from './native-pitch-observation.mjs?v=20270101-0900-a';
+import {createNativeHistoryView} from './native-history-view.mjs?v=20270101-0900-a';
+import {nativeSourceLabel} from './native-take-metadata.mjs?v=20270101-0900-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20270101-0900-a';
+import {createSongTransport} from './transport.mjs?v=20270101-0900-a';
+import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20270101-0900-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20270101-0900-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20270101-0900-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-0900-a';
+import {createManualView} from './manual-view.mjs?v=20270101-0900-a';
+import {makeReflection} from './self-review.mjs?v=20270101-0900-a';
+import {nextExpressionGoal,reflectionGoalDraft} from './expression-goal.mjs?v=20270101-0900-a';
+import {sameTakeReference,takeMatchesView,isGuideTake,sameArchivePractice} from './take-reference.mjs?v=20270101-0900-a';
+import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20270101-0900-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20270101-0900-a';
 
-import {encodeTakeWave} from './take-wave.mjs?v=20270101-0800-a';
+import {encodeTakeWave} from './take-wave.mjs?v=20270101-0900-a';
 
-import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-0800-a';
-import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20270101-0800-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270101-0900-a';
+import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA} from './take-store.mjs?v=20270101-0900-a';
 
-import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270101-0800-a';
+import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270101-0900-a';
 
-import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270101-0800-a';
+import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270101-0900-a';
 
-import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20270101-0800-a';
+import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20270101-0900-a';
 
-import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0800-a';
+import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0900-a';
 
-const PREVIEW_SCHEMA='20270101-0800-a';
+const PREVIEW_SCHEMA='20270101-0900-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -58,7 +58,8 @@ let nativeRef=null,nativeRefToken=0;
 const nativeRefView=createNativeReferenceView($('nativeReferenceChart'),$('nativeRefPhrase'),$('nativeRefPosition'));
 let nativeGuide=null,nativeGuidePending=false,nativeGuideResult=null,nativeGuideCancelled=false,nativeGoalVersion=null,nativeHistoryView=null,nativeArchiveObserved=null,nativePitchView=null,nativeArchivePitchView=null;
 let archiveBusy=false,archiveStore=null,reviewKind=null,reviewStatus=null,pitchJob=null,archivePitchSelected=null,offlineCompareEnabled=false,archiveLoaded=false,guideEndCallback=null;
-let previewChecking=false,availablePreview=null;
+let previewChecking=false,availablePreview=null,sequenceDeadline=null;
+function nativeSequenceActive(){return reviewKind==='native-sequence'}
 function isNativePitchJob(){return pitchJob?.kind==='native-current'||pitchJob?.kind==='native-saved'}
 function nativeActivity(){return nativePending||!!nativePlayer?.busy||!!nativePlayer?.playing||nativeGuidePending||!!nativeGuide?.busy}
 function sourceContext(){return {kind:externalOffsetMs!==null?'external':demoActive?'demo':localOffsetMs!==null?'local-window':'local',offsetMs:externalOffsetMs??localOffsetMs??0,durationMs:preparedDurationMs}}
@@ -169,7 +170,7 @@ function describeTake(value){
  return (isGuideTake(value)?'音源同時再生（参考）・':'')+value.buffer.duration.toFixed(2)+'秒・'+part+'・'+((value.offsetMs+value.range.clipStartMs)/1000).toFixed(2)+'〜'+((value.offsetMs+value.range.clipEndMs)/1000).toFixed(2)+'秒（参考位置）';
 }
 function updateTakeControls(){
- const busy=!!assets?.busy||!!recorder?.busy||starting||archiveBusy||nativeActivity()||isNativePitchJob();
+ const busy=!!assets?.busy||!!recorder?.busy||starting||archiveBusy||nativeActivity()||isNativePitchJob()||nativeSequenceActive();
  $('recordedPitchPanel').hidden=!take||!!recorder?.busy;
  const canCompare=sameRecordedPitchTake(take,previousTake),panel=!!take?.analysis&&!!previousTake;
  $('recordedComparePanel').hidden=!panel;
@@ -227,7 +228,7 @@ function displayOffset(offset){
 $('traceOffset').oninput=()=>displayOffset(Number($('traceOffset').value));
 $('resetTraceOffset').onclick=()=>displayOffset(0);
 function controls(){
- const busy=!!assets?.busy,recording=!!recorder?.busy,has=preparedDurationMs>0,native=nativeActivity()||isNativePitchJob(),blocked=busy||recording||archiveBusy||native;
+ const busy=!!assets?.busy,recording=!!recorder?.busy,has=preparedDurationMs>0,native=nativeActivity()||isNativePitchJob()||nativeSequenceActive(),blocked=busy||recording||archiveBusy||native;
  $('referenceSection').inert=busy||archiveBusy||native;
  $('referenceEditor').inert=recording||archiveBusy||native;
  $('targetPart').disabled=blocked;$('onlySelectedPart').disabled=blocked;
@@ -251,7 +252,7 @@ function controls(){
  $('captureGuidePanel').hidden=!transport;$('captureGuide').disabled=blocked||!transport;
  $('confirmRecord').hidden=!recorder?.ready;$('confirmRecord').disabled=!recorder?.ready;
  $('listenTake').disabled=blocked||starting||!take;
- $('stopTake').disabled=!reviewing||reviewKind==='archive'||reviewKind==='archive-reference';
+ $('stopTake').disabled=!reviewing||reviewKind==='archive'||reviewKind==='archive-reference'||nativeSequenceActive();
  $('stopArchive').disabled=!reviewing||reviewKind!=='archive';
  $('openArchive').disabled=blocked||starting;$('favoriteOnly').disabled=blocked||starting||!archiveLoaded;$('clearArchiveFilter').disabled=blocked||starting||!archiveFilterId;
  $('takeBackupFile').disabled=blocked||starting;
@@ -274,6 +275,8 @@ function stopPlayback(message='再生を止めました。',retainLease=false){
  if(reviewKind==='native-saved-clip')$('nativeArchiveClipStatus').textContent='部分の聴取を止めました。';
  if(reviewKind==='native-observed'||reviewKind==='native-compare-current')$('nativeArchiveObserveStatus').textContent='聴取を止めました。';
  if(reviewKind==='native-archive')$('nativeGuideHistoryStatus').textContent='履歴の聴取を止めました。';
+ if(nativeSequenceActive())$('nativeSequenceStatus').textContent='順番の聴取を止めました。';
+ if(sequenceDeadline!==null){clearTimeout(sequenceDeadline);sequenceDeadline=null}
  playToken++;starting=false;playing=false;reviewing=false;reviewKind=null;reviewStatus=null;transport?.stop();reviewTransport?.stop();reviewTransport=null;if(!retainLease)releasePlayLease();
  if(frame)cancelAnimationFrame(frame);frame=0;
  $('position').textContent='停止中';reference.position(null);$('playStatus').textContent=message;controls();
@@ -420,7 +423,7 @@ function syncExpressionScope(selected){
  expressionScope=scope;
 }
 function updateExpressionGoal(){
- const disabled=!!assets?.busy||!!recorder?.busy||starting||archiveBusy;
+ const disabled=!!assets?.busy||!!recorder?.busy||starting||archiveBusy||nativeSequenceActive();
  $('expressionGoalDraft').disabled=disabled;
  let scopeValid=true;try{syncExpressionScope(range())}catch{scopeValid=false}
  $('clearExpressionGoal').disabled=disabled||!$('expressionGoalDraft').value;
@@ -869,7 +872,7 @@ function startPitchJob({pcm,sampleRate,kind,status,valid,onResult}){
  const subject=kind==='voice-reference'?'歌声音源':'録音',retained=kind==='voice-reference'?'音源・見本は残っています。':'録音は残っています。';
  let worker=null;
  try{
-  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20270101-0800-a',import.meta.url),{type:'module'});
+  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20270101-0900-a',import.meta.url),{type:'module'});
   const j={worker,kind,status,timer:null};pitchJob=j;
   function fail(){if(pitchJob!==j)return;cancelPitchJob(false);if(!closing&&valid()){status.textContent='解析できませんでした。'+retained;controls()}}
   j.timer=setTimeout(fail,30000);
@@ -1062,6 +1065,46 @@ async function listenBuffer(buffer,label,status,kind,valid=()=>true,options={}){
  }catch(e){if(token===playToken){reviewing=false;reviewKind=null;reviewStatus=null;reviewTransport?.stop();reviewTransport=null;releasePlayLease();status.textContent='録音を再生できません。別タブや音量設定を確認してください。'}}
  finally{if(token===playToken){starting=false;if(!reviewing)reviewStatus=null;controls()}}
 }
+// Read and play one complete saved recording at a time. Retain the audio
+// lease between items and use the shared cancellation token for hidden/stop.
+async function listenNativeSequence(plan,read,status){
+ if(nativeActivity()||nativeOtherBusy()||document.hidden||!plan?.length)return;
+ stopPlayback('');
+ const token=++playToken;starting=true;reviewKind='native-sequence';reviewStatus=status;controls();
+ const active=()=>token===playToken&&!closing&&!document.hidden;
+ const finish=message=>{if(token!==playToken)return;stopPlayback('');status.textContent=message};
+ const fail=()=>finish('順番の聴取を続けられません。履歴を開き直し、音量や別タブも確認してください。元の録音は残っています。');
+ async function step(i){
+  if(!active())return;
+  if(i===plan.length){finish('選んだ録音の聴取が終わりました。');return}
+  reviewing=false;starting=true;controls();
+  if(sequenceDeadline!==null)clearTimeout(sequenceDeadline);
+  sequenceDeadline=setTimeout(()=>{if(active())fail()},10000);
+  status.textContent='録音を読み込んでいます（'+(i+1)+' / '+plan.length+'）。';
+  try{
+   const saved=await read(plan[i]);if(!active())return;
+   if(context.state!=='running')await waitResume(context);
+   if(!active())return;
+   if(context.state!=='running')throw Error('録音を再生できません。');
+   const m=saved.metadata,buffer=context.createBuffer(m.channelCount,m.frames,m.sampleRate);
+   saved.channels.forEach((pcm,c)=>buffer.copyToChannel(pcm,c));
+   reviewTransport=createSongTransport(context,[{id:'recorded-take',buffer}],{onPlaybackEnd:()=>{
+    if(!active())return;reviewTransport=null;void step(i+1);
+   }});
+   reviewTransport.start();reviewing=true;starting=false;
+   clearTimeout(sequenceDeadline);sequenceDeadline=setTimeout(()=>{if(active())fail()},Math.ceil(buffer.duration*1000)+5000);
+   status.textContent=(i+1)+' / '+plan.length+'｜'+m.label+'を再生中。';controls();
+  }catch{if(active())fail()}
+ }
+ try{
+  ensureContext();
+  const lease=await acquireGuideLease(navigator.locks);
+  if(!active()){lease.release?.();return}
+  if(lease.status!=='acquired')throw Error('別タブの録音・再生を確認してください。');
+  playLease=lease;
+  await step(0);
+ }catch{if(active())fail()}
+}
 function listenRecorded(which){
  const chosen=which==='previous'?previousTake:take;
  if(!chosen)return;
@@ -1127,7 +1170,7 @@ function saveRecordingWave(which){
 
 }
 $('saveCurrentWave').onclick=()=>saveRecordingWave('current');$('savePreviousWave').onclick=()=>saveRecordingWave('previous');
-function archiveAvailable(){return !archiveBusy&&!assets?.busy&&!recorder?.busy&&!nativeActivity()&&!starting&&!closing}
+function archiveAvailable(){return !archiveBusy&&!assets?.busy&&!recorder?.busy&&!nativeActivity()&&!nativeSequenceActive()&&!starting&&!closing}
 function store(){return archiveStore??=createTakeStore()}
 function partLabel(part){return MANUAL_PARTS.find(p=>p.id===part)?.label??'不明'}
 async function archiveOperation(status,operation){
@@ -1137,7 +1180,7 @@ async function archiveOperation(status,operation){
  finally{archiveBusy=false;if(!closing)controls()}
 }
 function updateArchiveCompareControls(){
- const chosen=archiveComparison,blocked=!!assets?.busy||!!recorder?.busy||starting||archiveBusy;
+ const chosen=archiveComparison,blocked=!!assets?.busy||!!recorder?.busy||starting||archiveBusy||nativeSequenceActive();
  const label=chosen?chosen.label+'｜'+partLabel(chosen.part)+'・'+((chosen.offsetMs+chosen.startMs)/1000).toFixed(2)+'〜'+((chosen.offsetMs+chosen.endMs)/1000).toFixed(2)+'秒'+(chosen.goal?'｜録音時の表現目標：'+chosen.goal.text:''):'';
  $('archiveComparePanel').hidden=!chosen;
  $('archiveCompareName').textContent=label;
@@ -1177,7 +1220,7 @@ $('listenArchiveCompare').onclick=async()=>{
 };
 
 function updateReflectionControls(){
- const saved=!!take?.archiveId,blocked=!!assets?.busy||!!recorder?.busy||starting||archiveBusy;
+ const saved=!!take?.archiveId,blocked=!!assets?.busy||!!recorder?.busy||starting||archiveBusy||nativeSequenceActive();
  const panel=$('currentReflectionPanel');panel.hidden=!take||!!recorder?.busy;
  if(renderedReviewTake!==take||renderedReviewValue!==take?.reflection||renderedReviewSaved!==saved){
   if(renderedReviewTake!==take)panel.open=false;
@@ -1431,7 +1474,7 @@ nativeArchivePitchView=makeNativePitchView({chart:'nativeArchivePitchChart',coun
 nativeHistoryView=createNativeHistoryView({
  getResult:()=>nativeGuideResult,blocked:()=>nativeActivity()||nativeOtherBusy(),closing:()=>closing,
  runArchive:archiveOperation,ensureContext:()=>{ensureContext();return context},play:listenBuffer,
- stop:()=>stopPlayback(''),playing:()=>reviewing&&reviewKind==='native-archive',download:downloadBytes,resume:resumeNativePractice,observe:openNativeArchiveObservation,pruneObserved:pruneNativeArchiveObservation
+ stop:()=>stopPlayback(''),playing:()=>reviewing&&reviewKind==='native-archive',playSequence:listenNativeSequence,sequencePlaying:nativeSequenceActive,download:downloadBytes,resume:resumeNativePractice,observe:openNativeArchiveObservation,pruneObserved:pruneNativeArchiveObservation
 });
 updateMode();controls();
 

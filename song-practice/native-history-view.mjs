@@ -1,13 +1,13 @@
 // Separate native MP3 guide history UI. The shared page owns microphone/
 // playback exclusion. This view never starts a microphone or loads a source.
-import {createNativeTakeStore} from './take-store.mjs?v=20270101-0800-a';
-import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT,sameNativeSection,sameNativeArchivePractice} from './native-take-metadata.mjs?v=20270101-0800-a';
-import {makeReflection,sameReflection} from './self-review.mjs?v=20270101-0800-a';
-import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0800-a';
+import {createNativeTakeStore} from './take-store.mjs?v=20270101-0900-a';
+import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT,sameNativeSection,sameNativeArchivePractice,nativeFavoriteSequence} from './native-take-metadata.mjs?v=20270101-0900-a';
+import {makeReflection,sameReflection} from './self-review.mjs?v=20270101-0900-a';
+import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270101-0900-a';
 
-export function createNativeHistoryView({getResult,blocked,runArchive,ensureContext,play,stop,playing,closing,download,resume,observe,pruneObserved}){
+export function createNativeHistoryView({getResult,blocked,runArchive,ensureContext,play,stop,playing,playSequence,sequencePlaying,closing,download,resume,observe,pruneObserved}){
  const $=id=>document.getElementById(id),status=$('nativeGuideHistoryStatus'),saveStatus=$('nativeGuideSaveStatus');
- let store=null,rows=[],selected=null,renderedResult=null,editing=null,filterId=null;
+ let store=null,rows=[],selected=null,renderedResult=null,editing=null,filterId=null,sequenceIds=new Set(),sequencePlan=null;
  const archive=()=>store??=createNativeTakeStore();
  function controls(){
   const result=getResult(),disabled=blocked();
@@ -24,10 +24,44 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
   $('nativeBackupFile').disabled=disabled;$('restoreNativeBackup').disabled=disabled||!$('nativeBackupFile').files?.length;
   for(const id of ['nativeFavoriteOnly','nativeStrictFilter','clearNativeFilter'])$(id).disabled=disabled;
   for(const button of $('nativeHistoryRows').querySelectorAll('button'))button.disabled=disabled;
+  for(const check of $('nativeSequenceRows').querySelectorAll('input'))check.disabled=disabled;
+  $('playNativeSequence').disabled=disabled||!sequencePlan;
+  $('stopNativeSequence').disabled=!sequencePlaying();
  }
  function summary(row){
   return row.sourceName+'｜曲の'+(row.requestedStartMs/1000).toFixed(2)+'〜'+(row.requestedEndMs/1000).toFixed(2)+'秒（参考位置）｜録音 '+(row.frames/row.sampleRate).toFixed(2)+'秒';
  }
+ function updateSequencePlan(){
+  sequencePlan=null;
+  try{sequencePlan=nativeFavoriteSequence(rows.filter(row=>sequenceIds.has(row.id)));
+   $('nativeSequenceSelection').textContent='曲の参考位置順：'+sequencePlan.map(row=>row.label+'（'+(row.requestedStartMs/1000).toFixed(2)+'秒から）').join(' → ');
+  }catch(e){$('nativeSequenceSelection').textContent=e.message}
+ }
+ function renderSequence(){
+  const favorites=rows.filter(row=>row.favorite===true);
+  sequenceIds=new Set([...sequenceIds].filter(id=>favorites.some(row=>row.id===id)));
+  $('nativeSequencePanel').hidden=favorites.length<2;
+  const fragment=document.createDocumentFragment();
+  for(const row of favorites){
+   const label=document.createElement('label'),check=document.createElement('input');
+   check.type='checkbox';check.dataset.nativeSequenceId=row.id;check.checked=sequenceIds.has(row.id);
+   check.onchange=()=>{if(blocked())return;if(check.checked)sequenceIds.add(row.id);else sequenceIds.delete(row.id);
+    $('nativeSequenceStatus').textContent='';updateSequencePlan();controls()};
+   label.append(check,document.createTextNode(' '+row.label+'｜'+summary(row)));fragment.append(label);
+  }
+  $('nativeSequenceRows').replaceChildren(fragment);updateSequencePlan();
+ }
+ $('playNativeSequence').onclick=()=>{
+  if(blocked()||!sequencePlan)return;
+  const plan=sequencePlan,status=$('nativeSequenceStatus');
+  if(!window.confirm('選んだ録音が同じ曲・パートの別の範囲であることを確認してください。録音全体を曲の参考位置順に聞きます。曲との同期や一度に歌った記録ではありません。')){status.textContent='聴取を中止しました。';return}
+  return playSequence(plan,async row=>{
+   const saved=await archive().read(row.id);
+   if(JSON.stringify(saved.metadata)!==JSON.stringify(row))throw Error('記録が変更されました。履歴を開き直してください。');
+   return saved;
+  },status);
+ };
+ $('stopNativeSequence').onclick=()=>{if(sequencePlaying())stop()};
  function render(){
   const fragment=document.createDocumentFragment(),anchor=rows.find(row=>row.id===filterId);
   if(!anchor){filterId=null;$('nativeStrictFilter').checked=false}
@@ -53,7 +87,7 @@ export function createNativeHistoryView({getResult,blocked,runArchive,ensureCont
    }fragment.append(li);
   }
   $('nativeHistoryRows').replaceChildren(fragment);status.textContent=rows.length?'保存した試用録音：'+rows.length+' / '+NATIVE_TAKE_LIMIT+'件'+(anchor||$('nativeFavoriteOnly').checked?'｜表示 '+displayed.length+'件':'')+(!displayed.length?'。該当する記録はありません。絞り込みを解除できます。':''):'試用録音の履歴はまだありません。';
-  controls();
+  renderSequence();controls();
  }
  async function reload(){
   const entries=await archive().list();if(closing())return;

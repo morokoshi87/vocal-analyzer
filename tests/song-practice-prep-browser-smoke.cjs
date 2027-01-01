@@ -1348,6 +1348,38 @@ function wav(name,seconds,hz){
   const comparisonRow=page.locator('[data-native-history-id="'+otherId+'"]');
   await comparisonRow.locator('[data-native-history-action="filter"]').click();assert.equal(await $('nativeHistoryRows').locator('li').count(),1);
   await $('clearNativeFilter').click();assert.equal(await $('nativeHistoryRows').locator('li').count(),2);
+  // The selected best recordings play only after explicit confirmation,
+  // using each whole saved recording in ascending reference-range order.
+  await $('nativeSequencePanel').locator(':scope > summary').click();
+  const seqChoice=id=>page.locator('[data-native-sequence-id="'+id+'"]');
+  assert.equal(await $('playNativeSequence').isDisabled(),true);
+  await seqChoice(nativeId).check();assert.equal(await $('playNativeSequence').isDisabled(),true);
+  await seqChoice(otherId).check();assert.equal(await $('playNativeSequence').isDisabled(),false);
+  assert.match(await $('nativeSequenceSelection').textContent(),/別テスト録音.*→/);
+  const savedBeforeSequence=await page.evaluate(async()=>{
+   const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');return await createNativeTakeStore().list();
+  });
+  page.once('dialog',d=>d.dismiss());await $('playNativeSequence').click();await noLease();
+  assert.match(await $('nativeSequenceStatus').textContent(),/聴取を中止/);
+  page.once('dialog',d=>d.accept());await $('playNativeSequence').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeSequenceStatus').textContent.includes('1 / 2｜別テスト録音を再生中'));
+  assert.equal(await $('startNativeGuide').isDisabled(),true);assert.equal(await $('recordSong').isDisabled(),true);
+  assert.equal(await $('stopNativeSequence').isDisabled(),false);
+  await $('stopNativeSequence').click();await noLease();
+  assert.match(await $('nativeSequenceStatus').textContent(),/聴取を止めました/);
+  page.once('dialog',d=>d.accept());await $('playNativeSequence').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeSequenceStatus').textContent.includes('2 / 2｜'));
+  assert.ok(await page.evaluate(async()=> (await navigator.locks.query()).held.some(l=>l.name==='vocal-analyzer-audio-v1')));
+  await page.waitForFunction(()=>document.querySelector('#nativeSequenceStatus').textContent.includes('聴取が終わりました'));
+  await noLease();assert.equal(await $('stopNativeSequence').isDisabled(),true);
+  page.once('dialog',d=>d.accept());await $('playNativeSequence').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeSequenceStatus').textContent.includes('1 / 2｜'));
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));delete document.hidden});
+  await noLease();assert.match(await $('nativeSequenceStatus').textContent(),/画面を離れた/);
+  assert.deepEqual(await page.evaluate(async()=>{
+   const {createNativeTakeStore}=await import('/song-practice/take-store.mjs');return await createNativeTakeStore().list();
+  }),savedBeforeSequence);
+  assert.equal(Number(await $('nativeRecordedPitchChart').getAttribute('data-detected')),nativePitchPoints);
   await comparisonRow.locator('[data-native-history-action="observe"]').click();
   await page.waitForFunction(()=>document.querySelector('#nativeArchiveObserveName').textContent.includes('別テスト録音'));
   assert.equal(await $('nativeArchiveCompareListen').isDisabled(),false);
