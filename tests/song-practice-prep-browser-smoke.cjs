@@ -1177,7 +1177,41 @@ function wav(name,seconds,hz){
   assert.equal(await page.locator('#nativeReferenceChart [data-native-reference-part]').count(),3);
   assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeNativeMics);
   assert.equal(await page.evaluate(()=>window.__nativePlayCalls),2);
+  assert.equal(await $('externalSongLabel').inputValue(),'long-math.mp3');
   await intentTake();assert.match(await $('takeStatus').textContent(),/61.00〜62.00秒/);
+  assert.match(await $('takeStatus').textContent(),/曲名：long-math.mp3/);
+  // A separately saved external-player take has the same numeric range,
+  // but cannot inherit the exact local File bridge or overwrite its reference.
+  const nativeManualTakeStatus=await $('takeStatus').textContent();
+  const nativeManualMicCount=await page.evaluate(()=>window.__songMicCalls);
+  const nativeManualReference=JSON.parse(nativeRefFixture().toString());
+  nativeManualReference.parts[0].events[0].midi=69;
+  const differentRefId=await page.evaluate(async reference=>{
+   const {createTakeStore}=await import('/song-practice/take-store.mjs');
+   const id=crypto.randomUUID();
+   await createTakeStore().save({schema:'vocal-analyzer-song-take-v1',id,recordedAt:Date.now(),label:'別曲の履歴試験',songLabel:'別曲',
+    part:'lead',offsetMs:61000,startMs:0,endMs:1000,sampleRate:48000,frames:48000,reference:JSON.stringify(reference)},new Float32Array(48000));
+   return id;
+  },nativeManualReference);
+  await $('openArchive').click();
+  const differentRefRow=page.locator('[data-archive-id="'+differentRefId+'"]');
+  await differentRefRow.waitFor();
+  page.once('dialog',d=>d.dismiss());await differentRefRow.locator('[data-archive-action="resume"]').click();
+  await page.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('再開を中止'));
+  assert.equal(await $('returnNativeRef').isDisabled(),false);
+  assert.equal(await $('externalSongLabel').inputValue(),'long-math.mp3');
+  page.once('dialog',d=>d.accept());await differentRefRow.locator('[data-archive-action="resume"]').click();
+  await page.waitForFunction(()=>document.querySelector('#archiveListStatus').textContent.includes('復元しました'));
+  assert.equal(await $('externalSongLabel').inputValue(),'別曲');
+  assert.match(await $('readyText').textContent(),/別プレイヤーで練習/);
+  assert.equal(await $('nativeRefReturnPanel').isVisible(),false);
+  assert.equal(await $('returnNativeRef').isDisabled(),true);
+  assert.equal(await page.locator('#nativeReferenceChart [data-native-reference-part]').count(),3);
+  assert.equal(await page.locator('#pitchChart [data-part="lead"][data-midi="69"]').count(),1);
+  assert.equal(await $('takeStatus').textContent(),nativeManualTakeStatus);
+  assert.equal(await page.evaluate(()=>window.__songMicCalls),nativeManualMicCount);
+  page.once('dialog',d=>d.accept());await differentRefRow.locator('[data-archive-action="remove"]').click();
+  await differentRefRow.waitFor({state:'detached'});
   // Independent long MP3 guided recording. The result is temporary,
   // distinct from the current strict take and its registered timeline.
   const priorStrict=await $('takeStatus').textContent();

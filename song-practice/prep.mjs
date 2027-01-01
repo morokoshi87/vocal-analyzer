@@ -1,39 +1,39 @@
-import {createFavoriteSequenceView} from './favorite-sequence-view.mjs?v=20270102-0100-a';
-import {matchesNativeReference,nativeReferenceSnapshot,readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270102-0100-a';
-import {createNativeReferenceView} from './native-reference-view.mjs?v=20270102-0100-a';
-import {appendNativeLivePoint,renderNativeLiveTrace} from './native-live-trace.mjs?v=20270102-0100-a';
-import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20270102-0100-a';
-import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20270102-0100-a';
-import {createNativePitchObservation} from './native-pitch-observation.mjs?v=20270102-0100-a';
-import {createNativeHistoryView} from './native-history-view.mjs?v=20270102-0100-a';
-import {nativeSourceLabel} from './native-take-metadata.mjs?v=20270102-0100-a';
-import {createLocalSongAssets} from './local-assets.mjs?v=20270102-0100-a';
-import {createSongTransport} from './transport.mjs?v=20270102-0100-a';
-import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20270102-0100-a';
-import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20270102-0100-a';
-import {createSilentRecorder} from './silent-recorder.mjs?v=20270102-0100-a';
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270102-0100-a';
-import {createManualView} from './manual-view.mjs?v=20270102-0100-a';
-import {makeReflection} from './self-review.mjs?v=20270102-0100-a';
-import {nextExpressionGoal,reflectionGoalDraft} from './expression-goal.mjs?v=20270102-0100-a';
-import {sameTakeReference,takeMatchesView,isGuideTake,sameArchiveSection,sameArchivePractice,externalSongLabel} from './take-reference.mjs?v=20270102-0100-a';
-import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20270102-0100-a';
-import {shiftTraceForDisplay} from './trace-offset.mjs?v=20270102-0100-a';
+import {createFavoriteSequenceView} from './favorite-sequence-view.mjs?v=20270102-0200-a';
+import {matchesNativeReference,nativeReferenceSnapshot,readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270102-0200-a';
+import {createNativeReferenceView} from './native-reference-view.mjs?v=20270102-0200-a';
+import {appendNativeLivePoint,renderNativeLiveTrace} from './native-live-trace.mjs?v=20270102-0200-a';
+import {createNativeMp3Preview} from './native-mp3-preview.mjs?v=20270102-0200-a';
+import {createNativeGuideCapture} from './native-guide-capture.mjs?v=20270102-0200-a';
+import {createNativePitchObservation} from './native-pitch-observation.mjs?v=20270102-0200-a';
+import {createNativeHistoryView} from './native-history-view.mjs?v=20270102-0200-a';
+import {nativeSourceLabel} from './native-take-metadata.mjs?v=20270102-0200-a';
+import {createLocalSongAssets} from './local-assets.mjs?v=20270102-0200-a';
+import {createSongTransport} from './transport.mjs?v=20270102-0200-a';
+import {acquireGuideLease,createIndependentGuideRecorder,GUIDE_CAPTURE_METHOD,GUIDE_MAX_SECONDS} from './guide-recorder.mjs?v=20270102-0200-a';
+import {makeBasicDemoRequest,populateBasicDemo} from './basic-demo.mjs?v=20270102-0200-a';
+import {createSilentRecorder} from './silent-recorder.mjs?v=20270102-0200-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270102-0200-a';
+import {createManualView} from './manual-view.mjs?v=20270102-0200-a';
+import {makeReflection} from './self-review.mjs?v=20270102-0200-a';
+import {nextExpressionGoal,reflectionGoalDraft} from './expression-goal.mjs?v=20270102-0200-a';
+import {sameTakeReference,takeMatchesView,isGuideTake,sameArchiveSection,sameArchivePractice,externalSongLabel} from './take-reference.mjs?v=20270102-0200-a';
+import {stableNoteCandidates,referenceSampleWindow} from './reference-candidates.mjs?v=20270102-0200-a';
+import {shiftTraceForDisplay} from './trace-offset.mjs?v=20270102-0200-a';
 
-import {encodeTakeWave} from './take-wave.mjs?v=20270102-0100-a';
+import {encodeTakeWave} from './take-wave.mjs?v=20270102-0200-a';
 
-import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270102-0100-a';
-import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA,archiveFavoriteSequence} from './take-store.mjs?v=20270102-0100-a';
+import {serializeReference,readReferenceBackup,referenceBackupMatches,REFERENCE_LIMIT} from './reference-backup.mjs?v=20270102-0200-a';
+import {createTakeStore,TAKE_STORE_LIMIT,GUIDE_TAKE_SCHEMA,archiveFavoriteSequence} from './take-store.mjs?v=20270102-0200-a';
 
-import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270102-0100-a';
+import {renderRecordedPitch,showRecordedClip} from './recorded-pitch-view.mjs?v=20270102-0200-a';
 
-import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270102-0100-a';
+import {recordedClip,clipAround} from './recorded-clip.mjs?v=20270102-0200-a';
 
-import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20270102-0100-a';
+import {sameRecordedPitchTake,canOverlayRecordedPitch} from './recorded-comparison.mjs?v=20270102-0200-a';
 
-import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270102-0100-a';
+import {encodeTakeBackup,encodeGuideBackup,readTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270102-0200-a';
 
-const PREVIEW_SCHEMA='20270102-0100-a';
+const PREVIEW_SCHEMA='20270102-0200-a';
 function showVersionMismatch(){
  const box=document.createElement('section');box.id='previewVersionNotice';
  const title=document.createElement('h2'),p=document.createElement('p'),link=document.createElement('a');
@@ -758,7 +758,9 @@ function openNativeManual(edit=false){
  if((reference.hasEntries||take||$('expressionGoalDraft').value.trim())&&!window.confirm('練習区間を入れ替えると、今の見本・未保存の録音・入力した目標は外れます。入れ替えますか？'))return;
  const data=matchesNativeReference(nativeRef,r)?nativeRef:null;
  try{
-  prepareExternalRange(r.start,r.length,true);
+  // Keep the local file name only as a visible history label. It is not a
+  // source identifier; the editor bridge still requires the actual File.
+  prepareExternalRange(r.start,r.length,true,nativeSourceLabel(nativeFile.name.replace(/[\u0080-\u009f]/g,' '),80));
   if(data){reference.restorePrepared(data);$('externalNotice').textContent='MP3練習で表示した見本をコピーしました。音源と時刻の一致は自分で確認してください。'}
   $('nativeRefReturnStatus').textContent='';nativeStatus('練習範囲を準備しました。録音と同時にMP3は鳴りません。');
   if(edit){$('referenceEditor').open=true;$('referenceEditor').scrollIntoView({block:'start'});$('referenceEditor').querySelector('summary').focus({preventScroll:true})}
@@ -880,7 +882,7 @@ function startPitchJob({pcm,sampleRate,kind,status,valid,onResult}){
  const subject=kind==='voice-reference'?'歌声音源':'録音',retained=kind==='voice-reference'?'音源・見本は残っています。':'録音は残っています。';
  let worker=null;
  try{
-  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20270102-0100-a',import.meta.url),{type:'module'});
+  worker=new Worker(new URL('./recorded-pitch-worker.mjs?v=20270102-0200-a',import.meta.url),{type:'module'});
   const j={worker,kind,status,timer:null};pitchJob=j;
   function fail(){if(pitchJob!==j)return;cancelPitchJob(false);if(!closing&&valid()){status.textContent='解析できませんでした。'+retained;controls()}}
   j.timer=setTimeout(fail,30000);
@@ -1395,7 +1397,15 @@ async function archiveAction(row,action){
    const warning=!matches&&(reference.hasEntries||take||preparedDurationMs>0)?' 現在の音源・見本・まだ保存していない録音は外れます。':' 現在の見本を置き換えます。録音は残ります。';
    if(!window.confirm('「'+meta.label+'」'+(meta.songLabel?'（曲名：'+meta.songLabel+'）':'')+'と同じ曲・区間を練習することを確認してください。'+warning+($('expressionGoalDraft').value.trim()?' 現在の表現目標も置き換えます。':''))){$('archiveListStatus').textContent='再開を中止しました。';return}
    if(!matches)prepareExternalRange(data.offsetMs/1000,data.durationMs/1000,false,meta.songLabel??null);
-   else{stopPlayback('');if(data.kind==='external')applyExternalSongLabel(meta.songLabel??null)}
+   else{
+    stopPlayback('');
+    if(data.kind==='external'){
+     // External history has no verified File association, even when its
+     // label and numeric range match. Keep the native reference separate.
+     nativeManualPractice=false;nativeManualSource=null;
+     applyExternalSongLabel(meta.songLabel??null);
+    }
+   }
    reference.restorePrepared(data);$('captureGuide').checked=false;
    $('rangeStart').value=String(meta.startMs/1000);$('rangeEnd').value=String(meta.endMs/1000);$('loop').checked=false;$('recordRangeNotice').textContent='';$('shortenForRecording').hidden=true;restoreExpressionGoal(meta.goal);
    resumeNext=reflectionGoalDraft(meta.reflection?.next);
