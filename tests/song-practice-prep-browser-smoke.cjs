@@ -1034,6 +1034,7 @@ function wav(name,seconds,hz){
    await $('recordSong').click();await page.waitForFunction(()=>/録音が終わりました|前の録音は残っています/.test(document.querySelector('#recordStatus').textContent));
    assert.match(await $('recordStatus').textContent(),/録音が終わりました/);await noLease();
   }
+  assert.equal(await $('listenSourceVoice').isVisible(),false);
   await $('expressionGoalDraft').fill('数学目標A');await intentTake();
   assert.match(await $('takeExpressionGoal').textContent(),/数学目標A/);
   await $('currentReflectionPanel').locator(':scope > summary').click();await $('currentReflectionGood').fill('数学のよかった点');await $('currentReflectionNext').fill('次は数学条件Aを試す');
@@ -1051,6 +1052,31 @@ function wav(name,seconds,hz){
   });
   assert.equal(goalEntries.length,2);assert.equal(goalEntries.find(m=>m.label==='目標Aの録音').goal.text,'数学目標A');assert.equal(goalEntries.find(m=>m.label==='目標Bの録音').goal.text,'数学目標B');assert.notEqual(goalEntries[0].goal.id,goalEntries[1].goal.id);assert.equal(goalEntries.find(m=>m.label==='目標Aの録音').reflection.next,'次は数学条件Aを試す');assert.equal(goalEntries.find(m=>m.label==='目標Bの録音').reflection,undefined);
   await $('rangeEnd').fill('0.9');assert.equal(await $('expressionGoalDraft').inputValue(),'');assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);
+  // Listen to the supplied voice track at the recording-time range,
+  // not the prospective range. No inferred source identity or mixing, and
+  // respect the explicit voice volume without changing the original setting.
+  assert.equal(await $('listenSourceVoice').isVisible(),true);
+  const srcMics=await page.evaluate(()=>window.__songMicCalls),srcBefore=await events();
+  const voiceGain=page.locator('input[data-track-id="vocal"]');
+  await voiceGain.evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input',{bubbles:true}))});
+  await $('listenSourceVoice').click();
+  assert.match(await $('takeStatus').textContent(),/音量が0%/);assert.equal((await events()).starts,srcBefore.starts);await noLease();
+  await voiceGain.evaluate(el=>{el.value='35';el.dispatchEvent(new Event('input',{bubbles:true}))});
+  await $('listenSourceVoice').click();
+  await page.waitForFunction(()=>document.querySelector('#takeStatus').textContent.includes('歌声音源（録音時の範囲）を再生中'));
+  const sourcePlay=await events();
+  assert.equal(sourcePlay.starts,srcBefore.starts+1);assert.ok(Math.abs(sourcePlay.startArgs.at(-1)[1]-.1)<1e-8);
+  assert.ok(Math.abs(sourcePlay.stopArgs.at(-1)[0]-sourcePlay.startArgs.at(-1)[0]-.7)<1e-8);
+  assert.equal(sourcePlay.gains.at(-1),.35);
+  assert.equal(await voiceGain.inputValue(),'35');assert.equal(await $('rangeEnd').inputValue(),'0.9');
+  await $('listenTake').click();await page.waitForFunction(()=>document.querySelector('#takeStatus').textContent.includes('今回の録音を再生中'));
+  await $('stopTake').click();await noLease();
+  await $('listenSourceVoice').click();
+  await page.waitForFunction(()=>document.querySelector('#takeStatus').textContent.includes('歌声音源（録音時の範囲）を再生中'));
+  await $('stopTake').click();assert.match(await $('takeStatus').textContent(),/歌声音源の聴取を止めました/);await noLease();
+  assert.equal(await page.evaluate(()=>window.__songMicCalls),srcMics);
+  assert.match(await $('takeExpressionGoal').textContent(),/数学目標B/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);
   const beforeResumeIntentMics=await page.evaluate(()=>window.__songMicCalls);
   await $('openArchive').click();const goalRow=page.locator('[data-archive-id]').filter({hasText:'目標Aの録音'});await goalRow.waitFor();
   const allArchiveCount=await page.locator('[data-archive-id]').count();
@@ -1159,7 +1185,7 @@ function wav(name,seconds,hz){
   page.once('dialog',d=>d.accept());await $('applyNativeMp3').click();
   assert.match(await $('readyText').textContent(),/長いMP3で選んだ練習範囲：曲の61〜62秒/);
   assert.match(await $('recordModeGuide').textContent(),/見本を鳴らさず録音/);assert.match(await $('recordSelectionSummary').textContent(),/61.000〜62.000秒/);
-  assert.equal(await $('captureGuidePanel').isVisible(),false);assert.equal(await $('listenTake').isDisabled(),true);
+  assert.equal(await $('captureGuidePanel').isVisible(),false);assert.equal(await $('listenTake').isDisabled(),true);assert.equal(await $('listenSourceVoice').isVisible(),false);
   assert.equal(await page.evaluate(()=>window.__songMicCalls),beforeNativeMics);assert.equal((await events()).starts,beforeNativeStarts);
   assert.equal(await page.evaluate(()=>window.__nativePlayCalls),2);
   assert.equal(await page.locator('#pitchChart [data-part]').count(),2);
