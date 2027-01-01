@@ -1,4 +1,4 @@
-import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-1000-a';
+import {noteName,MANUAL_PARTS} from './manual-timeline.mjs?v=20270101-2330-a';
 const ns='http://www.w3.org/2000/svg';
 function node(name,attrs={},text){
  const el=document.createElementNS(ns,name);

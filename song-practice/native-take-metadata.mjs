@@ -1,9 +1,9 @@
 // Native local MP3 guide capture is a third recording method. The media
 // position and event delay are observations on distinct clocks, not offset
 // corrections or source identity. Keep it out of old strict/guide schemas.
-import {validateExpressionGoal,sameExpressionGoal} from './expression-goal.mjs?v=20270101-1000-a';
-import {readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-1000-a';
-import {validateReflection} from './self-review.mjs?v=20270101-1000-a';
+import {validateExpressionGoal,sameExpressionGoal} from './expression-goal.mjs?v=20270101-2330-a';
+import {readNativeReferenceSnapshot} from './native-reference-data.mjs?v=20270101-2330-a';
+import {validateReflection} from './self-review.mjs?v=20270101-2330-a';
 
 export const NATIVE_TAKE_SCHEMA='vocal-analyzer-native-guide-take-v1';
 export const NATIVE_TAKE_LIMIT=6;
