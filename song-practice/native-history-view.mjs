@@ -1,10 +1,10 @@
 // Separate native MP3 guide history UI. The shared page owns microphone/
 // playback exclusion. This view never starts a microphone or loads a source.
-import {createFavoriteSequenceView} from './favorite-sequence-view.mjs?v=20270102-0700-a';
-import {createNativeTakeStore} from './take-store.mjs?v=20270102-0700-a';
-import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT,sameNativeSection,sameNativeArchivePractice,nativeFavoriteSequence} from './native-take-metadata.mjs?v=20270102-0700-a';
-import {makeReflection,sameReflection} from './self-review.mjs?v=20270102-0700-a';
-import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270102-0700-a';
+import {createFavoriteSequenceView} from './favorite-sequence-view.mjs?v=20270102-0900-a';
+import {createNativeTakeStore} from './take-store.mjs?v=20270102-0900-a';
+import {makeNativeTakeMetadata,nativeSourceLabel,NATIVE_TAKE_LIMIT,sameNativeSection,sameNativeArchivePractice,nativeFavoriteSequence} from './native-take-metadata.mjs?v=20270102-0900-a';
+import {makeReflection,sameReflection} from './self-review.mjs?v=20270102-0900-a';
+import {encodeNativeTakeBackup,readNativeTakeBackup,TAKE_BACKUP_MAX_BYTES} from './take-backup.mjs?v=20270102-0900-a';
 
 export function createNativeHistoryView({getResult,blocked,runArchive,ensureContext,play,stop,playing,playSequence,sequencePlaying,closing,download,resume,observe,pruneObserved}){
  const $=id=>document.getElementById(id),status=$('nativeGuideHistoryStatus'),saveStatus=$('nativeGuideSaveStatus');

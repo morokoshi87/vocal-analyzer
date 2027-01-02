@@ -1,6 +1,6 @@
 // Explicitly entered reference targets only; no assumptions about the audio.
 // The first preview uses fixed part identities, and no persisted song data.
-import {createSongTimeline,phraseAt,selectedTarget} from './timeline.mjs?v=20270102-0700-a';
+import {createSongTimeline,phraseAt,selectedTarget} from './timeline.mjs?v=20270102-0900-a';
 export const MANUAL_PARTS=Object.freeze([
  Object.freeze({id:'lead',label:'主旋律',color:'#7dd3fc'}),
  Object.freeze({id:'upper',label:'上ハモ',color:'#fda4af'}),

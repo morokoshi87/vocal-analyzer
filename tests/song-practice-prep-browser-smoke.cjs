@@ -1139,9 +1139,9 @@ function wav(name,seconds,hz){
   const fLong=longMp3.fixtures.cbr,longData=inflateSync(Buffer.from(fLong.zlibBase64,'base64'));
   assert.equal(crypto.createHash('sha256').update(longData).digest('hex'),fLong.sha256);
   await page.evaluate(()=>{
-   window.__nativePlayCalls=0;window.__nativeDeny=true;window.__nativeMedia=[];
+   window.__nativePlayCalls=0;window.__nativeDeny=true;window.__nativeMedia=[];window.__nativePlayStarts=[];
    const original=HTMLMediaElement.prototype.play;
-   HTMLMediaElement.prototype.play=function(){window.__nativePlayCalls++;window.__nativeMedia.push(this);if(window.__nativeDeny)return Promise.reject(new DOMException('fixture autoplay restricted','NotAllowedError'));return original.call(this)};
+   HTMLMediaElement.prototype.play=function(){window.__nativePlayCalls++;window.__nativeMedia.push(this);window.__nativePlayStarts.push(this.currentTime);if(window.__nativeDeny)return Promise.reject(new DOMException('fixture autoplay restricted','NotAllowedError'));return original.call(this)};
   });
   const beforeNativeMics=await page.evaluate(()=>window.__songMicCalls);
   const beforeNativeStarts=(await events()).starts;
@@ -1576,6 +1576,36 @@ function wav(name,seconds,hz){
   await nativeHistoryPage.locator('#stopNativeHistory').click();await noLease();await nativeHistoryPage.close();
   assert.equal(await $('takeStatus').textContent(),priorStrict);
   await $('nativeMp3Start').fill('60');assert.equal(await $('nativeGuideGoalDraft').inputValue(),'');assert.match(await $('nativeGuideResultGoal').textContent(),/表現目標A/);
+  // Listen to the recording-time range from the same selected File,
+  // without reusing the prospective range, opening a mic, or restoring an
+  // old guide into the current editor. Failed playback preserves the take.
+  assert.equal(await $('listenNativeGuideSource').isVisible(),true);
+  const nativeReviewMic=await page.evaluate(()=>window.__songMicCalls);
+  await page.evaluate(()=>{window.__nativeDeny=true});
+  await $('listenNativeGuideSource').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeGuideResultStatus').textContent.includes('再生できませんでした'));
+  await noLease();assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
+  await page.evaluate(()=>{window.__nativeDeny=false});
+  const nativeReviewStarts=await page.evaluate(()=>window.__nativePlayCalls);
+  await $('listenNativeGuideSource').click();
+  await page.waitForFunction(()=>document.querySelector('#nativeGuideResultStatus').textContent.includes('録音時の曲の範囲を再生中'));
+  assert.equal(await page.evaluate(()=>window.__nativePlayCalls),nativeReviewStarts+1);
+  assert.ok(Math.abs(await page.evaluate(()=>window.__nativePlayStarts.at(-1))-61)<.2);
+  assert.equal(await $('nativeMp3Start').inputValue(),'60');assert.equal(await $('recordSong').isDisabled(),true);
+  assert.equal(await $('listenNativeGuide').isDisabled(),true);assert.equal(await $('stopNativeGuideListen').isDisabled(),false);
+  await $('stopNativeGuideListen').click();await noLease();
+  assert.match(await $('nativeGuideResultStatus').textContent(),/曲の聴取を止めました/);
+  assert.equal(await page.evaluate(()=>window.__nativeMedia.every(el=>el.paused)),true);
+  assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
+  assert.match(await $('nativeGuideResultGoal').textContent(),/表現目標A/);
+  assert.equal(await $('listenNativeGuide').isDisabled(),false);
+  assert.equal(await page.evaluate(()=>window.__songMicCalls),nativeReviewMic);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=320),true);
+  await $('clearNativeMp3').click();assert.equal(await $('nativeMp3Ready').isVisible(),false);
+  assert.equal(await $('listenNativeGuideSource').isVisible(),false);
+  await $('nativeMp3File').setInputFiles({name:'long-math.mp3',mimeType:'audio/mpeg',buffer:longData});
+  await $('loadNativeMp3').click();await page.waitForFunction(()=>document.querySelector('#nativeMp3Status').textContent.includes('準備ができました'));
+  assert.equal(await $('listenNativeGuideSource').isVisible(),false);
   await $('clearNativeMp3').click();assert.equal(await $('nativeMp3Ready').isVisible(),false);
   assert.equal(await $('listenTake').isDisabled(),false);assert.match(await $('readyText').textContent(),/61〜62秒/);
   assert.equal(await $('nativeGuideResultInfo').textContent(),guideResultText);
